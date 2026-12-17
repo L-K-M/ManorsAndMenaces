@@ -294,7 +294,7 @@
   <h2>{t("ui.play_online")}</h2>
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if !signedIn}
-    <form onsubmit={(e) => (e.preventDefault(), signIn())}>
+    <form class="wh-controls" onsubmit={(e) => (e.preventDefault(), signIn())}>
       <label>{t("ui.your_name")} <input bind:value={name} maxlength="24" required /></label>
       {#if inviteNeeded}
         <label>{t("ui.site_invite")} <input bind:value={siteInvite} required autocomplete="off" /></label>
@@ -320,7 +320,7 @@
     <button onclick={() => ((lobbyMatch = null), unsubscribeLobby?.())}>{t("ui.back_to_lobby")}</button>
   {:else}
     <div class="cols">
-      <form onsubmit={(e) => (e.preventDefault(), create())}>
+      <form class="wh-controls" onsubmit={(e) => (e.preventDefault(), create())}>
         <h3>{t("ui.new_match")}</h3>
         <label>{t("ui.seats")} <select bind:value={seatCount}><option value={2}>2</option><option value={3}>3</option><option value={4}>4</option></select></label>
         <label>{t("ui.computer_players")} <input type="number" min="0" max={seatCount - 1} bind:value={aiCount} /></label>
@@ -348,7 +348,7 @@
         </label>
         <button class="primary" disabled={busy}>{t("ui.create_get_invite_link")}</button>
       </form>
-      <form onsubmit={(e) => (e.preventDefault(), join())}>
+      <form class="wh-controls" onsubmit={(e) => (e.preventDefault(), join())}>
         <h3>{t("ui.join_with_a_code")}</h3>
         <label>{t("ui.invite_code")} <input bind:value={joinCode} maxlength="12" required /></label>
         <button class="primary" disabled={busy}>{t("ui.join")}</button>
