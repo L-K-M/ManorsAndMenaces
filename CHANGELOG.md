@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - 2026-12-27
 
 - The Flatpak can reach a game server, so online matches work in it. It also
   carries its description and version, so software centers and `flatpak list`
@@ -40,6 +40,8 @@
   43/33/24% to 33/35/33% (3 players) and 54/46% to 50/50% (2 players);
   four seats needed nothing.
   Saved games and running matches keep the rules they started with.
+
+## 0.3.0 and earlier
 
 - Competitive turn-based fantasy strategy board game for 2–4 players: roads,
   manors, Banners (no production dice), Royal Writs, Wardens, knights,
