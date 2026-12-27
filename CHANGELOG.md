@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The Flatpak can reach a game server, so online matches work in it. It also
+  carries its description and version, so software centers and `flatpak list`
+  show them.
+
 - Giveaway puzzle keys (GIVEAWAY_KEY): a website game can now gate its
   invite prizes on a puzzle answer that never ships with the site. The
   site sends the key it computes for what the player did, the server

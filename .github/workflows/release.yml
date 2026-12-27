@@ -132,7 +132,7 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf \
             squashfs-tools libarchive-tools
       - run: pnpm install --frozen-lockfile
-      - uses: tauri-apps/tauri-action@action-v1.0.0
+      - uses: tauri-apps/tauri-action@action-v1.0.1
         with:
           args: ${{ matrix.args }}
       # The AppImage bundles this runner's GTK/WebKitGTK libraries. Add their
@@ -166,6 +166,9 @@ jobs:
           grep -q 'type2-runtime' "$RUNNER_TEMP/squashfs-root/$doc/Third-Party-Notices.txt"
           test -s "$RUNNER_TEMP/squashfs-root/$doc/SOURCES.txt"
           test -s "$RUNNER_TEMP/squashfs-root/usr/share/doc/libglib2.0-0/copyright"
+      - name: Install the .rpm on Fedora and openSUSE
+        if: runner.os == 'Linux'
+        run: scripts/test-rpm.sh src-tauri/target/release/bundle/rpm/*.rpm
       - name: Check third-party notices in the macOS app
         if: runner.os == 'macOS'
         run: |
@@ -198,44 +201,30 @@ jobs:
             src-tauri/target/**/release/bundle/**/*.msi
             src-tauri/target/**/release/bundle/**/*.exe
 
+  # Repacks the .deb the desktop job attached, so both hold the same files.
   flatpak:
     name: Linux Flatpak
-    needs: test
-    timeout-minutes: 60
+    needs: desktop
+    timeout-minutes: 45
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-      - name: Linux system libraries
+      - name: Install Flatpak tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf \
-            flatpak flatpak-builder elfutils
+          sudo apt-get install -y flatpak flatpak-builder elfutils
           # Ubuntu 24.04 denies the unprivileged user namespaces bubblewrap
           # (flatpak's sandbox helper) builds in.
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true   # absent on kernels without the knob
-      - run: pnpm install --frozen-lockfile
-      - name: Build Linux .deb
-        uses: tauri-apps/tauri-action@action-v1.0.0
-        with:
-          args: --bundles deb
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Repack, checksum and attach to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          ./scripts/build-flatpak.sh src-tauri/target/release/bundle/deb/*.deb
+          gh release download "$GITHUB_REF_NAME" --pattern '*.deb' --dir bundles
+          scripts/build-flatpak.sh bundles/*.deb
           for f in dist/*.flatpak; do
             (cd dist && sha256sum "$(basename "$f")" > "$(basename "$f").sha256")
           done
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --generate-notes
           gh release upload "$GITHUB_REF_NAME" dist/*.flatpak dist/*.flatpak.sha256 --clobber
 
   android:
