@@ -1,6 +1,6 @@
 // Shared client/server protocol types (spec §104) and save-file schema (§63).
 
-import type { GameCommand, GameCommandType, GameEvent, GameState, PlayerId, RuleError, RulesetConfig } from "@manors-menaces/rules";
+import type { GameCommand, GameCommandType, GameEvent, GameState, PlayerId, RngState, RuleError, RulesetConfig } from "@manors-menaces/rules";
 
 // ------------------------------------------------------------------ seats
 
@@ -41,6 +41,8 @@ export interface SaveFile {
    * schema version 1 files without it stay valid.
    */
   pendingCommands?: GameCommand[];
+  /** Local computer players' next decision, separate from the rules engine's RNG. */
+  aiRngState?: RngState;
 }
 
 export function isSaveFile(x: unknown): x is SaveFile {
@@ -55,7 +57,12 @@ export function isSaveFile(x: unknown): x is SaveFile {
     !!s.state &&
     !!s.initialState &&
     Array.isArray(s.commandHistory) &&
-    (s.pendingCommands === undefined || Array.isArray(s.pendingCommands))
+    (s.pendingCommands === undefined || Array.isArray(s.pendingCommands)) &&
+    (s.aiRngState === undefined ||
+      (Array.isArray(s.aiRngState) &&
+        s.aiRngState.length === 4 &&
+        s.aiRngState.every((n) => Number.isInteger(n) && n >= 0 && n <= 0xffffffff) &&
+        s.aiRngState.some((n) => n !== 0)))
   );
 }
 

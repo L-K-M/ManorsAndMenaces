@@ -6,7 +6,6 @@ import { SAVE_SCHEMA_VERSION, type SaveFile, type SeatConfig } from "@manors-men
 import {
   RULESET_VERSION,
   UNDO_SAFE_COMMANDS,
-  seedRng,
   type CommandIntent,
   type GameCommand,
   type GameEvent,
@@ -28,7 +27,7 @@ import { EventBus } from "./eventBus.js";
 import { formatEvents, noticeEntry, openingLog, rebuildLog, type LogEntry } from "./log.js";
 import type { PlayNotice } from "./plays.js";
 import { initialView, nextView, privacyMode, revealView, type PrivacyMode, type PrivacyView } from "./privacy.js";
-import { autosavesToPrune, describeSave, exportFileName, manualSaveId, newAutosaveId, replayPending, saveLabel } from "./saves.js";
+import { autosavesToPrune, describeSave, exportFileName, manualSaveId, newAutosaveId, replayPending, resumeAiRng, saveLabel } from "./saves.js";
 import { recordGame } from "./telemetry.js";
 import { devlog } from "../devlog.js";
 
@@ -165,6 +164,7 @@ export class GameSession {
     initialState: GameState;
     state: GameState;
     history?: GameCommand[];
+    aiRngState?: RngState;
     /** The Chronicle so far, e.g. rebuilt from a save's history. */
     log?: LogEntry[];
     /** Undoable actions of the turn in progress, from a save (see SaveFile). */
@@ -188,9 +188,8 @@ export class GameSession {
     this.missedPlays = opts.missedPlays ?? [];
     this.transport = opts.transport ?? this.localTransport();
     // A shared-device victory belongs to any human seat; online, only to this client's seat.
-    const audioSeats = this.transport.kind === "online"
-      ? this.seats.filter((s) => s.playerId === this.onlinePlayerId)
-      : this.seats.filter((s) => s.kind === "human");
+    const audioSeats =
+      this.transport.kind === "online" ? this.seats.filter((s) => s.playerId === this.onlinePlayerId) : this.seats.filter((s) => s.kind === "human");
     this.audioPlayerIds = audioSeats.map((s) => s.playerId);
     this.autosaveEnabled = this.transport.kind === "local" && opts.autosave !== false;
     this.autosaveSlot = opts.autosaveSlot ?? newAutosaveId(opts.state.matchId);
@@ -203,7 +202,7 @@ export class GameSession {
       this.buffered = [...this.buffered, step.command];
       this.draft = step.after;
     }
-    this.aiRngState = seedRng(`${opts.state.matchId}:ai:${opts.state.revision}`);
+    this.aiRngState = resumeAiRng(opts);
     this.viewerId = this.onlinePlayerId ?? initialView(this.privacyMode(), this.firstHuman()).viewerId;
     this.afterStateChange([]);
     // Writing an unchanged save back would let merely opening an older
@@ -247,6 +246,7 @@ export class GameSession {
       initialState: save.initialState,
       state: save.state,
       history: save.commandHistory,
+      ...(save.aiRngState ? { aiRngState: save.aiRngState } : {}),
       log: entries,
       pending: save.pendingCommands ?? [],
       fromSave: true,
@@ -356,7 +356,7 @@ export class GameSession {
   private inFlight = 0;
 
   /** Submits the batch; resolves to whether the server accepted it. */
-  private async flush(batch: GameCommand[]): Promise<boolean> {
+  private async flush(batch: GameCommand[], aiRngState?: RngState): Promise<boolean> {
     this.busy = true;
     this.inFlight = batch.length;
     const base = this.authoritative.revision;
@@ -379,7 +379,11 @@ export class GameSession {
         this.undoStack = [];
         return false;
       }
-      if (this.transport.kind === "local") this.commandHistory.push(...batch);
+      if (this.transport.kind === "local") {
+        this.commandHistory.push(...batch);
+        // A save during thinking or pacing still represents the previous turn.
+        if (aiRngState) this.aiRngState = aiRngState;
+      }
       this.appendLog(res.events, res.state);
       playForEvents(res.events, this.audioPlayerIds);
       // A WebSocket push may already have delivered a newer state (e.g. an AI
@@ -479,7 +483,7 @@ export class GameSession {
     const actor = currentActor(state);
     if (!actor || this.isHuman(actor)) return;
     this.aiInFlight = true;
-    let step: AiStep | null;
+    let step: (AiStep & { rngState: RngState }) | null;
     try {
       step = await this.prepareAiStep(state, actor);
     } finally {
@@ -491,7 +495,7 @@ export class GameSession {
     if (!step) return this.scheduleAi(AI_STUCK_RETRY_MS);
     if (!step.fellBack || this.aiNotice?.stuck) this.expireAiNotice();
     this.draft = step.newState;
-    await this.flush([step.command]);
+    await this.flush([step.command], step.rngState);
   }
 
   /**
@@ -500,7 +504,8 @@ export class GameSession {
    * (counting the time spent thinking) so players can follow them. Null if
    * the seat is stuck or the game moved on meanwhile.
    */
-  private async prepareAiStep(state: GameState, actor: PlayerId): Promise<AiStep | null> {
+  private async prepareAiStep(state: GameState, actor: PlayerId): Promise<(AiStep & { rngState: RngState }) | null> {
+    let rngState = this.aiRngState;
     const seat = this.seat(actor);
     const level = seat?.aiLevel ?? "normal";
     const started = performance.now();
@@ -508,7 +513,7 @@ export class GameSession {
     let failure: unknown = null;
     try {
       const decision = await this.ai.choose({ mapId: this.mapId, state, playerId: actor, level, rngState: this.aiRngState });
-      this.aiRngState = decision.rngState;
+      rngState = decision.rngState;
       intent = decision.intent;
     } catch (err) {
       failure = err;
@@ -527,7 +532,7 @@ export class GameSession {
     // Checked last, right before the move is shown: a card played a moment
     // ago may still be waiting for the viewer's OK.
     while (this.aiHeld() && !this.destroyed) await new Promise<void>((wake) => (this.aiWake = wake));
-    return step;
+    return { ...step, rngState };
   }
 
   /**
@@ -598,6 +603,7 @@ export class GameSession {
       state: this.authoritative,
       // Copied: the live history grows in place as batches commit.
       commandHistory: [...this.commandHistory],
+      aiRngState: [...this.aiRngState],
       ...(this.buffered.length ? { pendingCommands: [...this.buffered] } : {}),
     };
   }

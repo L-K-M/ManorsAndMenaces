@@ -17,9 +17,23 @@
 // progress of the line it came from.
 
 import { isSaveFile, type SaveFile } from "@manors-menaces/protocol";
-import { UNDO_SAFE_COMMANDS, hashState, type GameCommand, type GameEvent, type GameState, type RulesEngine } from "@manors-menaces/rules";
+import {
+  UNDO_SAFE_COMMANDS,
+  hashState,
+  seedRng,
+  type RngState,
+  type GameCommand,
+  type GameEvent,
+  type GameState,
+  type RulesEngine,
+} from "@manors-menaces/rules";
 import { t } from "../i18n.js";
 import type { SaveSummary } from "../platform/adapter.js";
+
+/** Older saves have no AI stream. Preserve their previous revision-based starting point. */
+export function resumeAiRng({ state, aiRngState }: Pick<SaveFile, "state" | "aiRngState">): RngState {
+  return aiRngState ? [...aiRngState] : seedRng(`${state.matchId}:ai:${state.revision}`);
+}
 
 export const LEGACY_AUTOSAVE_ID = "autosave";
 const AUTOSAVE_PREFIX = "autosave:";
