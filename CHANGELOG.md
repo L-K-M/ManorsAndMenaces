@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.2 - 2026-12-28
 
 - The Flatpak shows a desktop notification when it is your turn or an online
   match is over while its window is hidden. Its sandbox held them back.
