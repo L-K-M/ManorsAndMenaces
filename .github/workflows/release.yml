@@ -181,14 +181,16 @@ jobs:
           yes | hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" $bundle/dmg/*.dmg >/dev/null
           test -s "$RUNNER_TEMP/dmg/Manors & Menaces.app/Contents/Resources/Third-Party-Notices.txt"
           hdiutil detach "$RUNNER_TEMP/dmg"
-      # tauri-build stages bundle.resources (tauri.windows.conf.json) here for the installer.
-      - name: Check third-party notices for the Windows installer
+      # Read from the installer: the copies tauri-build stages in the target
+      # folder have moved between Cargo versions, and prove less.
+      - name: Check third-party notices in the Windows installer
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          for f in Third-Party-Notices.txt Rust-Licenses.html LICENSE.txt; do test -s "src-tauri/target/release/$f"; done
-          grep -q '^webview2-com ' src-tauri/target/release/Third-Party-Notices.txt
-          grep -q '^svelte ' src-tauri/target/release/Third-Party-Notices.txt
+          7z e -oinstaller-check src-tauri/target/release/bundle/nsis/*-setup.exe Third-Party-Notices.txt Rust-Licenses.html LICENSE.txt
+          for f in Third-Party-Notices.txt Rust-Licenses.html LICENSE.txt; do test -s "installer-check/$f"; done
+          grep -q '^webview2-com ' installer-check/Third-Party-Notices.txt
+          grep -q '^svelte ' installer-check/Third-Party-Notices.txt
       - uses: softprops/action-gh-release@v3
         with:
           prerelease: ${{ contains(github.ref_name, '-') }}
