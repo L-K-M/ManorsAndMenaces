@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The Flatpak shows a desktop notification when it is your turn or an online
+  match is over while its window is hidden. Its sandbox held them back.
+- The README says how to install each Linux package.
+
 ## 0.4.1 - 2026-12-28
 
 0.4.0 was tagged but never published, because a check of its Windows installer

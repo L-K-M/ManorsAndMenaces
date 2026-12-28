@@ -12,6 +12,17 @@ The macOS desktop build is unsigned and not notarized. After moving
 xattr -dr com.apple.quarantine "/Applications/Manors & Menaces.app"
 ```
 
+On Linux, install the package that fits your distribution:
+
+```bash
+sudo apt install ./Manors.Menaces_<version>_amd64.deb                             # Debian, Ubuntu
+sudo dnf install ./Manors.Menaces-<version>-1.x86_64.rpm                          # Fedora
+sudo zypper install --allow-unsigned-rpm ./Manors.Menaces-<version>-1.x86_64.rpm  # openSUSE
+flatpak install --user ./ManorsAndMenaces-<version>-linux.flatpak                 # with Flathub set up
+```
+
+The AppImage needs no installation: make the file executable and run it.
+
 *Build wisely. Trouble wanders.*
 
 A competitive turn-based fantasy strategy board game for 2–4 players. Build roads and manors across a cheerful fantasy realm, plant **Banners** to choose exactly what you will harvest next turn — no production dice — and use Royal Writs, Wardens, knights, wizards, trolls and dragons to make everyone else's plans slightly worse.

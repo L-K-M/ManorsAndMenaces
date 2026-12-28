@@ -9,6 +9,8 @@ command: manors-menaces
 finish-args:
   # Online matches: the lobby takes a server address.
   - --share=network
+  # "Your turn" and "match over" while the window is hidden.
+  - --talk-name=org.freedesktop.Notifications
   - --share=ipc
   - --socket=wayland
   - --socket=fallback-x11
