@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 - 2026-12-28
+
+0.4.0 was tagged but never published, because a check of its Windows installer
+failed. This release has everything listed there.
 
 - The AppImage starts on distributions with a recent Mesa, such as Fedora 45.
   An old Wayland library inside it left the window empty there.
