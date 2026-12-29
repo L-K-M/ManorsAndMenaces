@@ -118,6 +118,8 @@
   // Fire Bolt leaves a Route smouldering (only its former owner may rebuild
   // it for now); The Plague leaves Banners sick until their owner's Harvest.
   const smouldering = $derived(new Map(gs.activeEffects.flatMap((e) => (e.kind === "smouldering" ? [[e.routeId, e.ownerId] as const] : []))));
+  /** Routes with a Menace standing on them: the owner emblem must move aside. */
+  const menaceOnRoute = $derived(new Set(Object.values(gs.menaces).filter((m) => m.location.kind === "route").map((m) => (m.location.kind === "route" ? m.location.routeId : ""))));
   const sick = $derived(new Set(gs.activeEffects.flatMap((e) => (e.kind === "sick" ? [e.bannerId] : []))));
   // Siege Fireball leaves a Site in ruins for good; Raiders leave one razed
   // (only its owner may build there) until the end of the owner's next turn.
@@ -323,6 +325,22 @@
   const lod = $derived(labelLod(k, settings.textScale));
   /** Width of `screenPx` CSS px in board units, never below `min`. */
   const px = (screenPx: number, min = 0) => strokeWidth(screenPx, k, min);
+  /** Route owner emblem: scales with zoom like other rings, clamped so a
+   *  zoomed-out phone board does not drown in discs. */
+  const emblemR = $derived(Math.min(px(6, 4), 8));
+  /**
+   * Where the owner emblem sits on a Route. The midpoint is shared with the
+   * Menace figure, the fog ellipse and note labels; when one of those is
+   * present the emblem steps aside along the Route, toward its B end.
+   */
+  function emblemAt(routeId: string, a: { x: number; y: number }, b: { x: number; y: number }, mid: { x: number; y: number }): { x: number; y: number } {
+    if (!menaceOnRoute.has(routeId) && !fogged.has(routeId)) return mid;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const step = emblemR + 10;
+    return { x: mid.x + (dx / len) * step, y: mid.y + (dy / len) * step };
+  }
   const siteRing = (hasHolding: boolean) => (hasHolding ? px(13, 30 * PIECE_SCALE) : px(9, 15));
   const bannerRing = $derived(px(11, 17));
   /** The home badge sits on the Banner's ring, at 45° below right of its centre (3, -12). */
@@ -681,12 +699,14 @@
             <path d={geometry.d} fill="none" stroke={rt.color} stroke-width="8" stroke-linecap="round" />
             {#if route.kind === "bridge"}<path d={geometry.d} fill="none" stroke={rt.dark} stroke-opacity="0.4" stroke-width="7" stroke-dasharray="1.2 2.6" />{/if}
             <path d={geometry.d} fill="none" transform="translate(-1.2,-1.4)" stroke={rt.light} stroke-opacity="0.8" stroke-width="1.8" stroke-linecap="round" />
-            <!-- The owner's heraldic shape at the midpoint: colour is not the
-                 only channel (spec §49), so colour-blind players can tell
-                 whose Route this is. -->
-            <g transform="translate({geometry.mid.x},{geometry.mid.y})" pointer-events="none">
-              <circle r="7" fill="#fffaf0" stroke={rt.dark} stroke-width="1.5" />
-              <path d={emblemPath(rt.shape, 4.5)} fill={rt.color} stroke={rt.dark} stroke-width="1" />
+            <!-- The owner's heraldic shape: colour is not the only channel
+                 (spec §49), so colour-blind players can tell whose Route this
+                 is. Scales with zoom; steps aside when a Menace or fog holds
+                 the midpoint. -->
+            {@const emblemPos = emblemAt(route.id, a, b, geometry.mid)}
+            <g transform="translate({emblemPos.x},{emblemPos.y})" pointer-events="none">
+              <circle r={emblemR} fill="#fffaf0" stroke={rt.dark} stroke-width={px(1.5, 1)} />
+              <path d={emblemPath(rt.shape, emblemR * 0.64)} fill={rt.color} stroke={rt.dark} stroke-width={px(1, 0.8)} />
             </g>
           {:else if embers}
             {@const et = playerTheme(embers)}
