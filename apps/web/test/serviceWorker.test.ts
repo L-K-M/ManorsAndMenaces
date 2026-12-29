@@ -85,6 +85,16 @@ describe("generated service worker", () => {
     focused: boolean;
   }
 
+  function deferred<T>() {
+    let resolve!: (value: T | PromiseLike<T>) => void;
+    let reject!: (reason?: unknown) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
   function boot(options: {
     online: boolean;
     windows?: FakeWindow[];
@@ -130,10 +140,12 @@ describe("generated service worker", () => {
       skipWaiting: async () => undefined,
     };
     let nextTimer = 0;
-    const timers = new Map<number, () => void>();
-    const setTimeout = (callback: () => void, _delay = 0) => {
+    const timers = new Map<number, { callback: () => void; delay: number }>();
+    const scheduledDelays: number[] = [];
+    const setTimeout = (callback: () => void, delay = 0) => {
       const id = ++nextTimer;
-      timers.set(id, callback);
+      timers.set(id, { callback, delay });
+      scheduledDelays.push(delay);
       return id;
     };
     const clearTimeout = (id?: number) => {
@@ -142,7 +154,7 @@ describe("generated service worker", () => {
     const advanceTimers = async () => {
       const pending = [...timers.values()];
       timers.clear();
-      for (const callback of pending) callback();
+      for (const { callback } of pending) callback();
       await Promise.resolve();
     };
     runInNewContext(renderServiceWorker(TEMPLATE, manifest), { self, caches, fetch, URL, Request, Response, Set, Promise, setTimeout, clearTimeout });
@@ -159,7 +171,7 @@ describe("generated service worker", () => {
     const get = (path: string, mode: RequestMode = "cors", origin = ORIGIN) => dispatch("fetch", { request: { url: `${origin}${path}`, method: "GET", mode } });
     // dispatch() resolves to the response the worker answered with, if any.
     const text = async (answer: Promise<Response | undefined>) => (await answer)?.text() ?? "not intercepted";
-    return { stores, dispatch, get, text, shown, opened, advanceTimers };
+    return { stores, dispatch, get, text, shown, opened, advanceTimers, scheduledDelays };
   }
 
   it("precaches the release on install and deletes only this app's older caches on activate", async () => {
@@ -199,6 +211,39 @@ describe("generated service worker", () => {
       await expect(Promise.race([sw.text(answer), timeout])).resolves.toBe("precached /index.html");
     } finally {
       if (watchdog) clearTimeout(watchdog);
+    }
+  });
+
+  it("waits for a slow network response when the cache is empty", async () => {
+    const pending = deferred<Response>();
+    const sw = boot({ online: true, fetchImpl: () => pending.promise });
+    const answer = sw.get("/", "navigate");
+    const result = sw.text(answer);
+    const assertion = expect(result).resolves.toBe("late network /");
+    await sw.advanceTimers();
+    expect(sw.scheduledDelays).toContain(4000);
+    expect(sw.stores.get(manifest.cacheName)?.has(`${ORIGIN}/index.html`)).toBeFalsy();
+    pending.resolve(new Response("late network /"));
+    await assertion;
+  });
+
+  it("handles a later network rejection after serving the cached shell", async () => {
+    const pending = deferred<Response>();
+    const sw = boot({ online: true, fetchImpl: () => pending.promise });
+    await sw.dispatch("install");
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const answer = sw.get("/", "navigate");
+      const result = sw.text(answer);
+      await sw.advanceTimers();
+      await expect(result).resolves.toBe("precached /index.html");
+      pending.reject(new Error("late network failure"));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
     }
   });
 

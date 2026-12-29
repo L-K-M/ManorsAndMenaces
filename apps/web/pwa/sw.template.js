@@ -94,9 +94,11 @@ self.addEventListener("notificationclick", (event) => {
 
 async function networkFirstNavigation(request) {
   let timeout;
+  let network;
   try {
+    network = fetch(request);
     return await Promise.race([
-      fetch(request),
+      network,
       new Promise((_, reject) => {
         timeout = setTimeout(() => reject(new Error("Navigation timed out")), NAVIGATION_TIMEOUT_MS);
       }),
@@ -104,6 +106,9 @@ async function networkFirstNavigation(request) {
   } catch (error) {
     const cached = await fromCache(INDEX_URL);
     if (cached) return cached;
+    // The request may still be running after the timeout. Keep waiting for it
+    // when there is no cached page to offer instead of discarding the response.
+    if (network) return network;
     throw error;
   } finally {
     clearTimeout(timeout);
