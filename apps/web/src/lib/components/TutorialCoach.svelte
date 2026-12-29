@@ -6,7 +6,17 @@
   import { currentActor, type GameSession } from "../game/session.svelte.js";
   import { taskKeyFor, tutorialSteps } from "../game/tutorial.js";
 
-  let { session, onfinish }: { session: GameSession; onfinish: () => void } = $props();
+  let {
+    session,
+    onfinish,
+    onplay,
+  }: {
+    session: GameSession;
+    /** Leave the tutorial for the title screen. */
+    onfinish: () => void;
+    /** Its last lesson read: set up a real game with the same name. */
+    onplay: () => void;
+  } = $props();
   const me = $derived(session.seats.find((s) => s.kind === "human")?.playerId ?? "");
   const steps = $derived(tutorialSteps(me));
   // The task line is an instruction only while the human can act; during a
@@ -38,7 +48,11 @@
       </p>
     {/if}
     {#if index === steps.length - 1}
-      <button type="button" class="primary finish" onclick={() => (dismissed = true)}>{t("ui.finish_tutorial")}</button>
+      <!-- The lessons are done: on to a real game, or keep playing this one. -->
+      <div class="end">
+        <button type="button" class="primary" onclick={onplay}>{t("ui.play_real_game")}</button>
+        <button type="button" onclick={() => (dismissed = true)}>{t("ui.finish_tutorial")}</button>
+      </div>
     {/if}
     <div class="dots" aria-hidden="true">{#each steps as _, i}<span class:on={i <= index}></span>{/each}</div>
   {/if}
@@ -83,6 +97,11 @@
   .finish {
     margin: 0.3rem 0 0.5rem;
     width: 100%;
+  }
+  .end {
+    display: grid;
+    gap: 0.35rem;
+    margin: 0.5rem 0 0.1rem;
   }
   .dots {
     display: flex;

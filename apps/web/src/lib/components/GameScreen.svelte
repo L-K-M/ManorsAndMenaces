@@ -319,7 +319,7 @@
     <CardMagic {session} />
     <RivalQuips {session} />
     <Overlays {session} {tutorial} {onexit} {onrematch} {onreplay} />
-    {#if tutorial}<TutorialCoach {session} onfinish={onexit} />{/if}
+    {#if tutorial}<TutorialCoach {session} onfinish={onexit} onplay={onrematch} />{/if}
   </main>
 
   <aside id="side-panel" class="side" class:open={panelOpen} inert={slideOver && !panelOpen} bind:this={sidePanel}>
