@@ -129,6 +129,8 @@ export class GameSession {
   readonly missedPlays: readonly PlayNotice[];
   /** The last autosave failed (e.g. storage blocked); the UI offers Export instead. */
   autosaveFailed = $state(false);
+  /** Replay mode (spec §62): the session only ever shows states, never acts. */
+  readonly readonlyMode: boolean;
 
   private commandHistory: GameCommand[] = [];
   private readonly audioPlayerIds: readonly PlayerId[];
@@ -177,6 +179,8 @@ export class GameSession {
     autosaveSlot?: string;
     /** Opened from a stored save: nothing to autosave until play changes it. */
     fromSave?: boolean;
+    /** A read-only replay of a finished match: no writes, no AI, no turn flow. */
+    readonlyMode?: boolean;
   }) {
     this.engine = engineFor(opts.mapId);
     this.mapId = opts.mapId;
@@ -192,7 +196,8 @@ export class GameSession {
       ? this.seats.filter((s) => s.playerId === this.onlinePlayerId)
       : this.seats.filter((s) => s.kind === "human");
     this.audioPlayerIds = audioSeats.map((s) => s.playerId);
-    this.autosaveEnabled = this.transport.kind === "local" && opts.autosave !== false;
+    this.readonlyMode = opts.readonlyMode ?? false;
+    this.autosaveEnabled = !this.readonlyMode && this.transport.kind === "local" && opts.autosave !== false;
     this.autosaveSlot = opts.autosaveSlot ?? newAutosaveId(opts.state.matchId);
     this.authoritative = opts.state;
     this.draft = opts.state;
@@ -205,6 +210,8 @@ export class GameSession {
     }
     this.aiRngState = seedRng(`${opts.state.matchId}:ai:${opts.state.revision}`);
     this.viewerId = this.onlinePlayerId ?? initialView(this.privacyMode(), this.firstHuman()).viewerId;
+    // A replay is a neutral spectator: it shows no seat's private view.
+    if (this.readonlyMode) this.viewerId = null;
     this.afterStateChange([]);
     // Writing an unchanged save back would let merely opening an older
     // position replace newer progress; the first change writes it instead.
@@ -301,7 +308,7 @@ export class GameSession {
   /** Perform an action for the local actor. Returns false if rejected. */
   async perform(intent: CommandIntent): Promise<boolean> {
     const actor = this.localActor;
-    if (!actor || this.busy) return false;
+    if (!actor || this.busy || this.readonlyMode) return false;
     const command = this.envelope(actor, intent);
     if (this.transport.kind === "online" && !UNDO_SAFE_COMMANDS.has(command.type)) {
       // Online, the draft is a redacted view (§105): it cannot know whether a
@@ -438,7 +445,7 @@ export class GameSession {
   // ------------------------------------------------------------------ turn flow
 
   private afterStateChange(events: GameEvent[]): void {
-    if (this.destroyed) return;
+    if (this.destroyed || this.readonlyMode) return;
     const state = this.authoritative;
     const actor = currentActor(state);
     if (this.transport.kind === "local") {
@@ -621,7 +628,7 @@ export class GameSession {
   }
 
   private scheduleAutosave(): void {
-    if (!this.autosaveEnabled || this.destroyed) return;
+    if (!this.autosaveEnabled || this.destroyed || this.readonlyMode) return;
     if (this.autosaveTimer) clearTimeout(this.autosaveTimer);
     this.autosaveTimer = setTimeout(() => void this.flushAutosave(), AUTOSAVE_DELAY_MS);
   }
@@ -699,7 +706,7 @@ export class GameSession {
 
   /** Development-only debug commands (§100). */
   debug(command: Parameters<RulesEngine["applyDebugCommand"]>[1]): void {
-    if (this.transport.kind !== "local") return;
+    if (this.transport.kind !== "local" || this.readonlyMode) return;
     const r = this.engine.applyDebugCommand(this.authoritative, command);
     if (r.newState) {
       this.authoritative = r.newState;
