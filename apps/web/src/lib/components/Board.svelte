@@ -7,7 +7,7 @@
   import { t } from "../i18n.js";
   import type { GameSession } from "../game/session.svelte.js";
   import { onPick, type Highlights } from "../game/interaction.js";
-  import { BoardAlign, DISC, FLAG_HIT, FLAME_PATH, HOME_MARK, LABEL, MENACE_OFFSET, PIECE_SCALE, PIPS, SICK_MARK, bannerSlot, boardToScreen, labelLod, nameLineLength, noteSlots, pipX, pipsFootprint, placeNote, screenScale, strokeWidth, wrapLabel, type Circle, type Rect, type Segment } from "../game/board-view.js";
+  import { BoardAlign, DISC, FLAG_HIT, FLAME_PATH, HOME_MARK, LABEL, MENACE_OFFSET, PIECE_SCALE, PIPS, SICK_MARK, bannerSlot, boardToScreen, emblemOffset, labelLod, nameLineLength, noteSlots, pipX, pipsFootprint, placeNote, screenScale, strokeWidth, wrapLabel, type Circle, type Rect, type Segment } from "../game/board-view.js";
   import { describePick } from "../game/inspect.js";
   import { regionName, routeAriaName, siteAriaName } from "../game/log.js";
   import { ui, resetTool, type Pick } from "../stores/ui.svelte.js";
@@ -334,21 +334,36 @@
   const lod = $derived(labelLod(k, settings.textScale));
   /** Width of `screenPx` CSS px in board units, never below `min`. */
   const px = (screenPx: number, min = 0) => strokeWidth(screenPx, k, min);
-  /** Route owner emblem: scales with zoom like other rings, clamped so a
-   *  zoomed-out phone board does not drown in discs. */
-  const emblemR = $derived(Math.min(px(6, 4), 8));
+  /** Route owner emblem: scales with zoom like other rings. The lower bound
+   *  guarantees ~7 CSS px on screen even at phone zoom, so the four heraldic
+   *  shapes stay distinguishable; the upper bound keeps a zoomed-out board
+   *  from drowning in discs. */
+  const emblemR = $derived(Math.max(px(7, 0), Math.min(px(6, 4), 8)));
+  /**
+   * Line pattern per player: a second ownership channel beyond colour
+   * (spec §49) that stays readable at any zoom, where the emblem discs
+   * shrink below legibility. Each seat colour gets a distinct dash pattern.
+   */
+  function routePattern(colorIndex: number): string | undefined {
+    switch (colorIndex % 4) {
+      case 0: return undefined; // Crimson: solid
+      case 1: return `${px(10, 6)} ${px(5, 3)}`; // Azure: long dash
+      case 2: return `${px(3, 2)} ${px(5, 3)}`; // Gold: short dash
+      case 3: return `${px(10, 6)} ${px(4, 2)} ${px(3, 2)} ${px(4, 2)}`; // Violet: dash-dot
+      default: return undefined;
+    }
+  }
   /**
    * Where the owner emblem sits on a Route. The midpoint is shared with the
    * Menace figure, the fog ellipse and note labels; when one of those is
    * present the emblem steps aside along the Route, toward its B end.
+   * Returns null when the Route is too short to fit the emblem without
+   * overshooting an endpoint — in that case no emblem is drawn (the line
+   * pattern still carries ownership).
    */
-  function emblemAt(routeId: string, a: { x: number; y: number }, b: { x: number; y: number }, mid: { x: number; y: number }): { x: number; y: number } {
+  function emblemAt(routeId: string, a: { x: number; y: number }, b: { x: number; y: number }, mid: { x: number; y: number }, segments: Array<{ a: { x: number; y: number }; b: { x: number; y: number } }>): { x: number; y: number } | null {
     if (!menaceOnRoute.has(routeId) && !fogged.has(routeId)) return mid;
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const len = Math.hypot(dx, dy) || 1;
-    const step = emblemR + 10;
-    return { x: mid.x + (dx / len) * step, y: mid.y + (dy / len) * step };
+    return emblemOffset(segments, mid, b, emblemR);
   }
   const siteRing = (hasHolding: boolean) => (hasHolding ? px(13, 30 * PIECE_SCALE) : px(9, 15));
   const bannerRing = $derived(px(11, 17));
@@ -704,21 +719,30 @@
           <path d={geometry.d} fill="none" class="hit" />
           {#if owner}
             {@const rt = playerTheme(owner)}
+            {@const seatColor = session.seat(owner)?.color ?? 0}
             <!-- a raised piece: offset shadow, dark rim, colour, lit top edge; planks on bridges -->
             <path d={geometry.d} fill="none" transform="translate(2.5,3)" stroke="#1d160c" stroke-opacity="0.25" stroke-width="13" stroke-linecap="round" />
             <path d={geometry.d} fill="none" stroke="#3a2d1a" stroke-width="13" stroke-linecap="round" />
             <path d={geometry.d} fill="none" stroke={rt.color} stroke-width="8" stroke-linecap="round" />
+            <!-- Owner line pattern: a second channel beyond colour (spec §49).
+                 Each seat has a distinct dash pattern that stays readable at
+                 any zoom, where the emblem discs shrink below legibility. -->
+            {#if routePattern(seatColor)}<path d={geometry.d} fill="none" stroke={rt.dark} stroke-width={px(2.5, 1.5)} stroke-dasharray={routePattern(seatColor)} stroke-linecap="round" pointer-events="none" />{/if}
             {#if route.kind === "bridge"}<path d={geometry.d} fill="none" stroke={rt.dark} stroke-opacity="0.4" stroke-width="7" stroke-dasharray="1.2 2.6" />{/if}
             <path d={geometry.d} fill="none" transform="translate(-1.2,-1.4)" stroke={rt.light} stroke-opacity="0.8" stroke-width="1.8" stroke-linecap="round" />
             <!-- The owner's heraldic shape: colour is not the only channel
                  (spec §49), so colour-blind players can tell whose Route this
                  is. Scales with zoom; steps aside when a Menace or fog holds
-                 the midpoint. -->
-            {@const emblemPos = emblemAt(route.id, a, b, geometry.mid)}
-            <g transform="translate({emblemPos.x},{emblemPos.y})" pointer-events="none">
-              <circle r={emblemR} fill="#fffaf0" stroke={rt.dark} stroke-width={px(1.5, 1)} />
-              <path d={emblemPath(rt.shape, emblemR * 0.64)} fill={rt.color} stroke={rt.dark} stroke-width={px(1, 0.8)} />
-            </g>
+                 the midpoint. Omitted when the Route is too short to fit it
+                 without overshooting an endpoint — the line pattern above
+                 still carries ownership in that case. -->
+            {@const emblemPos = emblemAt(route.id, a, b, geometry.mid, geometry.segments)}
+            {#if emblemPos}
+              <g transform="translate({emblemPos.x},{emblemPos.y})" pointer-events="none">
+                <circle r={emblemR} fill="#fffaf0" stroke={rt.dark} stroke-width={px(1.5, 1)} />
+                <path d={emblemPath(rt.shape, emblemR * 0.64)} fill={rt.color} stroke={rt.dark} stroke-width={px(1, 0.8)} />
+              </g>
+            {/if}
           {:else if embers}
             {@const et = playerTheme(embers)}
             <!-- burned (Fire Bolt): a charred bed, the former owner's colour in cinders, glowing embers and a flame -->
