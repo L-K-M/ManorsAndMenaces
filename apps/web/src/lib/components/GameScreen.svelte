@@ -5,6 +5,7 @@
   // never rescales between phases or as the hand grows.
   import { onDestroy, tick, untrack } from "svelte";
   import { innerHeight, innerWidth } from "svelte/reactivity/window";
+  import type { SaveFile } from "@manors-menaces/protocol";
   import { getHarvestPreview } from "@manors-menaces/rules";
   import { t } from "../i18n.js";
   import { FeedbackController } from "../game/feedback.svelte.js";
@@ -46,7 +47,13 @@
   import SettingsDialog from "./SettingsDialog.svelte";
   import TutorialCoach from "./TutorialCoach.svelte";
 
-  let { session, tutorial = false, onexit, onrematch }: { session: GameSession; tutorial?: boolean; onexit: () => void; onrematch: () => void } = $props();
+  let {
+    session,
+    tutorial = false,
+    onexit,
+    onrematch,
+    onreplay,
+  }: { session: GameSession; tutorial?: boolean; onexit: () => void; onrematch: () => void; onreplay?: (save: SaveFile) => void } = $props();
 
   // "What just happened": shown over the board (BoardHud) and, for a
   // swapped hand, on the hand itself.
@@ -287,7 +294,7 @@
     <BoardHud {session} {feedback} />
     <CardMagic {session} />
     <RivalQuips {session} />
-    <Overlays {session} {tutorial} {onexit} {onrematch} />
+    <Overlays {session} {tutorial} {onexit} {onrematch} {onreplay} />
     {#if tutorial}<TutorialCoach {session} onfinish={onexit} />{/if}
   </main>
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { configureAudio, initializeAudio } from "./lib/audio/sfx.js";
+  import { mapById } from "@manors-menaces/content";
   import { isSaveFile, type SaveFile } from "@manors-menaces/protocol";
   import { BALANCE, mvpRuleset } from "@manors-menaces/rules";
   import { t } from "./lib/i18n.js";
@@ -12,6 +13,7 @@
   import { resetTool, ui } from "./lib/stores/ui.svelte.js";
   import { animationScale, settings } from "./lib/stores/settings.svelte.js";
   import GameScreen from "./lib/components/GameScreen.svelte";
+  import ReplayScreen from "./lib/components/ReplayScreen.svelte";
   import NewGame from "./lib/components/NewGame.svelte";
   import SettingsDialog from "./lib/components/SettingsDialog.svelte";
   import Modal from "./lib/components/Modal.svelte";
@@ -24,11 +26,13 @@
   import TitleVignette from "./lib/components/TitleVignette.svelte";
   import ToolIcon from "./lib/components/ToolIcon.svelte";
 
-  type Screen = "title" | "new" | "game" | "online";
+  type Screen = "title" | "new" | "game" | "online" | "replay";
   // Invite links (#/join/CODE) open the online lobby directly (spec §86), and
   // a match address (#/match/ID, e.g. after a reload) reopens that match.
   let screen: Screen = $state(location.hash.startsWith("#/join/") || location.hash.startsWith("#/match/") ? "online" : "title");
   let session: GameSession | null = $state(null);
+  /** The finished match being watched again (read-only, spec §62). */
+  let replaySave: SaveFile | null = $state(null);
   let tutorial = $state(false);
   let saves: SaveEntry[] = $state([]);
   let savesListedAt = $state(Date.now());
@@ -221,6 +225,28 @@
     exit();
     screen = plan.kind === "lobby" ? "online" : "new";
   }
+  /** Watch a finished local match again (read-only replay, spec §62). */
+  function openReplay(save: SaveFile) {
+    // A save on an unknown map cannot be replayed; say so instead of throwing.
+    if (!mapById(save.mapId)) {
+      loadError = t("ui.save_unreadable");
+      return;
+    }
+    replaySave = save;
+    showLoad = false;
+    loadError = null;
+    screen = "replay";
+  }
+  /** Back to where the replay came from: the game if one is open, else the title. */
+  function exitReplay() {
+    replaySave = null;
+    screen = session ? "game" : "title";
+  }
+  /** The Load list's Watch replay button, for finished saves only. */
+  async function watchReplay(id: string) {
+    const data = await readSave(id);
+    if (data) openReplay(data);
+  }
   $effect(() => {
     document.documentElement.style.setProperty("--text-scale", String(settings.textScale));
     document.documentElement.classList.toggle("high-contrast", settings.highContrast);
@@ -232,7 +258,11 @@
 
 {#if screen === "game" && session}
   {#key session}
-    <GameScreen {session} {tutorial} onexit={exit} onrematch={rematch} />
+    <GameScreen {session} {tutorial} onexit={exit} onrematch={rematch} onreplay={openReplay} />
+  {/key}
+{:else if screen === "replay" && replaySave}
+  {#key replaySave}
+    <ReplayScreen save={replaySave} onexit={exitReplay} />
   {/key}
 {:else}
   <div class="title-screen">
@@ -323,10 +353,18 @@
               <button use:focusNow onclick={() => (confirmDelete = null)}>{t("ui.keep")}</button>
             </div>
           {:else}
-            <button class="ghost icon" aria-label={t("ui.export_save")} title={t("ui.export_save")} onclick={() => exportSave(s.id)}>
-              <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9m-4-4 4 4 4-4M4 14v2.5h12V14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-            </button>
-            <button class="ghost icon" aria-label={t("ui.delete_save")} title={t("ui.delete_save")} onclick={() => (confirmDelete = s.id)}><ToolIcon name="close" size={20} /></button>
+            <div class="icons">
+              <!-- Replays are for finished local matches. -->
+              {#if s.meta?.status === "finished"}
+                <button class="ghost icon" aria-label={t("ui.watch_replay")} title={t("ui.watch_replay")} onclick={() => void watchReplay(s.id)}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 L19 12 L8 19 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
+                </button>
+              {/if}
+              <button class="ghost icon" aria-label={t("ui.export_save")} title={t("ui.export_save")} onclick={() => exportSave(s.id)}>
+                <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9m-4-4 4 4 4-4M4 14v2.5h12V14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </button>
+              <button class="ghost icon" aria-label={t("ui.delete_save")} title={t("ui.delete_save")} onclick={() => (confirmDelete = s.id)}><ToolIcon name="close" size={20} /></button>
+            </div>
           {/if}
         </li>
       {/each}
@@ -570,7 +608,12 @@
   }
   .saves li {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.3rem;
+    align-items: stretch;
+  }
+  .saves .icons {
+    display: flex;
     gap: 0.3rem;
     align-items: stretch;
   }
@@ -645,12 +688,9 @@
     background: #c02414;
   }
   @media (max-width: 560px) {
-    /* Stack the row's two icon buttons so the names keep the width. */
+    /* Stack the row's icon buttons so the names keep the width. */
     .saves li {
       grid-template-columns: minmax(0, 1fr) auto;
-    }
-    .saves .open {
-      grid-row: span 2;
     }
     .saves li.confirming {
       grid-template-columns: minmax(0, 1fr);
