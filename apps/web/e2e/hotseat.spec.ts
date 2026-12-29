@@ -127,6 +127,17 @@ test("the previous hand stays hidden during the AI turn and behind the curtain",
   await recordHandAfterClick(page);
   await page.getByRole("button", { name: /End Turn/ }).click();
   await expect(curtainButton(page)).toBeVisible();
+  // The AI may play a Spell HUMAN_2 can answer with the card just bought;
+  // that reaction prompt curtains for HUMAN_2 first. Pass it to reach the
+  // curtain for HUMAN_1 behind the AI's turn.
+  for (let guard = 0; guard < 5 && (await page.locator("section.hand").textContent())?.includes(HUMAN_2); guard++) {
+    await curtainButton(page).click();
+    const pass = page.getByRole("button", { name: "Pass", exact: true });
+    if (await pass.count()) await pass.click();
+    await page.waitForTimeout(400);
+    await acknowledgePlays(page);
+    await expect(curtainButton(page)).toBeVisible();
+  }
 
   const snaps = await snapshots(page);
   expect(snaps.some((s) => s.status.includes(`${AI} is thinking`))).toBe(true);
