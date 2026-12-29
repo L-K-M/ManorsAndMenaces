@@ -438,7 +438,19 @@
   let tipReady = $state(false);
   let tipTimer: ReturnType<typeof setTimeout> | undefined;
   let hoverEl: Element | null = null;
-  const samePick = (a: Pick | null, b: Pick) => !!a && JSON.stringify(a) === JSON.stringify(b);
+  // Direct field comparison: picks are small discriminated unions, and this
+  // runs on every pointerleave, so it avoids the JSON.stringify allocation.
+  const samePick = (a: Pick | null, b: Pick): boolean => {
+    if (!a || a.kind !== b.kind) return false;
+    if (a.kind === "location") {
+      const bl = b.kind === "location" ? b.location : null;
+      return !!bl && a.location.kind === bl.kind &&
+        (a.location.kind === "region" ? a.location.regionId === (bl.kind === "region" ? bl.regionId : null)
+          : a.location.kind === "route" ? a.location.routeId === (bl.kind === "route" ? bl.routeId : null)
+          : a.location.siteId === (bl.kind === "site" ? bl.siteId : null));
+    }
+    return (a as { id: string }).id === (b as { id: string }).id;
+  };
   function hoverIn(e: PointerEvent, p: Pick) {
     if (e.pointerType === "touch" || e.buttons !== 0) return;
     hover = p;
@@ -538,6 +550,7 @@
   class="board"
   class:hc={settings.highContrast}
   class:targeting
+  class:moving={dur > 0}
   data-camera="{viewport.box.x} {viewport.box.y} {viewport.box.w} {viewport.box.h}"
   role="application"
   aria-label={t("app.title")}
@@ -930,7 +943,7 @@
 {#if targeting}
   <!-- Breathing glow around every target. Kept out of the board <svg> so the
        animation only changes this layer's opacity on the compositor. -->
-  <svg class="glow" aria-hidden="true">
+  <svg class="glow" class:moving={dur > 0} aria-hidden="true">
     <defs>
       {#each hlRegions as r (r.id)}<clipPath id="glow-clip-{r.id}"><path d={r.path} /></clipPath>{/each}
     </defs>
@@ -1037,8 +1050,8 @@
     font: 700 9px/1 var(--font-body);
     fill: #7a5a1a;
   }
-  /* Embers on a burned Route flicker unless animations are off (--dur 0). */
-  .embers {
+  /* Embers on a burned Route flicker only while animation is on. */
+  .moving .embers {
     stroke: #ff9a2e;
     animation: flicker calc(var(--dur) * 1.3s) ease-in-out infinite alternate;
   }
@@ -1061,6 +1074,8 @@
   .veil {
     fill: #1d1a14;
     opacity: 0.32;
+  }
+  .moving .veil {
     animation: veil-in calc(var(--dur) * 180ms) ease-out;
   }
   .hl-casing {
@@ -1105,6 +1120,8 @@
     pointer-events: none;
     opacity: 0.7;
     will-change: opacity;
+  }
+  .glow.moving {
     animation: breathe 1.6s ease-in-out infinite alternate;
   }
   .glow path,
@@ -1171,16 +1188,19 @@
   .menace.hl {
     cursor: pointer;
   }
-  .banner,
-  .menace {
+  /* Position transitions only exist while animation is on: with --dur 0 the
+     old rules still created a 0ms transition on every piece, which makes the
+     browser track one per banner and menace on each state change. */
+  .moving .banner,
+  .moving .menace {
     transition:
       transform calc(var(--dur) * 280ms) ease-out,
       translate calc(var(--dur) * 120ms) ease-out;
   }
-  .menace {
+  .moving .menace {
     transition-duration: calc(var(--dur) * 450ms), calc(var(--dur) * 120ms);
   }
-  .site {
+  .moving .site {
     transition: translate calc(var(--dur) * 120ms) ease-out;
   }
   /* Hover lifts and brightens targets; guarded so taps never leave a sticky
