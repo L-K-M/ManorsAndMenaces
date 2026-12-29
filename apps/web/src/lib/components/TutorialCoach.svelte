@@ -94,10 +94,6 @@
     font-style: italic;
     opacity: 0.75;
   }
-  .finish {
-    margin: 0.3rem 0 0.5rem;
-    width: 100%;
-  }
   .end {
     display: grid;
     gap: 0.35rem;
