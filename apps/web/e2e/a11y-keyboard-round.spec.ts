@@ -202,14 +202,21 @@ test("skip link: first Tab reaches it, Enter jumps to actions", async ({ page })
   const firstFocus = await focusedDesc(page);
   expect(firstFocus).toContain("Skip to actions");
 
-  // Activate the skip link.
+  // Activate the skip link. The click handler explicitly focuses #actions.
   await page.keyboard.press("Enter");
   await page.waitForTimeout(100);
 
-  // After activation, the next Tab must land inside the actions toolbar.
+  // Focus must now be on the #actions container itself.
+  const afterEnter = await focusedDesc(page);
+  const onActions = await page.evaluate(() => {
+    const el = document.activeElement;
+    return el?.id === "actions";
+  });
+  expect(onActions, `expected focus on #actions, got: ${afterEnter}`).toBe(true);
+
+  // The next Tab must land on the first tabbable element inside #actions.
   await page.keyboard.press("Tab");
   const afterSkip = await focusedDesc(page);
-  // The focused element should be inside #actions (a button in the toolbar).
   const inActions = await page.evaluate(() => {
     const el = document.activeElement;
     return el ? !!el.closest("#actions") : false;

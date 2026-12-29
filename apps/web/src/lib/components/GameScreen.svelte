@@ -223,8 +223,10 @@
 
 <div class="game" inert={!!session.curtainFor} data-layout={layout} class:no-cards={!cardsEnabled} class:tray-open={trayOpen} style="--sheet-overlap: {sheetOverlap}px">
   <!-- Skip link: the board has 111+ tab stops before the action bar. Keyboard
-       users jump straight to the actions. Visible on focus only. -->
-  <a href="#actions" class="skip-link">{t("ui.skip_to_actions")}</a>
+       users jump straight to the actions. Visible on focus only. The click
+       handler explicitly focuses the target because browser anchor navigation
+       does not move focus reliably across browsers. -->
+  <a href="#actions" class="skip-link" onclick={(e) => { e.preventDefault(); document.getElementById("actions")?.focus(); }}>{t("ui.skip_to_actions")}</a>
   <header class="topbar" class:with-voice={!!gs.crownsVoice}>
     <button class="ghost icon" onclick={() => (ui.dialog = "menu")} aria-label={t("ui.main_menu")} aria-haspopup="dialog"><ToolIcon name="menu" /></button>
     <img class="brand-mark" src={`${import.meta.env.BASE_URL}art/manor-troll.png`} alt="" width="40" height="40" />
