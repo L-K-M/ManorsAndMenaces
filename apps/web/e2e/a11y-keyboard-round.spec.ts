@@ -173,8 +173,27 @@ test("skip link: first Tab reaches it, Enter jumps to actions", async ({ page })
   await page.getByRole("button", { name: "Begin" }).click();
   await expect(page.locator(".game")).toBeVisible({ timeout: 10_000 });
 
-  // The skip link must be the first tabbable element in the game screen.
+  // Dismiss any privacy curtain or setup dialog.
+  for (let i = 0; i < 10; i++) {
+    const curtain = page.getByRole("button", { name: "Tap to begin turn" });
+    if (await curtain.count()) {
+      await curtain.click().catch(() => undefined);
+      await page.waitForTimeout(300);
+      continue;
+    }
+    const dialog = page.getByRole("dialog");
+    if (await dialog.count()) {
+      const btn = dialog.getByRole("button").first();
+      if (await btn.count()) await btn.click().catch(() => undefined);
+      await page.waitForTimeout(300);
+      continue;
+    }
+    break;
+  }
+
+  // Wait for the skip link to be attached to the DOM.
   const skipLink = page.locator(".skip-link");
+  await skipLink.waitFor({ state: "attached", timeout: 10_000 });
   await expect(skipLink).toHaveCount(1);
 
   // Tab from the top of the document: the skip link must be first.
