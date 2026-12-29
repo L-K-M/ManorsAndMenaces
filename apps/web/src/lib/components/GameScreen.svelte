@@ -857,6 +857,14 @@
   [data-layout="sheet"] .score :global(.scoreboard) {
     justify-content: safe center;
   }
+  /* In the wide layout the purse floats over the bottom centre of the
+     board. Shrink the board SVG by the purse's height so the camera fit
+     centres the island in the part of the board nothing covers, and no
+     Site hides behind the resource bar. Rail and sheet show resources in
+     the dock, not over the board, so they keep the full height. */
+  [data-layout="wide"] .board-wrap :global(svg.board) {
+    height: calc(100% - 4rem);
+  }
   /* The board's controls sit just above the sheet, wherever its top is:
      the camera in a row, instructions from the action bar above it. */
   [data-layout="sheet"] .board-wrap {
