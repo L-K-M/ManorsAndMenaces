@@ -10,7 +10,7 @@
   import { BoardAlign, DISC, FLAG_HIT, FLAME_PATH, HOME_MARK, LABEL, MENACE_OFFSET, PIECE_SCALE, PIPS, SICK_MARK, bannerSlot, boardToScreen, labelLod, nameLineLength, noteSlots, pipX, pipsFootprint, placeNote, screenScale, strokeWidth, wrapLabel, type Circle, type Rect, type Segment } from "../game/board-view.js";
   import { describePick } from "../game/inspect.js";
   import { regionName } from "../game/log.js";
-  import { ui, type Pick } from "../stores/ui.svelte.js";
+  import { ui, resetTool, type Pick } from "../stores/ui.svelte.js";
   import { addedTargets, boundsOf, isDoubleTap, isDrag, pathPoints, wheelIntent, type Point, type Tap } from "../stores/camera.js";
   import { viewport, frameIfHidden, panScreen, pinch, resetView, setContainer, setWorld, zoomAtScreen } from "../stores/viewport.svelte.js";
   import { settings, animationScale } from "../stores/settings.svelte.js";
@@ -225,6 +225,15 @@
     // A tap on a highlighted target is a pick; it never starts a double tap.
     if ((e.target as Element | null)?.closest?.(".hl")) {
       lastTap = null;
+      return;
+    }
+    // A tap on the board's empty sea while a tool is armed cancels the tool,
+    // so touch players are not trapped: the only other ways out are the small
+    // Cancel button in the toast or the Escape key.
+    const target = e.target as Element | null;
+    if (ui.tool !== "none" && target && svgEl?.contains(target) && !target.closest?.("[role='button']")) {
+      lastTap = null;
+      resetTool();
       return;
     }
     const tap = { at: e.timeStamp, x: tracked.last.x, y: tracked.last.y };
