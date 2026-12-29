@@ -99,7 +99,6 @@
         <li>{t("ui.shortcut_zoom")}</li>
         <li>{t("ui.shortcut_undo")}</li>
         <li>{t("ui.shortcut_escape")}</li>
-        <li>{t("ui.shortcut_tabs")}</li>
       </ul>
     </details>
     {#if note}<p class="note" class:bad={!note.ok} role="status">{note.text}</p>{/if}

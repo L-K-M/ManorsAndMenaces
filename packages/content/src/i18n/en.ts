@@ -984,7 +984,6 @@ export const EN: Record<string, string> = {
   "ui.shortcut_zoom": "+ / −: zoom in and out; 0: reset the view",
   "ui.shortcut_undo": "Ctrl+Z (Cmd+Z on Mac): undo",
   "ui.shortcut_escape": "Escape: cancel the current tool or close a panel",
-  "ui.shortcut_tabs": "Arrow keys: move between panel tabs",
   "ui.scoreboard": "Scoreboard",
   "ui.renown_count": "{renown} of {target} Renown",
   "ui.renown_of_details": "{name}: {renown} of {target} Renown. Select to see where it comes from.",
