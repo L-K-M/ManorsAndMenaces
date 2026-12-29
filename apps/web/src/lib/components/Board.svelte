@@ -438,19 +438,7 @@
   let tipReady = $state(false);
   let tipTimer: ReturnType<typeof setTimeout> | undefined;
   let hoverEl: Element | null = null;
-  // Direct field comparison: picks are small discriminated unions, and this
-  // runs on every pointerleave, so it avoids the JSON.stringify allocation.
-  const samePick = (a: Pick | null, b: Pick): boolean => {
-    if (!a || a.kind !== b.kind) return false;
-    if (a.kind === "location") {
-      const bl = b.kind === "location" ? b.location : null;
-      return !!bl && a.location.kind === bl.kind &&
-        (a.location.kind === "region" ? a.location.regionId === (bl.kind === "region" ? bl.regionId : null)
-          : a.location.kind === "route" ? a.location.routeId === (bl.kind === "route" ? bl.routeId : null)
-          : a.location.siteId === (bl.kind === "site" ? bl.siteId : null));
-    }
-    return (a as { id: string }).id === (b as { id: string }).id;
-  };
+  const samePick = (a: Pick | null, b: Pick) => !!a && JSON.stringify(a) === JSON.stringify(b);
   function hoverIn(e: PointerEvent, p: Pick) {
     if (e.pointerType === "touch" || e.buttons !== 0) return;
     hover = p;
