@@ -1002,6 +1002,7 @@ export const EN: Record<string, string> = {
   "ui.hide": "Hide",
   "ui.ai_seat": "AI · {level}",
   "ui.you": "You",
+  "ui.turn_position": "Turn {n}",
   "ui.routes_count": "{count} routes",
   "ui.cards_count": "{count} cards",
   "ui.reaction_intro": "{name} plays",

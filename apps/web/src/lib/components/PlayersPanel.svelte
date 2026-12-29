@@ -25,10 +25,30 @@
   import RivalPortrait from "./RivalPortrait.svelte";
   import CardViewer from "./CardViewer.svelte";
   import { ui } from "../stores/ui.svelte.js";
+  import { animationScale } from "../stores/settings.svelte.js";
 
   let { session }: { session: GameSession } = $props();
   const gs = $derived(session.draft);
   const actor = $derived(currentActor(gs));
+  const dur = $derived(animationScale());
+
+  // Pin the viewer's card first only when one person watches this screen:
+  // online play (each client has its own viewer) or a single human against
+  // computers. In hot-seat the viewer changes at every hand-over and is null
+  // behind the curtain, so pinning would shuffle the cards each turn and
+  // "You" would mean somebody else.
+  const singleViewer = $derived(
+    session.transport.kind === "online" ||
+    session.seats.filter((s) => s.kind === "human").length === 1
+  );
+
+  // Turn-order position per player, shown as a small number when the list is
+  // pinned (the list order no longer shows turn order).
+  const turnPosition = $derived.by(() => {
+    const map = new Map<string, number>();
+    gs.turnOrder.forEach((pid, i) => map.set(pid, i + 1));
+    return map;
+  });
 
   /** Notes that cost a rival part of their Harvest; a Druid's Blessing is a bonus, not a warning. */
   const LOSS_NOTES: ReadonlySet<HarvestNote> = new Set(["blocked_by_troll", "sick", "converted_by_witch", "taken_by_dragon"]);
@@ -53,10 +73,11 @@
   let viewing: CardDefId | null = $state(null);
 
   // The viewer's own card first, so "you" is always at the top of the panel.
+  // Only when a single person watches; in hot-seat the list stays in turn order.
   const orderedPlayers = $derived.by(() => {
     const order = [...gs.turnOrder];
     const viewer = session.viewerId;
-    if (viewer && order.includes(viewer)) {
+    if (singleViewer && viewer && order.includes(viewer)) {
       order.splice(order.indexOf(viewer), 1);
       order.unshift(viewer);
     }
@@ -64,7 +85,7 @@
   });
 </script>
 
-<section class="players" aria-label={t("ui.players")}>
+<section class="players" aria-label={t("ui.players")} style="--dur: {dur}">
   {#each setAside as id (id)}
     {@const text = t("players.set_aside", { card: t(`card.${id}.name`) })}
     <button class="aside" aria-haspopup="dialog" aria-label="{text} {t(`card.${id}.rules`)}" onclick={() => (viewing = id)}>
@@ -86,13 +107,19 @@
     {@const rival = seatRival(seat)}
     {@const quip = quipFor(pid)}
     {@const renown = getRenown(session.ctx, gs, pid)}
-    {@const isYou = pid === session.viewerId}
+    {@const isYou = singleViewer && pid === session.viewerId}
     {#if p}
       <article class="player" class:active={actor === pid} class:you={isYou} data-player-target={pid} style="--pc: {theme.color}; --pl: {theme.light}">
         <header>
           {#if rival}<RivalPortrait portrait={rival.portrait} {theme} size={46} title={t("ui.rival_portrait", { name: t(rival.nameKey), title: t(rival.titleKey), motto: t(rival.mottoKey) })} />
           {:else}<svg width="22" height="22" viewBox="-11 -11 22 22" aria-hidden="true"><path d={emblemPath(theme.shape, 8)} fill={theme.color} stroke={theme.dark} stroke-width="1.5" /></svg>{/if}
-          <strong>{p.displayName}</strong>
+          <div class="name-row">
+            <strong>{p.displayName}</strong>
+            {#if singleViewer}
+              {@const pos = turnPosition.get(pid) ?? 0}
+              <span class="turn-pos" role="img" aria-label={t("ui.turn_position", { n: pos })} title={t("ui.turn_position", { n: pos })}>{pos}</span>
+            {/if}
+          </div>
           {#if isYou}<span class="tag you-tag">{t("ui.you")}</span>{/if}
           {#if seat?.kind === "ai"}<span class="tag">{t("ui.ai_seat", { level: t(`ui.${seat.aiLevel ?? "normal"}`) })}</span>{/if}
           {#if session.transport.kind === "online" && seat?.kind === "human"}
@@ -110,7 +137,10 @@
             <span class="crown" aria-hidden="true"><ToolIcon name="crown" size={15} /></span>{renown}<small>/{gs.ruleset.targetRenown}</small>
           </button>
         </header>
-        <div class="renown-bar" role="progressbar" aria-label={t("ui.renown_of_details", { name: p.displayName, renown, target: gs.ruleset.targetRenown })} aria-valuemin="0" aria-valuemax={gs.ruleset.targetRenown} aria-valuenow={renown}>
+        <!-- Visual duplicate of the renown button above, which already announces
+             "{name}: {renown} of {target} Renown" plus the details action. An
+             accessible bar would read the Renown value twice. -->
+        <div class="renown-bar" aria-hidden="true">
           <span style="width: {Math.min(100, (100 * renown) / gs.ruleset.targetRenown)}%"></span>
         </div>
         {#if quip}<div class="quip"><QuipBubble text={quip.text} {theme} /></div>{/if}
@@ -215,10 +245,33 @@
     grid-column: 1;
     grid-row: 1 / span 2;
   }
-  header strong {
+  .name-row {
     grid-column: 2;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+  .name-row strong {
     font-family: var(--font-display);
     font-size: 1.1rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .turn-pos {
+    flex-shrink: 0;
+    display: inline-grid;
+    place-items: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 50%;
+    background: #0001;
+    border: 1px solid #8a765044;
+    font-size: 0.68rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-soft, #5a4a32);
   }
   .tag {
     grid-column: 2;
@@ -246,7 +299,7 @@
     height: 100%;
     background: var(--pc);
     border-radius: 3px;
-    transition: width 0.3s;
+    transition: width calc(var(--dur, 1) * 300ms);
   }
   .presence {
     grid-column: 2;
