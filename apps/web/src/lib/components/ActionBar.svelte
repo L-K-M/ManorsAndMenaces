@@ -82,7 +82,7 @@
     { action: "market", icon: "market", help: "help.market", short: "action.short.trade" },
     { action: "writ", icon: "writ", help: "help.writ", short: "action.short.writ" },
     { action: "warden", icon: "warden", help: "help.warden", short: "action.short.warden" },
-    { action: "card", icon: "card", help: "cost.card", short: "action.short.card" },
+    { action: "card", icon: "card", help: "help.card", short: "action.short.card" },
   ];
   const shownTools = $derived(TOOLS.filter((x) => avail?.[x.action].reason !== "FEATURE_DISABLED"));
   const market = $derived(gs.ruleset.market);

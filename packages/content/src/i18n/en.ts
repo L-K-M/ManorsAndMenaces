@@ -44,7 +44,7 @@ export const EN: Record<string, string> = {
   "card.counterspell.rules": "Reaction: when another player plays a Spell, cancel it before it takes effect. A Counterspell can't be countered.",
   "card.counterspell.flavor": "\"No.\" — the complete text of most successful counterspells.",
   "card.knight_errant.name": "Knight Errant",
-  "card.knight_errant.rules": "Move one Menace to any legal location, even if a Warden guards it.",
+  "card.knight_errant.rules": "Move one Menace to any legal location.",
   "card.knight_errant.flavor": "Dame Alda has never met a problem she could not relocate.",
   "card.druids_blessing.name": "Druid's Blessing",
   "card.druids_blessing.rules": "Choose one of your Banners, even one at home. At your next Harvest, if its Region makes Grain or Timber, gain 1 extra of what it produces.",
@@ -283,9 +283,9 @@ export const EN: Record<string, string> = {
   "help.manor": "Build on a free Site at the end of your Route. No neighbouring Site may have a Holding.",
   "help.stronghold": "Worth 2 Renown and supports 2 Banners.",
   "help.writ": "Send an opponent's settled Banner home from a Region next to one of your Holdings. They receive your bribe.",
-  "help.warden": "Move any Menace to a new location.",
+  "help.warden": "Move any Menace to a new location. Your Warden keeps guarding it until the start of your next turn: rivals cannot hire a Warden to move it, but cards still can.",
   "help.market": "Trade {give} of one resource for {receive} of another (up to {limit} trades a turn).",
-  "help.tradepost": "Your Trading Post: trade 2 {resource} for 1 of anything.",
+  "help.card": "Take the top card of the draw pile into your hand.",
 
   // ---------------------------------------------------------------- phases
   "phase.harvest": "Harvest",

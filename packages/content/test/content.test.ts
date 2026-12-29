@@ -213,6 +213,15 @@ describe("other text keys", () => {
     const offenders = Object.entries(EN).filter(([key, text]) => key !== "route.road" && !/\.(name|flavor|motto)$/.test(key) && /\broads?\b/i.test(text));
     expect(offenders).toEqual([]);
   });
+  it("explain the Warden's guard and what Buy Card does in the tool help texts", () => {
+    // hireWarden sets guardedBy: until the start of the hirer's next turn no
+    // rival may hire a Warden to move that Menace, while cards still can
+    // (§26.1). The Warden's help text must say so, and every action-bar tool
+    // needs a real help text (Buy Card once borrowed cost.card, which made
+    // its tooltip repeat the price and explain nothing).
+    expect(EN["help.warden"], "help.warden never mentions the guard").toMatch(/guard/i);
+    for (const key of ["help.route", "help.manor", "help.stronghold", "help.market", "help.writ", "help.warden", "help.card"]) expectKey(key);
+  });
 });
 
 describe("rulesContentFor", () => {
