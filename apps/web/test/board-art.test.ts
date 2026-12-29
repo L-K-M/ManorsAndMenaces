@@ -254,8 +254,8 @@ describe.each(BOARDS)("terrain illustration on %s", (_, map) => {
 });
 
 describe("terrain on the layouts games draw", () => {
-  it("keeps the dense Crescent layout populated with compact fallback motifs", () => {
-    const map = mapById("crescent-lagoon@1") as MapDefinition;
+  it("keeps the dense Narrows layout populated with compact fallback motifs", () => {
+    const map = mapById("narrows@1") as MapDefinition;
     const art = terrainArt(map);
     expect(map.terrainFallback).toBe("compact");
     for (const r of map.regions) {

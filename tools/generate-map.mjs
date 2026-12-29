@@ -71,14 +71,27 @@ const shuffle = (arr) => {
 
 // ------------------------------------------------------------ geometry utils
 // Stable layout envelope. Keep its RNG draws and geometry unchanged: published
-// saves use the site/route IDs extracted below. Geography is shaped separately
-// at emission, after all gameplay identities and connections are established.
+// saves use the site/route IDs extracted below. Classic geography is shaped at
+// emission, after identities and connections; waist geography is shaped before
+// subdivision so its straight cell edges cannot fold.
 const PHASES = [rand() * 6.28, rand() * 6.28, rand() * 6.28];
 const coastRadius = (a) =>
   1 + 0.075 * Math.sin(3 * a + PHASES[0]) + 0.045 * Math.sin(5 * a + PHASES[1]) + 0.025 * Math.sin(9 * a + PHASES[2]);
 const COAST_TEMPLATE = ISLAND.coastTemplate ?? "classic";
+const CENTRAL_NECK = COAST_TEMPLATE === "waist";
+const NECK_EXCLUSION = Number(ISLAND.neckExclusion ?? 220);
+const NECK_RELAX = Number(ISLAND.neckRelax ?? 4);
+const WAIST_FLOOR = Number(ISLAND.waistFloor ?? 0.78);
+const WAIST_REACH = Number(ISLAND.waistReach ?? RX);
+// Shape a waist island before subdivision. Transforming already-created cell
+// edges afterwards can fold their straight segments even when the transform
+// itself is injective; shaping the inputs keeps every cell simple.
+const waistShapePoint = ([x, y]) => {
+  const waist = WAIST_FLOOR + (1 - WAIST_FLOOR) * Math.min(1, Math.abs(x - CX) / WAIST_REACH);
+  return [x, CY + (y - CY) * waist];
+};
 const island = [];
-if (COAST_TEMPLATE === "classic" || COAST_TEMPLATE === "lagoon" || COAST_TEMPLATE === "waist") {
+if (COAST_TEMPLATE === "classic" || COAST_TEMPLATE === "waist") {
   for (let i = 0; i < 180; i++) {
     const a = (i / 180) * Math.PI * 2;
     const k = coastRadius(a);
@@ -87,10 +100,19 @@ if (COAST_TEMPLATE === "classic" || COAST_TEMPLATE === "lagoon" || COAST_TEMPLAT
 } else {
   throw new Error(`unknown coast template ${COAST_TEMPLATE}`);
 }
+if (CENTRAL_NECK) {
+  for (let i = 0; i < island.length; i++) island[i] = waistShapePoint(island[i]);
+}
 const insideEllipse = ([x, y], shrink = 1) => {
   const a = Math.atan2((y - CY) / RY, (x - CX) / RX);
   const k = coastRadius(a) * shrink;
   return ((x - CX) / (RX * k)) ** 2 + ((y - CY) / (RY * k)) ** 2 <= 1;
+};
+const insideGeneratedCoast = (point, shrink = 1) => {
+  if (!CENTRAL_NECK) return insideEllipse(point, shrink);
+  const [x, y] = point;
+  const waist = WAIST_FLOOR + (1 - WAIST_FLOOR) * Math.min(1, Math.abs(x - CX) / WAIST_REACH);
+  return insideEllipse([x, CY + (y - CY) / waist], shrink);
 };
 
 function clipHalfPlane(poly, p, q) {
@@ -137,11 +159,30 @@ function centroid(poly) {
 
 // --------------------------------------------------------- seed + relaxation
 let pts = [];
-while (pts.length < REGION_COUNT) {
-  const p = [CX + (rand() * 2 - 1) * RX, CY + (rand() * 2 - 1) * RY];
-  if (insideEllipse(p, 0.92)) pts.push(p);
+if (CENTRAL_NECK) {
+  pts.push([CX, CY]);
+  while (pts.length < REGION_COUNT) {
+    const p = [CX + (rand() * 2 - 1) * RX, CY + (rand() * 2 - 1) * RY];
+    if (insideEllipse(p, 0.92) && Math.abs(p[0] - CX) > NECK_EXCLUSION) pts.push(p);
+  }
+} else {
+  while (pts.length < REGION_COUNT) {
+    const p = [CX + (rand() * 2 - 1) * RX, CY + (rand() * 2 - 1) * RY];
+    if (insideEllipse(p, 0.92)) pts.push(p);
+  }
 }
-for (let iter = 0; iter < 4; iter++) pts = voronoi(pts).map(centroid);
+if (CENTRAL_NECK) pts = pts.map(waistShapePoint);
+const relaxations = CENTRAL_NECK ? NECK_RELAX : 4;
+for (let iter = 0; iter < relaxations; iter++) {
+  const next = voronoi(pts).map(centroid);
+  if (CENTRAL_NECK) {
+    next[0] = [CX, CY];
+    for (let i = 1; i < next.length; i++) {
+      if (Math.abs(next[i][0] - CX) <= NECK_EXCLUSION) next[i] = pts[i];
+    }
+  }
+  pts = next;
+}
 const cells = voronoi(pts);
 
 // ------------------------------------------------------- topology extraction
@@ -151,7 +192,7 @@ const vertices = new Map(); // key -> {x,y,cells:Set, onCoast:boolean}
 cells.forEach((cell, ci) => {
   cell.forEach((v) => {
     const k = vkey(v);
-    if (!vertices.has(k)) vertices.set(k, { x: v[0], y: v[1], cells: new Set(), onCoast: !insideEllipse(v, 0.999) });
+    if (!vertices.has(k)) vertices.set(k, { x: v[0], y: v[1], cells: new Set(), onCoast: !insideGeneratedCoast(v, 0.999) });
     vertices.get(k).cells.add(ci);
   });
 });
@@ -369,13 +410,6 @@ const REGION_NAME_SETS = {
     iron: ["Deepdelve Mine", "Rustvein Pits", "Anvilhold Mine", "Cinderholm Shafts"],
     essence: ["Moonglade", "Faerie Ring", "Shimmermere Ruins", "Starwell Grove"],
   },
-  lagoon: {
-    grain: ["Sunmere Fields", "Reedbank Farms", "Lilyfield", "Pearlwater", "Golden Reed", "Harvest Lagoon"],
-    timber: ["Willowmere", "Sedgewood", "Fernhollow", "Mistwillow", "Tidewood"],
-    stone: ["Coralstone", "Shellfall", "Pearlcliff", "Tideworn", "Saltstone"],
-    iron: ["Blacksand", "Rustreef", "Ironmangrove", "Deepcurrent"],
-    essence: ["Moonlagoon", "Starfall Ruins", "Dreamwater", "Pearl Mist"],
-  },
   waist: {
     grain: ["Windward", "Saddleback", "Gale", "Highpass", "Stonebridge", "Farfield"],
     timber: ["Pinegate", "Windbreak", "Ridgewood", "Saddle", "Highland"],
@@ -395,8 +429,7 @@ const r1 = (n) => Math.round(n * 10) / 10;
 // connected island; fading it toward the centre leaves room for the interior
 // Regions. Use a separate seed-derived phase so art never changes the layout
 // RNG, resource assignments, route kinds, or the identities in existing saves.
-// An island can add a phase offset to tune only its own emitted coast art.
-const geographyPhase = (SEED - 14) * 2.399963229728653 + (ISLAND.phaseOffset ?? 0);
+const geographyPhase = (SEED - 14) * 2.399963229728653;
 const bay = (angle, centre, width) => {
   const distance = Math.atan2(Math.sin(angle - centre), Math.cos(angle - centre));
   return Math.exp(-0.5 * (distance / width) ** 2);
@@ -423,25 +456,93 @@ const classicShapePoint = ([x, y]) => {
   return [CX + (x - CX) * scale, CY + (y - CY) * scale];
 };
 
-// Classic islands retain their emission-time bay deformation. New templates
-// compose with that proven shape first, then add only a mild distinguishing
-// inlet or waist so Regions keep enough room for labels and terrain art.
-const lagoonShapePoint = ([x, y]) => {
-  const [cx, cy] = classicShapePoint([x, y]);
-  const dx = cx - CX;
-  const dy = cy - CY;
-  const angle = Math.atan2(dy / RY, dx / RX);
-  const scale = 1 - 0.28 * bay(angle + geographyPhase, 0.55, 0.5);
-  return [CX + dx * scale, CY + dy * scale];
-};
-const waistShapePoint = ([x, y]) => {
-  const [cx, cy] = classicShapePoint([x, y]);
-  const waistFloor = ISLAND.waistFloor ?? 0.78;
-  const waist = waistFloor + (1 - waistFloor) * Math.min(1, Math.abs(cx - CX) / RX);
-  return [cx, CY + (cy - CY) * waist];
-};
-const shapePoint = COAST_TEMPLATE === "classic" ? classicShapePoint : COAST_TEMPLATE === "lagoon" ? lagoonShapePoint : waistShapePoint;
+// Classic geography is applied at emission. Waist geography was shaped before
+// subdivision, so its Sites and shared Region borders already use final coordinates.
+const shapePoint = COAST_TEMPLATE === "classic" ? classicShapePoint : ([x, y]) => [x, y];
 const pathOf = (poly) => "M" + poly.map(shapePoint).map(([x, y]) => `${r1(x)},${r1(y)}`).join("L") + "Z";
+
+const pointInside = (point, poly) => {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i];
+    const [xj, yj] = poly[j];
+    if ((yi > point[1]) !== (yj > point[1]) && point[0] < ((xj - xi) * (point[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+};
+const segmentDistance = (point, a, b) => {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const t = Math.max(0, Math.min(1, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(point[0] - a[0] - t * dx, point[1] - a[1] - t * dy);
+};
+const pathPoints = (path) => [...path.matchAll(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g)].map((match) => [Number(match[1]), Number(match[2])]);
+
+// A narrow waist must have one road across it, not a bundle of parallel
+// crossings. Keep the connected, on-land choice with the fewest remaining
+// off-land Routes, and preserve every Site's minimum degree.
+const pruneWaistRoutes = (map) => {
+  if (COAST_TEMPLATE !== "waist") return;
+  const sites = new Map(map.sites.map((site) => [site.id, site]));
+  const coast = pathPoints(map.coastline);
+  const routePoints = (route) => route.points ?? [sites.get(route.siteA), sites.get(route.siteB)];
+  const crossesCentre = (route) => {
+    const points = routePoints(route).filter(Boolean);
+    return points.some((a, i) => {
+      const b = points[i + 1];
+      return b && (a.x - CX) * (b.x - CX) <= 0 && a.x !== b.x;
+    });
+  };
+  const onLand = (route) => {
+    const points = routePoints(route).filter(Boolean);
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i];
+      for (let step = 0; step <= 100; step++) {
+        const t = step / 100;
+        const point = [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t];
+        const distance = Math.min(...coast.map((p, j) => segmentDistance(point, p, coast[(j + 1) % coast.length])));
+        if (!pointInside(point, coast) && distance >= 1) return false;
+      }
+    }
+    return true;
+  };
+  const crossing = map.routes.filter(crossesCentre);
+  if (crossing.length <= 1) return;
+  const bad = new Set(map.routes.filter((route) => !onLand(route)).map((route) => route.id));
+  const adjacency = new Map(map.sites.map((site) => [site.id, []]));
+  for (const route of map.routes) {
+    adjacency.get(route.siteA)?.push([route.siteB, route.id]);
+    adjacency.get(route.siteB)?.push([route.siteA, route.id]);
+  }
+  const connected = (removed) => {
+    const seen = new Set([map.sites[0].id]);
+    const stack = [map.sites[0].id];
+    while (stack.length) {
+      const current = stack.pop();
+      for (const [next, id] of adjacency.get(current) ?? []) {
+        if (removed.has(id) || seen.has(next)) continue;
+        seen.add(next);
+        stack.push(next);
+      }
+    }
+    return seen.size === map.sites.length;
+  };
+  const choices = [];
+  for (const keep of crossing) {
+    const removed = new Set(crossing.filter((route) => route.id !== keep.id).map((route) => route.id));
+    const degrees = map.sites.map((site) => (adjacency.get(site.id) ?? []).filter(([, id]) => !removed.has(id)).length);
+    const remainingBad = [...bad].filter((id) => id === keep.id || !removed.has(id)).length;
+    if (connected(removed) && Math.min(...degrees) >= 2 && onLand(keep)) choices.push({ keep, removed, remainingBad });
+  }
+  choices.sort((a, b) => a.remainingBad - b.remainingBad || a.keep.id.localeCompare(b.keep.id));
+  const chosen = choices[0];
+  if (!chosen) throw new Error("waist template needs one connected, on-land crossing Route");
+  map.routes = map.routes.filter((route) => !chosen.removed.has(route.id));
+  for (const menace of map.menaceStarts) {
+    const location = menace.location;
+    if (location.kind === "route" && chosen.removed.has(location.routeId)) location.routeId = chosen.keep.id;
+  }
+};
 
 const siteDefs = alive.map((s) => {
   const lmIdx = landmarks.indexOf(s);
@@ -499,6 +600,7 @@ const legacyMap = {
 };
 
 const map = withCoastalNetwork(legacyMap, ISLAND.id);
+pruneWaistRoutes(map);
 const { validateMap } = await tsImport("../packages/content/src/validate.ts", import.meta.url);
 const validation = validateMap(map);
 const stats = { ...validation.stats, sameResourceNeighbours: best.clashes, minRegionsPerSite: Math.min(...map.sites.map((s) => s.adjacentRegionIds.length)) };
