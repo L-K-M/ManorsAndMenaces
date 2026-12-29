@@ -109,7 +109,9 @@ describe("notices handed over durably across restarts", () => {
     const app = await makeApp(db, sent, false);
     const { matchId } = twoPlayerMatch(app);
     await flush();
-    const actor = actorOf(app.store.match(matchId)?.state!) as string;
+    const matchRow = app.store.match(matchId);
+    if (!matchRow?.state) throw new Error("match or state missing");
+    const actor = actorOf(matchRow.state) as string;
     // The match-start notice used one try; further restarts retry it while
     // under the limit (5 tries total), then stop calling the transport.
     let calls = 0;
