@@ -865,7 +865,30 @@
           <MenaceFigure type={menace.type} animate={dur > 0} highContrast={settings.highContrast} />
         </g>
         {#if hoard.length}
-          <text y={24 * PIECE_SCALE + Math.max(12, lod.minor)} text-anchor="middle" class="hoard" style="font-size: {Math.max(12, lod.minor)}px">{hoard.map(([r, n]) => `${n}${RESOURCE_COLORS[r as keyof typeof RESOURCE_COLORS].label}`).join(" ")}</text>
+          <!-- The Dragon's hoard as resource glyphs with counts, not emoji:
+               the same SVG silhouettes as the Region discs, so the hoard
+               reads consistently on every platform. -->
+          {@const hoardY = 24 * PIECE_SCALE + Math.max(12, lod.minor)}
+          {@const glyphPx = Math.max(9, lod.minor * 0.85)}
+          {@const entryW = glyphPx * 1.7}
+          {@const totalW = hoard.length * entryW}
+          <g class="hoard" transform="translate({-totalW / 2},{hoardY})" pointer-events="none">
+            {#each hoard as [resource, count], i}
+              {@const colors = RESOURCE_COLORS[resource as keyof typeof RESOURCE_COLORS]}
+              <g transform="translate({i * entryW},0)">
+                <path
+                  d={RESOURCE_GLYPHS[resource as keyof typeof RESOURCE_GLYPHS]}
+                  transform="translate({glyphPx * 0.35},{glyphPx * 0.1}) scale({glyphPx / 22})"
+                  fill={resource === "grain" ? "none" : colors.dark}
+                  stroke={colors.dark}
+                  stroke-width={resource === "grain" ? 2.5 : 1.5}
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+                <text x={glyphPx * 0.95} y={glyphPx * 0.35} class="hoard-count" style="font-size: {glyphPx * 0.8}px">{count}</text>
+              </g>
+            {/each}
+          </g>
         {/if}
         {#if isHl || ui.selectedMenaceId === menace.id}
           <circle r={menaceRing} class="hl-casing" stroke-width={px(5, 6)} pointer-events="none" />
@@ -1049,7 +1072,7 @@
     stroke: #3f5212;
     stroke-width: 1.6;
   }
-  .hoard {
+  .hoard-count {
     font: 700 12px/1 var(--font-body);
     fill: #7a1d10;
     paint-order: stroke;
