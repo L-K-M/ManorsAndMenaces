@@ -7,7 +7,7 @@
   import { t } from "../i18n.js";
   import type { GameSession } from "../game/session.svelte.js";
   import { onPick, type Highlights } from "../game/interaction.js";
-  import { BoardAlign, DISC, FLAG_HIT, FLAME_PATH, HOME_MARK, LABEL, MENACE_OFFSET, PIECE_SCALE, PIPS, SICK_MARK, bannerSlot, boardToScreen, labelLod, nameLineLength, noteSlots, pipX, pipsFootprint, placeNote, screenScale, strokeWidth, wrapLabel, type Circle, type Rect, type Segment } from "../game/board-view.js";
+  import { BoardAlign, DISC, FLAG_HIT, FLAME_PATH, HOME_MARK, LABEL, MENACE_OFFSET, PIECE_SCALE, PIPS, SICK_MARK, bannerSlot, boardToScreen, emblemOffset, labelLod, nameLineLength, noteSlots, pipX, pipsFootprint, placeNote, screenScale, strokeWidth, wrapLabel, type Circle, type Rect, type Segment } from "../game/board-view.js";
   import { describePick } from "../game/inspect.js";
   import { regionName } from "../game/log.js";
   import { ui, type Pick } from "../stores/ui.svelte.js";
@@ -348,14 +348,13 @@
    * Where the owner emblem sits on a Route. The midpoint is shared with the
    * Menace figure, the fog ellipse and note labels; when one of those is
    * present the emblem steps aside along the Route, toward its B end.
+   * Returns null when the Route is too short to fit the emblem without
+   * overshooting an endpoint — in that case no emblem is drawn (the line
+   * pattern still carries ownership).
    */
-  function emblemAt(routeId: string, a: { x: number; y: number }, b: { x: number; y: number }, mid: { x: number; y: number }): { x: number; y: number } {
+  function emblemAt(routeId: string, a: { x: number; y: number }, b: { x: number; y: number }, mid: { x: number; y: number }, segments: Array<{ a: { x: number; y: number }; b: { x: number; y: number } }>): { x: number; y: number } | null {
     if (!menaceOnRoute.has(routeId) && !fogged.has(routeId)) return mid;
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const len = Math.hypot(dx, dy) || 1;
-    const step = emblemR + 10;
-    return { x: mid.x + (dx / len) * step, y: mid.y + (dy / len) * step };
+    return emblemOffset(segments, mid, b, emblemR);
   }
   const siteRing = (hasHolding: boolean) => (hasHolding ? px(13, 30 * PIECE_SCALE) : px(9, 15));
   const bannerRing = $derived(px(11, 17));
@@ -723,12 +722,16 @@
             <!-- The owner's heraldic shape: colour is not the only channel
                  (spec §49), so colour-blind players can tell whose Route this
                  is. Scales with zoom; steps aside when a Menace or fog holds
-                 the midpoint. -->
-            {@const emblemPos = emblemAt(route.id, a, b, geometry.mid)}
-            <g transform="translate({emblemPos.x},{emblemPos.y})" pointer-events="none">
-              <circle r={emblemR} fill="#fffaf0" stroke={rt.dark} stroke-width={px(1.5, 1)} />
-              <path d={emblemPath(rt.shape, emblemR * 0.64)} fill={rt.color} stroke={rt.dark} stroke-width={px(1, 0.8)} />
-            </g>
+                 the midpoint. Omitted when the Route is too short to fit it
+                 without overshooting an endpoint — the line pattern above
+                 still carries ownership in that case. -->
+            {@const emblemPos = emblemAt(route.id, a, b, geometry.mid, geometry.segments)}
+            {#if emblemPos}
+              <g transform="translate({emblemPos.x},{emblemPos.y})" pointer-events="none">
+                <circle r={emblemR} fill="#fffaf0" stroke={rt.dark} stroke-width={px(1.5, 1)} />
+                <path d={emblemPath(rt.shape, emblemR * 0.64)} fill={rt.color} stroke={rt.dark} stroke-width={px(1, 0.8)} />
+              </g>
+            {/if}
           {:else if embers}
             {@const et = playerTheme(embers)}
             <!-- burned (Fire Bolt): a charred bed, the former owner's colour in cinders, glowing embers and a flame -->
