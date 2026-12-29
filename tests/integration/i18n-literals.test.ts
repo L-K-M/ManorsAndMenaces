@@ -1,5 +1,6 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { readdirSync, readFileSync, statSync, existsSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { EN } from "@manors-menaces/content";
@@ -10,8 +11,17 @@ import { EN_LAZY } from "@manors-menaces/content/lazy";
 // bare English text. Dynamic keys (template literals) cannot be checked
 // statically; the resource/card/menace/quest families are covered by the
 // content package's own completeness tests.
+//
+// The catalog has two halves: EN (loaded with the first view) and EN_LAZY
+// (the tutorial.* texts, a separate chunk loaded only when the rules dialog
+// or the tutorial coach opens — see apps/web/src/lib/i18n.ts). A key may live
+// in exactly one of them, and a tutorial.* key may only be used from files
+// that are themselves lazy (not statically reachable from the entry), or the
+// first view would either download the lazy chunk or show raw keys.
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "apps", "web", "src");
+const ENTRY = join(SRC, "main.ts");
+const require = createRequire(join(SRC, "package.json"));
 
 function sourceFiles(dir: string, ext: string): string[] {
   const out: string[] = [];
@@ -74,8 +84,51 @@ export function templateTextNodes(template: string): string[] {
   return out;
 }
 
+/**
+ * Files the first view downloads: the static import graph from the entry.
+ * Dynamic import() is not followed — those files are the lazy parts.
+ */
+function firstViewFiles(): Set<string> {
+  const seen = new Set<string>();
+  const queue = [ENTRY];
+  const importRe = /(?:\bimport|\bexport)\s[^'"]*?\bfrom\s*["']([^"']+)["']|\bimport\s*["']([^"']+)["']/g;
+  const resolveSpec = (spec: string, from: string): string | null => {
+    if (spec.startsWith(".")) {
+      const base = resolve(dirname(from), spec);
+      for (const cand of [base, `${base}.ts`, `${base}.svelte`, `${base}.js`, join(base, "index.ts"), join(base, "index.js")]) {
+        if (existsSync(cand) && statSync(cand).isFile()) return cand;
+      }
+      return null;
+    }
+    try {
+      return require.resolve(spec, { paths: [dirname(from)] });
+    } catch {
+      return null; // CSS, fonts, json, …: no t() keys there
+    }
+  };
+  while (queue.length) {
+    const file = queue.pop() as string;
+    if (seen.has(file)) continue;
+    seen.add(file);
+    let src: string;
+    try {
+      src = readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+    for (const m of src.matchAll(importRe)) {
+      const spec = (m[1] ?? m[2]) as string;
+      const target = resolveSpec(spec, file);
+      if (target && /\.(ts|svelte|js|mjs)$/.test(target)) queue.push(target);
+    }
+  }
+  return seen;
+}
+
 describe("i18n discipline (spec §71)", () => {
-  it("every static t() key exists in the catalog", () => {
+  it("every static t() key exists in exactly one catalog half", () => {
+    const both = Object.keys(EN).filter((k) => Object.hasOwn(EN_LAZY, k));
+    expect(both, "keys standing in both EN and EN_LAZY").toEqual([]);
     const missing: string[] = [];
     const keyRe = /\bt\(\s*["']([^"']+)["']/g;
     for (const ext of [".ts", ".svelte"]) {
@@ -88,6 +141,19 @@ describe("i18n discipline (spec §71)", () => {
       }
     }
     expect(missing).toEqual([]);
+  });
+
+  it("tutorial.* keys are used only from lazy (non-first-view) files", () => {
+    const firstView = firstViewFiles();
+    const offenders: string[] = [];
+    const keyRe = /\bt\(\s*["'](tutorial\.[^"']+)["']/g;
+    for (const ext of [".ts", ".svelte"]) {
+      for (const file of sourceFiles(SRC, ext)) {
+        const src = readFileSync(file, "utf8");
+        if (src.match(keyRe) && firstView.has(file)) offenders.push(relPath(file));
+      }
+    }
+    expect(offenders).toEqual([]);
   });
 
   it("Svelte templates contain no bare English text nodes", () => {

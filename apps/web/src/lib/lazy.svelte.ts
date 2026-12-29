@@ -7,9 +7,11 @@
 export type LazyStatus = "idle" | "loading" | "ready" | "error";
 
 /**
- * A lazily loaded module. `load()` is idempotent while ready and can be called
- * again after an error (the UI offers a retry); the caller starts it when the
- * part is opened, not before.
+ * A lazily loaded module. `load()` is idempotent while ready; the caller starts
+ * it when the part is opened, not before. After an error the UI offers a page
+ * reload, not a retry: a module that failed to load stays failed in the page's
+ * module map for the life of the page, so importing the same address again can
+ * never recover, and a chunk renamed away by a release 404s forever.
  */
 export function lazyPart<T>(loader: () => Promise<T>) {
   let status = $state<LazyStatus>("idle");

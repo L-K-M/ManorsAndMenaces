@@ -66,7 +66,7 @@
       <Notices />
     {:else if licenseNotices.status === "error"}
       <p class="error" role="alert">{t("ui.part_failed")}</p>
-      <button type="button" onclick={() => void licenseNotices.load().catch(() => {})}>{t("ui.retry")}</button>
+      <button type="button" onclick={() => location.reload()}>{t("ui.reload_page")}</button>
     {:else}
       <p role="status">{t("ui.license_loading")}</p>
     {/if}
