@@ -31,7 +31,13 @@ if (!ISLAND) {
 }
 // Only The Greenvale has a legacy board, kept for saves from before its coast had Sites.
 const HAS_LEGACY = ISLAND.key === "greenvale";
-const SEED = Number(flagValue("--seed")) || ISLAND.seed;
+const seedIndex = args.indexOf("--seed");
+const seedArg = seedIndex === -1 ? undefined : args[seedIndex + 1];
+const SEED = seedIndex === -1 ? ISLAND.seed : Number(seedArg);
+if (seedIndex !== -1 && (seedArg === undefined || seedArg.trim() === "" || !Number.isSafeInteger(SEED))) {
+  console.error(`invalid seed ${seedArg ?? "<missing>"}; expected a safe integer`);
+  process.exit(2);
+}
 const CHECK_ONLY = args.includes("--check");
 const OUT = flagValue("--out");
 

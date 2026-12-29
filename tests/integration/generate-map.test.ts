@@ -58,4 +58,22 @@ describe("generate-map --check", () => {
     expect(status).toBe(1);
     expect(output).toContain("cannot read");
   });
+
+  it("does not treat seed zero as the default seed", () => {
+    const { status, output } = check("--out", copy, "--seed", "0");
+    expect(status).toBe(1);
+    expect(output).toContain("differs from a fresh generation");
+  });
+
+  it.each(["not-a-number", "1.5", "9007199254740992"])("rejects invalid seed %s", (seed) => {
+    const { status, output } = check("--out", copy, "--seed", seed);
+    expect(status).toBe(2);
+    expect(output).toContain("invalid seed");
+  });
+
+  it("rejects a missing seed value", () => {
+    const { status, output } = check("--seed");
+    expect(status).toBe(2);
+    expect(output).toContain("invalid seed");
+  });
 });
