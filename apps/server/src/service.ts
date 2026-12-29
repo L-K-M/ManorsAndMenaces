@@ -67,10 +67,40 @@ export function hashToken(token: string): string {
 }
 
 function cleanName(name: unknown): string {
-  // Strip control characters and angle brackets from display names.
+  // Strip control characters, angle brackets, and the zero-width and
+  // bidirectional marks that can make a name render invisibly or reordered.
   // eslint-disable-next-line no-control-regex
-  const s = typeof name === "string" ? name.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 24) : "";
+  const s = typeof name === "string" ? name.replace(/[\u0000-\u001f<>\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").trim().slice(0, 24) : "";
   return s || "Guest";
+}
+
+/**
+ * A match invite code: 6 characters from an alphabet without 0/O and 1/I, so
+ * a code read aloud or copied by hand still types correctly (the server's own
+ * invite links in invites.ts use the same rule). Redrawn while taken, so the
+ * UNIQUE index on matches.invite_code is never hit.
+ */
+const INVITE_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const INVITE_CODE_LENGTH = 6;
+const INVITE_CODE_DRAWS = 5;
+
+function drawInviteCode(): string {
+  // 32 divides 256, so every byte maps to one character with equal probability.
+  return Array.from(randomBytes(INVITE_CODE_LENGTH), (b) => INVITE_CODE_ALPHABET[b % INVITE_CODE_ALPHABET.length] as string).join("");
+}
+
+/**
+ * `base` made unique among the seats' current display names: a second
+ * "Alice" becomes "Alice (2)", so players can tell same-named seats apart in
+ * the lobby, the board and notices.
+ */
+function uniqueSeatName(seats: SeatRow[], base: string): string {
+  const taken = new Set(seats.map((s) => s.display_name.toLowerCase()));
+  if (!taken.has(base.toLowerCase())) return base;
+  for (let n = 2; ; n++) {
+    const candidate = `${base} (${n})`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
 }
 
 /** JSON with object keys sorted, so equal commands compare equal whatever their key order. */
@@ -160,22 +190,30 @@ export class MatchService {
     const options = { targetRenown, sealedCharges: req.sealedCharges === true };
     const ruleset = rules === "mvp" ? mvpRuleset(seatCount, options) : rules === "async" ? asyncRuleset(seatCount, options) : standardRuleset(seatCount, options);
     const matchId = `m_${randomUUID()}`;
-    const inviteCode = randomBytes(5).toString("base64url").toUpperCase().replace(/[^A-Z0-9]/g, "X").slice(0, 6);
     // Each match is played on an island and a layout drawn from its seed.
     const seed = randomBytes(16).toString("hex");
+    let inviteCode: string | null = null;
+    for (let attempt = 0; attempt < INVITE_CODE_DRAWS && inviteCode === null; attempt++) {
+      const code = drawInviteCode();
+      if (!this.store.matchByInvite(code)) inviteCode = code;
+    }
+    if (inviteCode === null) throw new HttpError(409, "could not draw a free invite code; try again");
     this.store.createMatch({ id: matchId, ruleset, rulesVersion: RULESET_VERSION, mapId: mapIdForNewGame(seed), seed, inviteCode });
     const humanSeats = seatCount - aiSeats.length;
+    const seated: SeatRow[] = [];
     for (let seat = 0; seat < seatCount; seat++) {
       const ai = seat >= humanSeats ? aiSeats[seat - humanSeats] : undefined;
-      this.store.addSeat({
+      const row: SeatRow = {
         match_id: matchId,
         seat,
         player_id: `P${seat + 1}`,
         user_id: seat === 0 ? user.id : null,
-        display_name: seat === 0 ? cleanName(req.displayName ?? user.display_name) : ai ? cleanName(ai.displayName) : "Open seat",
+        display_name: seat === 0 ? uniqueSeatName(seated, cleanName(req.displayName ?? user.display_name)) : ai ? uniqueSeatName(seated, cleanName(ai.displayName)) : "Open seat",
         kind: ai ? "ai" : "human",
         ai_level: ai ? (["easy", "normal", "hard"].includes(ai.level) ? ai.level : "normal") : null,
-      });
+      };
+      this.store.addSeat(row);
+      seated.push(row);
     }
     this.maybeStart(matchId);
     return { matchId, inviteCode, seat: 0 };
@@ -190,7 +228,7 @@ export class MatchService {
     if (match.status !== "lobby") throw new HttpError(409, "match already started");
     const open = seats.find((s) => s.kind === "human" && !s.user_id);
     if (!open) throw new HttpError(409, "match is full");
-    this.store.claimSeat(match.id, open.seat, user.id, cleanName(displayName ?? user.display_name));
+    this.store.claimSeat(match.id, open.seat, user.id, uniqueSeatName(seats, cleanName(displayName ?? user.display_name)));
     this.maybeStart(match.id);
     return { matchId: match.id, seat: open.seat };
   }
