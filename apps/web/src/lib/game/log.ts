@@ -102,35 +102,90 @@ export function routeName(map: MapDefinition, routeId: string): string {
 }
 
 /**
- * A Site's unique accessible name (spec §52): its landmark, else every Region
- * it touches, sorted, so no two Sites on an island share a name. Used for
- * board aria-labels where a screen-reader user must tell Sites apart.
+ * Short unique accessible names for every Site on a map (spec §52). A Site is
+ * named by its landmark, else by the shortest prefix of its sorted adjacent
+ * Region names that no other Site on the same map shares. Region names are
+ * joined with an en-dash ("Cragmoor–Starwell"), which reads as one place name
+ * in both Site and Route labels. Cached per map; the computation is O(n²·k)
+ * over n Sites with k Regions each, trivial for a board map.
  */
-export function siteAriaName(map: MapDefinition, siteId: string): string {
-  const s = map.sites.find((x) => x.id === siteId);
-  if (!s) return "?";
-  if (s.landmarkId) return t(`landmark.${s.landmarkId}`);
-  const names = s.adjacentRegionIds.map((id) => regionName(map, id)).sort();
-  const [first, second] = names;
-  if (!first) return "?";
-  if (!second) return t("aria.site_coast", { region: first });
-  if (names.length === 2) return t("aria.site_between_two", { a: first, b: second });
-  return t("aria.site_between_many", { list: names.join(", ") });
+const shortSiteNameCache = new WeakMap<MapDefinition, ReadonlyMap<string, string>>();
+
+export function shortSiteNames(map: MapDefinition): ReadonlyMap<string, string> {
+  const cached = shortSiteNameCache.get(map);
+  if (cached) return cached;
+
+  const result = new Map<string, string>();
+  const nonLandmark = map.sites.filter((s) => !s.landmarkId);
+
+  // Landmark Sites are already unique by name.
+  for (const site of map.sites) {
+    if (site.landmarkId) result.set(site.id, t(`landmark.${site.landmarkId}`));
+  }
+
+  // Sorted Region names per non-landmark Site.
+  const regionNames = new Map<string, string[]>();
+  for (const site of nonLandmark) {
+    regionNames.set(site.id, site.adjacentRegionIds.map((id) => regionName(map, id)).sort());
+  }
+
+  // Every name a Site could produce at any prefix length, for collision checks.
+  const allCandidates = new Map<string, Set<string>>();
+  for (const site of nonLandmark) {
+    const names = regionNames.get(site.id)!;
+    const candidates = new Set<string>();
+    for (let len = 1; len <= names.length; len++) {
+      candidates.add(names.slice(0, len).join("–"));
+    }
+    allCandidates.set(site.id, candidates);
+  }
+
+  for (const site of nonLandmark) {
+    const names = regionNames.get(site.id)!;
+    let chosen: string | null = null;
+    for (let len = 1; len <= names.length; len++) {
+      const candidate = names.slice(0, len).join("–");
+      const collision = nonLandmark.some((other) => {
+        if (other.id === site.id) return false;
+        return allCandidates.get(other.id)!.has(candidate);
+      });
+      if (!collision) {
+        chosen = candidate;
+        break;
+      }
+    }
+    // Fallback: all Regions. Two Sites with identical Region sets would
+    // collide here; that is a map design bug, not a naming bug.
+    result.set(site.id, chosen ?? names.join("–"));
+  }
+
+  shortSiteNameCache.set(map, result);
+  return result;
 }
 
 /**
- * A Route's unique accessible name: its kind and both end Sites, so no two
- * Routes on an island share a name. Used for board aria-labels.
+ * A Site's short unique accessible name (spec §52): its landmark, else the
+ * shortest prefix of its sorted Region names that is unique on the map.
+ */
+export function siteAriaName(map: MapDefinition, siteId: string): string {
+  return shortSiteNames(map).get(siteId) ?? "?";
+}
+
+/**
+ * A Route's short unique accessible name: its kind and both end Sites' short
+ * names, so no two Routes on an island share a name. Used for board
+ * aria-labels.
  */
 export function routeAriaName(map: MapDefinition, routeId: string): string {
   const ends = routeEnds(map, routeId);
   if (!ends) return "?";
   const r = map.routes.find((x) => x.id === routeId);
   const kind = t(`route.${r?.kind ?? "road"}`).toLowerCase();
+  const names = shortSiteNames(map);
   return t("aria.route_from_to", {
     kind,
-    a: siteAriaName(map, ends.a.id),
-    b: siteAriaName(map, ends.b.id),
+    a: names.get(ends.a.id) ?? "?",
+    b: names.get(ends.b.id) ?? "?",
   });
 }
 
