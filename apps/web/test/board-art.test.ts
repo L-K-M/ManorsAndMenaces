@@ -254,6 +254,17 @@ describe.each(BOARDS)("terrain illustration on %s", (_, map) => {
 });
 
 describe("terrain on the layouts games draw", () => {
+  it("keeps the dense Crescent layout populated with compact fallback motifs", () => {
+    const map = mapById("crescent-lagoon@1") as MapDefinition;
+    const art = terrainArt(map);
+    expect(map.terrainFallback).toBe("compact");
+    for (const r of map.regions) {
+      const own = art.motifs.filter((m) => m.regionId === r.id);
+      expect(own.length, r.id).toBeGreaterThan(1);
+      if (r.resource === "iron") expect(own.some((m) => m.kind === "mine"), r.id).toBe(true);
+    }
+  });
+
   it.each(ISLANDS.map((m) => [m.id, m] as const))("leaves no Region of %s bare and shows every iron mine", (_, island) => {
     for (let layout = 0; layout < 10; layout++) {
       const map = mapById(`${island.id}@${layout * 104729}`) as MapDefinition;

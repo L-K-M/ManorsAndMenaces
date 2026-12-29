@@ -76,11 +76,16 @@ const shuffle = (arr) => {
 const PHASES = [rand() * 6.28, rand() * 6.28, rand() * 6.28];
 const coastRadius = (a) =>
   1 + 0.075 * Math.sin(3 * a + PHASES[0]) + 0.045 * Math.sin(5 * a + PHASES[1]) + 0.025 * Math.sin(9 * a + PHASES[2]);
+const COAST_TEMPLATE = ISLAND.coastTemplate ?? "classic";
 const island = [];
-for (let i = 0; i < 180; i++) {
-  const a = (i / 180) * Math.PI * 2;
-  const k = coastRadius(a);
-  island.push([CX + RX * k * Math.cos(a), CY + RY * k * Math.sin(a)]);
+if (COAST_TEMPLATE === "classic" || COAST_TEMPLATE === "lagoon" || COAST_TEMPLATE === "waist") {
+  for (let i = 0; i < 180; i++) {
+    const a = (i / 180) * Math.PI * 2;
+    const k = coastRadius(a);
+    island.push([CX + RX * k * Math.cos(a), CY + RY * k * Math.sin(a)]);
+  }
+} else {
+  throw new Error(`unknown coast template ${COAST_TEMPLATE}`);
 }
 const insideEllipse = ([x, y], shrink = 1) => {
   const a = Math.atan2((y - CY) / RY, (x - CX) / RX);
@@ -356,13 +361,30 @@ const highwayRoute = edges[Math.floor(edges.length / 2)];
 const goblinSite = interior.find((s) => !landmarks.includes(s) && !posts.includes(s) && adjOf(s).length >= 3);
 
 // ------------------------------------------------------------------ emit
-const REGION_NAMES = {
-  grain: ["Goldenfurrow Fields", "Millbrook Meadows", "Hayward Farms", "Barleycombe", "Sheaf Hollow", "Honeydew Pastures"],
-  timber: ["Oakenshaw Wood", "Whisperpine Forest", "Brackenwold", "Elderbough Thicket", "Hartwood"],
-  stone: ["Greystone Quarry", "Cragmoor Hills", "Flintridge", "Slatefell Scarp", "Boulderbrook"],
-  iron: ["Deepdelve Mine", "Rustvein Pits", "Anvilhold Mine", "Cinderholm Shafts"],
-  essence: ["Moonglade", "Faerie Ring", "Shimmermere Ruins", "Starwell Grove"],
+const REGION_NAME_SETS = {
+  classic: {
+    grain: ["Goldenfurrow Fields", "Millbrook Meadows", "Hayward Farms", "Barleycombe", "Sheaf Hollow", "Honeydew Pastures"],
+    timber: ["Oakenshaw Wood", "Whisperpine Forest", "Brackenwold", "Elderbough Thicket", "Hartwood"],
+    stone: ["Greystone Quarry", "Cragmoor Hills", "Flintridge", "Slatefell Scarp", "Boulderbrook"],
+    iron: ["Deepdelve Mine", "Rustvein Pits", "Anvilhold Mine", "Cinderholm Shafts"],
+    essence: ["Moonglade", "Faerie Ring", "Shimmermere Ruins", "Starwell Grove"],
+  },
+  lagoon: {
+    grain: ["Sunmere Fields", "Reedbank Farms", "Lilyfield", "Pearlwater", "Golden Reed", "Harvest Lagoon"],
+    timber: ["Willowmere", "Sedgewood", "Fernhollow", "Mistwillow", "Tidewood"],
+    stone: ["Coralstone", "Shellfall", "Pearlcliff", "Tideworn", "Saltstone"],
+    iron: ["Blacksand", "Rustreef", "Ironmangrove", "Deepcurrent"],
+    essence: ["Moonlagoon", "Starfall Ruins", "Dreamwater", "Pearl Mist"],
+  },
+  waist: {
+    grain: ["Windward", "Saddleback", "Gale", "Highpass", "Stonebridge", "Farfield"],
+    timber: ["Pinegate", "Windbreak", "Ridgewood", "Saddle", "Highland"],
+    stone: ["Saddlestone", "Galecliff", "Narrowstone", "Windcut", "Passwork"],
+    iron: ["Ironpass", "Ridgevein", "Galehold", "Saddleiron"],
+    essence: ["Skywell", "Ruins", "Cloudmere", "Starpass"],
+  },
 };
+const REGION_NAMES = REGION_NAME_SETS[ISLAND.nameSet ?? "classic"];
 const nameCursor = { grain: 0, timber: 0, stone: 0, iron: 0, essence: 0 };
 const regionName = new Map(regionOrder.map((c) => [c, REGION_NAMES[resources[c]][nameCursor[resources[c]]++]]));
 const ROUTE_KINDS = ["road", "road", "road", "road", "road", "road", "trail", "trail", "bridge", "pass"];
@@ -373,12 +395,13 @@ const r1 = (n) => Math.round(n * 10) / 10;
 // connected island; fading it toward the centre leaves room for the interior
 // Regions. Use a separate seed-derived phase so art never changes the layout
 // RNG, resource assignments, route kinds, or the identities in existing saves.
-const geographyPhase = (SEED - 14) * 2.399963229728653;
+// An island can add a phase offset to tune only its own emitted coast art.
+const geographyPhase = (SEED - 14) * 2.399963229728653 + (ISLAND.phaseOffset ?? 0);
 const bay = (angle, centre, width) => {
   const distance = Math.atan2(Math.sin(angle - centre), Math.cos(angle - centre));
   return Math.exp(-0.5 * (distance / width) ** 2);
 };
-const shapePoint = ([x, y]) => {
+const classicShapePoint = ([x, y]) => {
   const dx = (x - CX) / RX;
   const dy = (y - CY) / RY;
   const angle = Math.atan2(dy, dx);
@@ -399,6 +422,25 @@ const shapePoint = ([x, y]) => {
   const scale = 1 + displacement * Math.sqrt(radius);
   return [CX + (x - CX) * scale, CY + (y - CY) * scale];
 };
+
+// Classic islands retain their emission-time bay deformation. New templates
+// compose with that proven shape first, then add only a mild distinguishing
+// inlet or waist so Regions keep enough room for labels and terrain art.
+const lagoonShapePoint = ([x, y]) => {
+  const [cx, cy] = classicShapePoint([x, y]);
+  const dx = cx - CX;
+  const dy = cy - CY;
+  const angle = Math.atan2(dy / RY, dx / RX);
+  const scale = 1 - 0.28 * bay(angle + geographyPhase, 0.55, 0.5);
+  return [CX + dx * scale, CY + dy * scale];
+};
+const waistShapePoint = ([x, y]) => {
+  const [cx, cy] = classicShapePoint([x, y]);
+  const waistFloor = ISLAND.waistFloor ?? 0.78;
+  const waist = waistFloor + (1 - waistFloor) * Math.min(1, Math.abs(cx - CX) / RX);
+  return [cx, CY + (cy - CY) * waist];
+};
+const shapePoint = COAST_TEMPLATE === "classic" ? classicShapePoint : COAST_TEMPLATE === "lagoon" ? lagoonShapePoint : waistShapePoint;
 const pathOf = (poly) => "M" + poly.map(shapePoint).map(([x, y]) => `${r1(x)},${r1(y)}`).join("L") + "Z";
 
 const siteDefs = alive.map((s) => {
@@ -440,6 +482,7 @@ const legacyMap = {
   name: ISLAND.name,
   width: W,
   height: H,
+  ...(ISLAND.terrainFallback ? { terrainFallback: ISLAND.terrainFallback } : {}),
   coastline: pathOf(island),
   sites: siteDefs,
   routes: routeDefs,

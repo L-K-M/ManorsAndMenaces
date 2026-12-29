@@ -1,8 +1,9 @@
-// The published islands new games are drawn from (spec §11). Each is generated
-// from its seed by tools/generate-map.mjs into packages/content/src/maps and
-// committed. Saves and online matches name an island by its id, so a published
-// island's seed, id and topology stay as they are; add a new island instead.
-export const ISLANDS = [
+// The original random-draw pool (spec §11). Keep this list and its order
+// stable: existing seeds depend on which island they choose. Each island is
+// generated from its seed by tools/generate-map.mjs into packages/content/src/maps
+// and committed. Saves and online matches name an island by its id, so a
+// published island's seed, id and topology stay as they are; add a new island instead.
+export const DRAW_ISLANDS = [
   { key: "greenvale", seed: 14, id: "greenvale-coastal-v2", name: "The Greenvale", exportName: "GREENVALE_MAP", file: "greenvale.ts" },
   { key: "ashmere", seed: 2, id: "ashmere", name: "Ashmere", exportName: "ASHMERE_MAP", file: "ashmere.ts" },
   { key: "brightwater", seed: 32, id: "brightwater", name: "Brightwater", exportName: "BRIGHTWATER_MAP", file: "brightwater.ts" },
@@ -16,4 +17,12 @@ export const ISLANDS = [
   { key: "stagmoor", seed: 78, id: "stagmoor", name: "Stagmoor", exportName: "STAGMOOR_MAP", file: "stagmoor.ts" },
   { key: "thornwold", seed: 3, id: "thornwold", name: "The Thornwold", exportName: "THORNWOLD_MAP", file: "thornwold.ts" },
   { key: "wyrmsend", seed: 102, id: "wyrmsend", name: "Wyrmsend", exportName: "WYRMSEND_MAP", file: "wyrmsend.ts" },
+];
+
+// Every published island. The new coast templates are explicit choices only:
+// leaving them out of DRAW_ISLANDS preserves every existing seed's draw.
+export const ISLANDS = [
+  ...DRAW_ISLANDS,
+  { key: "crescent", seed: 53, id: "crescent-lagoon", name: "The Crescent Lagoon", exportName: "CRESCENT_LAGOON_MAP", file: "crescent-lagoon.ts", coastTemplate: "lagoon", nameSet: "lagoon", terrainFallback: "compact" },
+  { key: "narrows", seed: 58, id: "narrows", name: "The Narrows", exportName: "NARROWS_MAP", file: "narrows.ts", coastTemplate: "waist", nameSet: "waist", waistFloor: 0.72, phaseOffset: 0.44 },
 ];
