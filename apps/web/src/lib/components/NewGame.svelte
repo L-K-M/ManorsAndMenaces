@@ -363,6 +363,9 @@
     flex-direction: column;
     overflow-y: auto;
     overflow-x: hidden;
+    /* The footer carries the bottom padding, so that it covers the panel to
+       its edge when form content scrolls beneath it. */
+    padding-bottom: 0;
   }
   .wide form {
     flex: 1 0 auto;
@@ -433,10 +436,10 @@
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: 0.3rem 0.8rem;
-    /* Over the panel's own padding, so scrolled form content passes
+    /* Over the panel's side padding, so scrolled form content passes
        beneath it and out of sight. */
-    margin: 0.2rem -1.4rem -1rem;
-    padding: 0.3rem 1.4rem 1rem;
+    margin: 0.2rem -1.4rem 0;
+    padding: 0.3rem 1.4rem 1.2rem;
     background: var(--paper);
     box-shadow: 0 -10px 10px -8px #3b30235c;
   }
