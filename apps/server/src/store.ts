@@ -75,6 +75,9 @@ export class Store {
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA foreign_keys = ON;
+      -- Wait for a competing writer instead of failing it with SQLITE_BUSY
+      -- (several server processes or a slow disk can hold the write lock).
+      PRAGMA busy_timeout = 5000;
       CREATE TABLE IF NOT EXISTS users (
         id TEXT PRIMARY KEY,
         display_name TEXT NOT NULL,
@@ -118,6 +121,9 @@ export class Store {
         UNIQUE (match_id, command_id)
       );
       CREATE INDEX IF NOT EXISTS match_events_by_match ON match_events(match_id, revision);
+      -- match_players(user_id) backs the lobby list and the membership lookup
+      -- on every command submit and socket subscribe.
+      CREATE INDEX IF NOT EXISTS match_players_by_user ON match_players(user_id);
       CREATE TABLE IF NOT EXISTS server_settings (
         name TEXT PRIMARY KEY,
         value TEXT NOT NULL
@@ -167,6 +173,11 @@ export class Store {
       );
       CREATE INDEX IF NOT EXISTS guest_invites_by_invite ON guest_invites(invite_id);
     `);
+    // Schema version for future migrations; 1 is the schema above. Never
+    // lowered, so a newer server's version survives an older one opening
+    // the file.
+    const version = this.db.prepare("PRAGMA user_version").get() as { user_version: number };
+    if (version.user_version < 1) this.db.exec("PRAGMA user_version = 1");
   }
 
   now(): string {
