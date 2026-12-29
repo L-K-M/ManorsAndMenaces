@@ -92,6 +92,16 @@
       <button onclick={onsettings}>{t("ui.settings")}</button>
       <button class="exit" onclick={() => (confirmingExit = true)}>{t("ui.exit_to_title")}</button>
     </nav>
+    <details class="shortcuts">
+      <summary>{t("ui.keyboard_shortcuts")}</summary>
+      <ul>
+        <li>{t("ui.shortcut_pan")}</li>
+        <li>{t("ui.shortcut_zoom")}</li>
+        <li>{t("ui.shortcut_undo")}</li>
+        <li>{t("ui.shortcut_escape")}</li>
+        <li>{t("ui.shortcut_tabs")}</li>
+      </ul>
+    </details>
     {#if note}<p class="note" class:bad={!note.ok} role="status">{note.text}</p>{/if}
     {#if unsaved}<p class="note bad" role="alert">{t("ui.autosave_failed")}</p>{/if}
   {/if}
@@ -109,6 +119,22 @@
   .menu .exit {
     margin-top: 0.4rem;
     border-style: dashed;
+  }
+  .shortcuts {
+    margin-top: 0.8rem;
+    font-size: 0.85rem;
+  }
+  .shortcuts summary {
+    cursor: pointer;
+    color: var(--ink-soft);
+  }
+  .shortcuts ul {
+    margin: 0.4rem 0 0;
+    padding-left: 1.2rem;
+    color: var(--ink-soft);
+  }
+  .shortcuts li {
+    margin: 0.2rem 0;
   }
   .note {
     margin: 0.8rem 0 0;

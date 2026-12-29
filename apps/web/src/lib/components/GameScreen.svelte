@@ -123,6 +123,28 @@
     }
   });
 
+  // When the turn passes to the local player and focus was lost (on <body>,
+  // e.g. after the computer's turn or a dialog closed), move it to the first
+  // enabled action so keyboard and screen-reader users land somewhere useful.
+  let lastActor = "";
+  $effect(() => {
+    const actor = legal?.playerId ?? "";
+    const isLocal = actor && actor === (session.localActor ?? viewer);
+    if (actor !== lastActor) {
+      const wasLocal = lastActor && lastActor === (session.localActor ?? viewer);
+      lastActor = actor;
+      if (isLocal && !wasLocal) {
+        tick().then(() => {
+          const active = document.activeElement;
+          if (active === document.body || !active || !document.contains(active)) {
+            const first = document.querySelector<HTMLElement>("#actions button:not([disabled])");
+            first?.focus();
+          }
+        });
+      }
+    }
+  });
+
   async function openPanel() {
     panelOpen = true;
     await tick();
@@ -222,6 +244,9 @@
 {/snippet}
 
 <div class="game" inert={!!session.curtainFor} data-layout={layout} class:no-cards={!cardsEnabled} class:tray-open={trayOpen} style="--sheet-overlap: {sheetOverlap}px">
+  <!-- Skip link: the board has 111+ tab stops before the action bar. Keyboard
+       users jump straight to the actions. Visible on focus only. -->
+  <a href="#actions" class="skip-link">{t("ui.skip_to_actions")}</a>
   <header class="topbar" class:with-voice={!!gs.crownsVoice}>
     <button class="ghost icon" onclick={() => (ui.dialog = "menu")} aria-label={t("ui.main_menu")} aria-haspopup="dialog"><ToolIcon name="menu" /></button>
     <img class="brand-mark" src={`${import.meta.env.BASE_URL}art/manor-troll.png`} alt="" width="40" height="40" />
@@ -362,6 +387,24 @@
 {#if ui.showDebug}<DebugPanel {session} onclose={() => (ui.showDebug = false)} />{/if}
 
 <style>
+  /* Skip link: hidden until focused, then visible at the top-left. */
+  .skip-link {
+    position: absolute;
+    left: -9999px;
+    top: 0;
+    z-index: 100;
+    padding: 0.5rem 1rem;
+    background: var(--paper);
+    color: var(--ink);
+    border: 2px solid var(--accent);
+    border-radius: var(--radius-m);
+    font: 600 0.9rem var(--font-body);
+  }
+  .skip-link:focus {
+    left: 0.5rem;
+    top: 0.5rem;
+  }
+
   /* Sizes of the dock. They depend only on the layout and on whether the game
      uses cards, never on the phase or the hand, so the board keeps its size.
      They are in rem, so the Text size setting scales them; the dock is still
