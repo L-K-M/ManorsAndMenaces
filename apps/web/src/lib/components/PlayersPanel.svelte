@@ -108,6 +108,8 @@
     {@const quip = quipFor(pid)}
     {@const renown = getRenown(session.ctx, gs, pid)}
     {@const isYou = singleViewer && pid === session.viewerId}
+    {@const youLabel = t("ui.you")}
+    {@const showYouTag = isYou && p?.displayName !== youLabel}
     {#if p}
       <article class="player" class:active={actor === pid} class:you={isYou} data-player-target={pid} style="--pc: {theme.color}; --pl: {theme.light}">
         <header>
@@ -120,7 +122,7 @@
               <span class="turn-pos" role="img" aria-label={t("ui.turn_position", { n: pos })} title={t("ui.turn_position", { n: pos })}>{pos}</span>
             {/if}
           </div>
-          {#if isYou}<span class="tag you-tag">{t("ui.you")}</span>{/if}
+          {#if showYouTag}<span class="tag you-tag">{youLabel}</span>{/if}
           {#if seat?.kind === "ai"}<span class="tag">{t("ui.ai_seat", { level: t(`ui.${seat.aiLevel ?? "normal"}`) })}</span>{/if}
           {#if session.transport.kind === "online" && seat?.kind === "human"}
             <span class="presence" class:on={session.presence[pid]} title={session.presence[pid] ? t("ui.online") : t("ui.offline")}>
