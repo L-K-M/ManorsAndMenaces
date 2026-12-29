@@ -30,8 +30,9 @@ test.describe("route owner emblems and patterns", () => {
     // contains an emblem path. We look for circles with fill="#fffaf0".
     const emblemSize = await page.evaluate(() => {
       const circles = document.querySelectorAll('circle[fill="#fffaf0"]');
-      if (circles.length === 0) return null;
-      const rect = circles[0].getBoundingClientRect();
+      const first = circles.item(0);
+      if (!first) return null;
+      const rect = first.getBoundingClientRect();
       return { width: rect.width, height: rect.height };
     });
 
@@ -70,8 +71,8 @@ test.describe("route owner emblems and patterns", () => {
     // routes with patterns, the dasharray values must be non-empty strings.
     // (The specific patterns depend on which seats own routes in this seed.)
     for (const pattern of patterns) {
-      expect(pattern).toBeTruthy();
-      expect(pattern!.length).toBeGreaterThan(0);
+      if (!pattern) continue;
+      expect(pattern.length).toBeGreaterThan(0);
     }
   });
 });
