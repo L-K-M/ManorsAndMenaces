@@ -136,19 +136,27 @@ button {
     box-shadow 120ms,
     translate 80ms;
 }
-button:hover:not(:disabled) {
+button:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--button-face-hover);
 }
 /* Pressed: the face sinks into the page instead of changing colour. The
    separate translate property adds to a component's own transform (a pill
    centred with translateX(-50%)) instead of replacing it. */
-button:active:not(:disabled) {
+button:active:not(:disabled):not([aria-disabled="true"]) {
   box-shadow: var(--shadow-pressed);
   translate: 0 1px;
 }
 button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+  box-shadow: none;
+}
+/* Aria-disabled but still activatable: the control looks unavailable and is
+   announced as such, yet a tap or Enter explains why (the blocked dialog).
+   The help cursor says the click informs rather than acts. */
+button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: help;
   box-shadow: none;
 }
 button.primary {
@@ -159,7 +167,7 @@ button.primary {
   text-shadow: 0 1px 0 #0000004d;
   box-shadow: inset 0 1px 0 #ffffff47, inset 0 -2px 0 #00000033, 0 1px 2px #2b211540;
 }
-button.primary:hover:not(:disabled) {
+button.primary:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--primary-face-hover);
 }
 button.ghost {
@@ -169,8 +177,8 @@ button.ghost {
 /* Text-link buttons (the action hint's Cancel) stay flat: no bevel, no
    hover face, no press. */
 button.link,
-button.link:hover:not(:disabled),
-button.link:active:not(:disabled) {
+button.link:hover:not(:disabled):not([aria-disabled="true"]),
+button.link:active:not(:disabled):not([aria-disabled="true"]) {
   background: none;
   box-shadow: none;
   transform: none;

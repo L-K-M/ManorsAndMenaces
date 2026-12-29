@@ -9,8 +9,11 @@
     confirmBanners,
     confirmBannersAndEndTurn,
     costText,
+    showBlocked,
     startAction,
     tradeToAfford,
+    undoBlockedNotice,
+    unavailableToolNotice,
     whyUnavailable,
     type Highlights,
   } from "../game/interaction.js";
@@ -92,6 +95,28 @@
   const why = (action: PlayerAction, a: ActionAvailability): string => whyUnavailable(action, a, market.give);
   const toolDetail = (action: PlayerAction, a: ActionAvailability): string =>
     a.ok ? (action === "market" ? t("status.market_trades_left", { count: a.tradesLeft ?? 0 }) : costList(a.cost, a.extraAny)) : why(action, a);
+
+  // An unavailable tool stays aria-disabled and performs nothing; a tap or
+  // Enter opens the blocked dialog with the reason (and the way there when a
+  // trade would afford it), so touch and narrow screens are not left guessing.
+  function toolClick(action: PlayerAction, a: ActionAvailability) {
+    if (a.ok) void startAction(session, action);
+    else showBlocked(unavailableToolNotice(session, action, a));
+  }
+  function undoOrExplain() {
+    if (session.canUndo) session.undo();
+    else {
+      const reason = session.undoBlockedReason;
+      if (reason) showBlocked(undoBlockedNotice(reason));
+    }
+  }
+  function endTurnOrExplain() {
+    if (legal?.mustDiscard) {
+      showBlocked({ title: t("blocked.title.end_turn"), text: t("error.HAND_OVER_LIMIT", { limit: gs.ruleset.handLimit }) });
+      return;
+    }
+    void endTurn();
+  }
 
   // ------------------------------------------------------------ quests
   const claimable = $derived(legal?.mode === "main" ? legal.claimableQuests : []);
@@ -201,7 +226,7 @@
     {:else if legal.mode === "setup_manor" || legal.mode === "setup_route"}
       <p class="status">{t(legal.mode === "setup_manor" ? "setup.place_manor" : "setup.place_route", { name: gs.players[legal.playerId]?.displayName ?? "" })}</p>
       <div class="end">
-        <button class="ghost" disabled={!session.canUndo} onclick={() => session.undo()}><ToolIcon name="undo" size={18} /> {t("action.undo")}</button>
+        <button class="ghost" class:unavailable={!session.canUndo} aria-disabled={!session.canUndo} onclick={undoOrExplain}><ToolIcon name="undo" size={18} /> {t("action.undo")}</button>
       </div>
     {:else if legal.mode === "setup_banners"}
       <p class="status">
@@ -228,7 +253,7 @@
         <button class="primary" class:arming disabled={arming} onclick={once(finishBanners)}>
           {#if draftChanges}<ToolIcon name="check" size={18} /> {t("action.confirm_end_turn")}{:else}{t("action.end_turn_keep")}{/if}<kbd aria-hidden="true">⏎</kbd>
         </button>
-        <button class="ghost" class:arming disabled={arming || !session.canUndo} onclick={once(() => session.undo())} data-refocus>← {t("action.back_to_main")}</button>
+        <button class="ghost" class:arming disabled={arming} class:unavailable={!session.canUndo} aria-disabled={!session.canUndo} onclick={once(undoOrExplain)} data-refocus>← {t("action.back_to_main")}</button>
       </div>
     {:else if legal.mode === "main" && avail}
       <div class="tools">
@@ -239,8 +264,9 @@
           <div class="tool" class:fixable={!!a.fixByTrade}>
             <button
               class:on={ui.tool === tool.action}
-              disabled={!a.ok}
-              onclick={() => startAction(session, tool.action)}
+              class:unavailable={!a.ok}
+              aria-disabled={!a.ok}
+              onclick={() => toolClick(tool.action, a)}
               title={`${description} — ${helpText(tool.help)}`}
             >
               <span class="i"><ToolIcon name={tool.icon} /></span>
@@ -276,7 +302,7 @@
             <small>+{session.ctx.quest(q).renown} <ToolIcon name="crown" size={14} /></small>
           </button>
         {/each}
-        <button class="ghost" disabled={!session.canUndo} onclick={() => session.undo()} aria-label={t("action.undo")}><ToolIcon name="undo" size={18} /> {t("action.undo")}</button>
+        <button class="ghost" class:unavailable={!session.canUndo} aria-disabled={!session.canUndo} onclick={undoOrExplain} aria-label={t("action.undo")}><ToolIcon name="undo" size={18} /> {t("action.undo")}</button>
         <button class="primary" class:arming disabled={arming} onclick={once(endMain)} data-refocus>{t("action.end_main")} →</button>
       </div>
     {:else if legal.mode === "end"}
@@ -284,8 +310,8 @@
         {#if legal.mustDiscard > 0}{t("error.HAND_OVER_LIMIT", { limit: gs.ruleset.handLimit })}{:else}{t("phase.end")}{/if}
       </p>
       <div class="end">
-        <button class="ghost" class:arming disabled={arming || !session.canUndo} onclick={once(() => session.undo())}><ToolIcon name="undo" size={18} /> {t("action.undo")}</button>
-        <button class="primary" class:arming disabled={arming || legal.mustDiscard > 0} onclick={once(endTurn)}>{t("action.end_turn")}<kbd aria-hidden="true">⏎</kbd></button>
+        <button class="ghost" class:arming disabled={arming} class:unavailable={!session.canUndo} aria-disabled={!session.canUndo} onclick={once(undoOrExplain)}><ToolIcon name="undo" size={18} /> {t("action.undo")}</button>
+        <button class="primary" class:arming disabled={arming} aria-disabled={legal.mustDiscard > 0 || undefined} onclick={once(endTurnOrExplain)}>{t("action.end_turn")}<kbd aria-hidden="true">⏎</kbd></button>
       </div>
     {:else if legal.mode === "reaction" || legal.mode === "prophecy" || legal.mode === "charge"}
       <p class="status">{t("status.decision")}</p>
@@ -446,13 +472,15 @@
   .tools .short {
     display: none;
   }
-  .tools button:disabled {
+  .tools button:disabled,
+  .tools button.unavailable {
     opacity: 1;
     background: #f6eedb;
     border-color: #c9b995;
     color: #8a7a5c;
   }
-  .tools button:disabled .i {
+  .tools button:disabled .i,
+  .tools button.unavailable .i {
     opacity: 0.5;
   }
   .tools button.on {
@@ -462,7 +490,8 @@
   }
   /* An armed tool that became unaffordable (its last Route built) must not
      keep looking selectable. */
-  .tools button.on:disabled {
+  .tools button.on:disabled,
+  .tools button.on.unavailable {
     background: #f6eedb;
     border-color: #c9b995;
     color: #8a7a5c;

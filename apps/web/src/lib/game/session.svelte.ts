@@ -342,6 +342,12 @@ export class GameSession {
     return this.buffered.length > 0 && !this.busy;
   }
 
+  /** Why Undo is unavailable right now, for the explanation dialog; null when it can undo. */
+  get undoBlockedReason(): "busy" | "empty" | null {
+    if (this.canUndo) return null;
+    return this.busy ? "busy" : "empty";
+  }
+
   undo(): void {
     const last = this.undoStack.pop();
     if (!last) return;

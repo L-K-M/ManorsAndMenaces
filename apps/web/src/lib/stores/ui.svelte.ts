@@ -37,6 +37,8 @@ export type Dialog = null | "market" | "settings" | "writ" | CardDialog | "card_
 export interface BlockedNotice {
   title: string;
   text: string;
+  /** Offer the way there: open the Market preselected to afford this action. */
+  fix?: PlayerAction;
 }
 
 export interface UiState {

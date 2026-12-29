@@ -606,6 +606,10 @@ export const EN: Record<string, string> = {
   // A tap the rules refuse, explained in a dialog (interaction.ts). The text
   // is `blocked.<tool>.<code>` where the engine's `error.<code>` would mislead.
   "blocked.ok": "OK",
+  "blocked.title.undo": "Nothing to undo",
+  "blocked.title.end_turn": "You can't end the turn yet",
+  "undo.busy": "One moment: an action is still being submitted.",
+  "undo.empty": "Only actions of the current turn can be taken back, and only until the turn ends or another player acts.",
   "blocked.title.banner": "This Banner can't move",
   "blocked.title.banner_region": "Your Banner can't go to {region}",
   "blocked.title.setup_manor": "You can't place your Manor here",
