@@ -33,6 +33,7 @@ import {
   type RulesContext,
   type SiteId,
   type GameCommand,
+  type GameEvent,
 } from "@manors-menaces/rules";
 import { mainPhaseCandidates } from "./candidates.js";
 import { chargeBannerBonus, pickCharge, wantsRecommission } from "./charges.js";
@@ -429,42 +430,54 @@ export function fallbackIntents(ctx: RulesContext, state: GameState, playerId: P
   ];
 }
 
-/** Plays AI turns until it is a human's turn or the game ends (for tests/simulation). */
+/**
+ * Plays AI turns until it is a human's turn or the game ends (for tests/simulation).
+ * `clock` (passed in from the app, spec §30) times each decision; without it
+ * `decisionMs` stays empty. `events` holds each applied command's events, so a
+ * caller never needs to apply a command twice.
+ */
 export function runAiUntilHuman(
   engine: RulesEngine,
   state: GameState,
   isAi: (id: PlayerId) => boolean,
   optsFor: (id: PlayerId) => AiOptions,
   maxSteps = 5000,
-): { state: GameState; commands: GameCommand[] } {
+  clock?: () => number,
+): { state: GameState; commands: GameCommand[]; events: GameEvent[][]; decisionMs: number[] } {
   let s = state;
   const commands: GameCommand[] = [];
+  const events: GameEvent[][] = [];
+  const decisionMs: number[] = [];
   for (let i = 0; i < maxSteps; i++) {
     const actor = s.pending?.kind === "reaction" ? s.pending.eligiblePlayerIds[0] : s.pending ? s.pending.playerId : s.activePlayerId;
     if (!actor || s.status === "finished" || !isAi(actor)) break;
+    const started = clock?.();
     const intent = chooseAction(engine, s, actor, optsFor(actor));
     if (!intent) break;
+    if (started !== undefined) decisionMs.push((clock?.() ?? started) - started);
     const command = asCommand(s, actor, intent);
     const r = engine.applyCommand(s, command);
     if (!r.accepted || !r.newState) {
       // Fall back to progressing rather than looping on an illegal choice.
-      let fallback: { command: GameCommand; state: GameState } | null = null;
+      let fallback: { command: GameCommand; state: GameState; events: GameEvent[] } | null = null;
       for (const f of fallbackIntents(engine.ctx, s, actor)) {
         const fc = asCommand(s, actor, f);
         const fr = engine.applyCommand(s, fc);
         if (!fr.accepted || !fr.newState) continue;
-        fallback = { command: fc, state: fr.newState };
+        fallback = { command: fc, state: fr.newState, events: fr.events };
         break;
       }
       if (!fallback) throw new Error(`AI stuck: ${intent.type} → ${r.error?.code}; no fallback accepted`);
       s = fallback.state;
       commands.push(fallback.command);
+      events.push(fallback.events);
       continue;
     }
     s = r.newState;
     commands.push(command);
+    events.push(r.events);
   }
-  return { state: s, commands };
+  return { state: s, commands, events, decisionMs };
 }
 
 export { getLegalInitialManorSites, getLegalInitialRoutes };
