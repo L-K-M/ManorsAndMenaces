@@ -211,6 +211,15 @@ export interface ApiErrorBody {
 export type NoticeKind = "your_turn" | "match_over" | "quest_claimed";
 
 /**
+ * Whether a notice may also go out by turn email. Turn emails were agreed as
+ * turn emails, so Quest claims stay on the open app and Web Push (spec §85
+ * lists them without naming email); widen this if the operator wants them mailed.
+ */
+export function emailableNotice(kind: NoticeKind): boolean {
+  return kind !== "quest_claimed";
+}
+
+/**
  * A notice for one player: over their WebSocket while the app is open
  * anywhere, else as a Web Push message. Worded by the server, since the push
  * service's notification shows it as is.

@@ -28,6 +28,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import {
+  emailableNotice,
   isSubmitCommandsRequest,
   type ApiErrorBody,
   type ClientMessage,
@@ -35,6 +36,7 @@ import {
   type GiveawayResponse,
   type InviteAcceptResponse,
   type InviteSettings,
+  type MatchNotice,
   type ServerMessage,
   type SocketMode,
 } from "@manors-menaces/protocol";
@@ -753,24 +755,33 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
   };
   service.onMatchUpdate(broadcast);
   // A notice goes to every socket of the user while the app is open anywhere
-  // (the client decides how to show it), else to their browsers by Web Push.
-  service.notify = (userId, notice) => {
-    const sockets = [...subs].filter(([, sub]) => sub.userId === userId).map(([ws]) => ws);
-    if (sockets.length > 0) {
-      const msg = JSON.stringify({ type: "notice", notice } satisfies ServerMessage);
-      for (const ws of sockets) ws.send(msg);
-      return;
-    }
-    for (const sub of store.pushSubscriptions(userId)) {
-      // Nothing here may reject unhandled: main.ts exits on that.
-      sendPush(sub, notice, vapid, opts.push?.fetch)
-        .then((result) => {
-          if (result === "gone" && !closing) store.removePushSubscription(sub.endpoint);
-        })
-        .catch((e: unknown) => console.error(`push to ${new URL(sub.endpoint).host} failed`, e));
-    }
-    email?.notify(userId, notice);
-  };
+  // (the client decides how to show it), else to their browsers by Web Push and,
+  // for the kinds email covers, by turn email. Resolves true when at least one
+  // channel took it, so the service remembers that durably (a restart does
+  // not re-send handed-over notices).
+  service.notify =
+    opts.notify ??
+    ((userId, notice) => {
+      const sockets = [...subs].filter(([, sub]) => sub.userId === userId).map(([ws]) => ws);
+      if (sockets.length > 0) {
+        const msg = JSON.stringify({ type: "notice", notice } satisfies ServerMessage);
+        for (const ws of sockets) ws.send(msg);
+        return true;
+      }
+      let handed = false;
+      for (const sub of store.pushSubscriptions(userId)) {
+        handed = true;
+        // Nothing here may reject unhandled: main.ts exits on that.
+        sendPush(sub, notice, vapid, opts.push?.fetch)
+          .then((result) => {
+            if (result === "gone" && !closing) store.removePushSubscription(sub.endpoint);
+          })
+          .catch((e: unknown) => console.error(`push to ${new URL(sub.endpoint).host} failed`, e));
+      }
+      // Turn emails were agreed as turn emails: Quest claims stay on the app and push.
+      if (email && emailableNotice(notice.kind)) handed = email.notify(userId, notice) || handed;
+      return handed;
+    });
   // AI turns run on in-memory timers: restart the ones a restart dropped.
   service.resumeAll();
 
