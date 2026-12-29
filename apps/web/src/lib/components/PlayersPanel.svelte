@@ -509,7 +509,9 @@
     inset: -6px 0;
   }
   :global(.game[data-layout="wide"]) .player {
-    padding: 0.5rem 0.7rem;
+    /* #163's meta row (manors/strongholds/routes/cards) added height; keep the
+       tighter padding so a table still fits without scrolling. */
+    padding: 0.35rem 0.7rem;
   }
   :global(.game[data-layout="wide"]) header :global(.portrait) {
     width: 38px;
@@ -532,7 +534,7 @@
   }
   :global(.game[data-layout="wide"]) .res {
     margin-top: 0.3rem;
-    padding: 0.2rem 0;
+    padding: 0.1rem 0;
   }
   :global(.game[data-layout="wide"]) .next {
     margin-top: 0.15rem;
