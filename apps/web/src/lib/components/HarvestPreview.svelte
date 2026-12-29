@@ -14,7 +14,10 @@
   const notes = $derived(preview.banners.filter((b) => b.notes.length > 0));
 </script>
 
-<section class="preview" aria-live="polite" aria-label={t("harvest.next")}>
+<!-- No aria-live here: the Announcer already speaks harvest results, and a
+     live region on the preview would re-announce every total on each Banner
+     drag, flooding screen-reader users. -->
+<section class="preview" aria-label={t("harvest.next")}>
   <h3>{t("harvest.next")}</h3>
   <ul class="totals">
     {#each RESOURCE_TYPES as r}
@@ -33,7 +36,7 @@
           {b.notes.map((n) => t(`harvest.${n}`)).join("; ")}
         </li>
       {/each}
-      {#if unassigned}<li>{t("harvest.unassigned", { count: unassigned })}</li>{/if}
+      {#if unassigned}<li>{t(unassigned === 1 ? "harvest.unassigned.one" : "harvest.unassigned", { count: unassigned })}</li>{/if}
     </ul>
   {/if}
 </section>

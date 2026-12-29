@@ -321,6 +321,8 @@ export interface GiveawayResponse {
 export type ServerMessage =
   | { type: "hello"; userId: string }
   | { type: "match_update"; match: MatchView; events: GameEvent[] }
+  /** The match was deleted under its members (its lobby's creator left); stop showing it. */
+  | { type: "match_deleted"; matchId: string }
   | { type: "notice"; notice: MatchNotice }
   /**
    * Background connections only: the turns waiting for this player, sent once

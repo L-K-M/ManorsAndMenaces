@@ -30,13 +30,13 @@ test("the rules dialog opens at once and fills in when its chunk arrives", async
 test("a part that cannot load says so and the retry loads it", async ({ page }) => {
   await cleanTitle(page);
   // Block the rules content's chunk (dev server: the module request).
-  await page.route("**/src/lib/components/RulesContent.svelte**", (route) => route.abort());
+  await page.route("**/src/lib/components/RulesReference.svelte**", (route) => route.abort());
   await page.getByRole("button", { name: "How to play" }).click();
   const dialog = page.getByRole("dialog", { name: "How to play" });
   await expect(dialog.getByRole("alert")).toContainText("could not be loaded");
   await expect(dialog.getByRole("button", { name: "Try again" })).toBeVisible();
   // Unblock and retry: the content arrives.
-  await page.unroute("**/src/lib/components/RulesContent.svelte**");
+  await page.unroute("**/src/lib/components/RulesReference.svelte**");
   await dialog.getByRole("button", { name: "Try again" }).click();
   await expect(dialog).toContainText("Holdings (Manors and Strongholds) each raise Banners");
 });

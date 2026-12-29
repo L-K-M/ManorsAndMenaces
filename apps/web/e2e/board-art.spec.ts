@@ -88,7 +88,7 @@ test("Holdings and Menaces stand out from the resource discs @mobile", async ({ 
   }
   // The larger figures must not intercept the free Route being placed next.
   await clickRoute(page, page.locator(".route.hl").first());
-  await expect(page.locator(".route[aria-label*='owned by']")).toHaveCount(1);
+  await expect(page.locator(".route[data-owned]")).toHaveCount(1);
 });
 
 test("painted menaces load with transparent backgrounds", async ({ page }) => {

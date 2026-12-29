@@ -570,6 +570,8 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
       if (parts[1] === "matches" && parts[2]) {
         const matchId = parts[2];
         if (parts.length === 3 && req.method === "GET") return send(res, 200, service.view(matchId, user));
+        if (parts[3] === "leave" && req.method === "POST") return send(res, 200, service.leaveMatch(user, matchId));
+        if (parts[3] === "fill-ai" && req.method === "POST") return send(res, 200, service.fillWithAi(user, matchId));
         if (parts[3] === "commands" && req.method === "POST") {
           const body = await readJson(req);
           if (!isSubmitCommandsRequest(body) || body.matchId !== matchId) throw new HttpError(400, "malformed command batch");
@@ -752,6 +754,14 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
     }
   };
   service.onMatchUpdate(broadcast);
+  // A lobby deleted under its members (its creator left) tells them, so an
+  // open waiting room closes instead of waiting forever.
+  service.onMatchDeleted((matchId) => {
+    const msg = JSON.stringify({ type: "match_deleted", matchId } satisfies ServerMessage);
+    for (const [ws, sub] of subs) {
+      if (sub.matches.delete(matchId)) ws.send(msg);
+    }
+  });
   // A notice goes to every socket of the user while the app is open anywhere
   // (the client decides how to show it), else to their browsers by Web Push.
   service.notify = (userId, notice) => {

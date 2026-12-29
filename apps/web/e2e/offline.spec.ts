@@ -124,7 +124,7 @@ test.describe("installed web app", () => {
       const cache = await caches.open(keys[0]!);
       return (await cache.keys()).map((r) => new URL(r.url).pathname);
     });
-    expect(precached.some((p) => /assets\/(GameScreen|OnlineLobby|RulesContent|en-lazy)-[^/]*\.js$/.test(p)), "a lazy part chunk is precached").toBe(true);
+    expect(precached.some((p) => /assets\/(GameScreen|OnlineLobby|RulesReference|en-lazy)-[^/]*\.js$/.test(p)), "a lazy part chunk is precached").toBe(true);
 
     await context.setOffline(true);
     await page.reload();

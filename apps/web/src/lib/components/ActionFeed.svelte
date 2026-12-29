@@ -30,6 +30,10 @@
   const lines = $derived(narrow ? DIGEST_LINES_NARROW : DIGEST_LINES);
   const scale = $derived(animationScale());
   const digest = $derived(feedback.digest && feedback.digest.viewerId === session.viewerId ? feedback.digest : null);
+  // When the viewer watched every move, the digest is the recap of a busy
+  // round rather than a catch-up, and says so.
+  const title = $derived(digest?.missed ? t("feed.away_title") : t("feed.since_title"));
+  const short = $derived(digest?.missed ? t("feed.away_short") : t("feed.since_short"));
   let open = $state(true);
   $effect(() => {
     if (digest) open = typeof matchMedia !== "function" || !matchMedia(COMPACT).matches;
@@ -77,11 +81,11 @@
 
 <div class="feed">
   {#if digest}
-    <section class="digest" aria-label={t("feed.away_title")} transition:fade={{ duration: 180 * scale }}>
+    <section class="digest" aria-label={title} transition:fade={{ duration: 180 * scale }}>
       <header>
         <button class="title" aria-expanded={open} onclick={() => (open = !open)}>
           <span class="chevron" aria-hidden="true">{open ? "▾" : "▸"}</span>
-          <strong><span class="long">{t("feed.away_title")}</span><span class="short">{t("feed.away_short")}</span></strong>
+          <strong><span class="long">{title}</span><span class="short">{short}</span></strong>
           <span class="count">{digest.items.length}</span>
         </button>
         <button class="close" aria-label={t("feed.dismiss")} onclick={() => feedback.dismissDigest()}><ToolIcon name="close" size={16} /></button>

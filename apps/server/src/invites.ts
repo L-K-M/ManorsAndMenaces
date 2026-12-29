@@ -10,7 +10,7 @@
 
 import { randomBytes } from "node:crypto";
 import type { FriendInvite, InviteSettings } from "@manors-menaces/protocol";
-import { hashToken } from "./service.js";
+import { hashToken, randomCode } from "./service.js";
 import type { InviteRow, Store } from "./store.js";
 
 /** Invites each invited person may make, unless the operator set another number for theirs. */
@@ -22,8 +22,6 @@ export const INVITES_PER_PERSON = 10;
  */
 export const FRIEND_INVITE_DEVICES = 3;
 
-/** Invite codes and ids: no 0/o, 1/i/l, so a code read aloud or typed from a phone comes out right. */
-const ALPHABET = "23456789abcdefghjkmnpqrstuvwxyz";
 /** 12 characters: about 59 bits, far beyond guessing at the API's rate limit. */
 const CODE_LENGTH = 12;
 const ID_LENGTH = 6;
@@ -31,17 +29,6 @@ const ID_LENGTH = 6;
 const MAX_ID_DRAWS = 10;
 const MAX_NAME_LENGTH = 40;
 const DAY_MS = 24 * 60 * 60_000;
-
-function randomString(length: number): string {
-  let out = "";
-  while (out.length < length) {
-    for (const byte of randomBytes(length * 2)) {
-      // Rejection sampling keeps every character equally likely.
-      if (byte < ALPHABET.length * Math.floor(256 / ALPHABET.length) && out.length < length) out += ALPHABET[byte % ALPHABET.length];
-    }
-  }
-  return out;
-}
 
 /** Who an invite is for, cleaned like a display name; null if nothing is left. */
 export function inviteName(name: unknown): string | null {
@@ -89,8 +76,8 @@ export class Invites {
     for (let attempt = 0; attempt < MAX_ID_DRAWS; attempt++) {
       const now = Date.now();
       const invite: InviteRow = {
-        id: randomString(ID_LENGTH),
-        code: randomString(CODE_LENGTH),
+        id: randomCode(ID_LENGTH),
+        code: randomCode(CODE_LENGTH),
         name,
         invited_by: opts.invitedBy ?? null,
         max_devices: opts.maxDevices ?? null,

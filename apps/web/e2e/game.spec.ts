@@ -144,7 +144,7 @@ test("setup, first turn, build, harvest, warden, save and reload, victory", asyn
   // The Chronicle is rebuilt from the saved history. Debug commands are not
   // recorded, so the replay stops at the first debug-funded build and says so.
   await page.getByRole("tab", { name: "Chronicle" }).click();
-  await expect(page.locator(".log li").filter({ hasText: "Alice assigned" }).first()).toBeVisible();
+  await expect(page.locator(".log li").filter({ hasText: "Alice planted" }).first()).toBeVisible();
   await expect(page.locator(".log li").last()).toHaveText(/could not be restored/);
 
   // Win via debug Renown.
@@ -428,7 +428,11 @@ test("tutorial starts and coaches the first placement", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Tutorial" }).click();
   await expect(page.getByRole("complementary", { name: "Tutorial" })).toBeVisible();
-  await expect(page.getByText(/Place your first Manor/)).toBeVisible();
+  // The match RNG gives the AI seat the first setup placement, so the coach
+  // waits instead of ordering taps that would do nothing…
+  await expect(page.getByText(/Not your turn yet/)).toBeVisible();
+  // …and shows the task once the human's placement turn comes.
+  await expect(page.getByText(/Place your first Manor/)).toBeVisible({ timeout: 30_000 });
 });
 
 test("an all-computer game can begin, with a note that you will watch", async ({ page }) => {
@@ -587,7 +591,7 @@ test("board is keyboard operable @mobile", async ({ page }) => {
 
 // Save safety: a save restores exactly what was on screen, and one game's
 // autosave never replaces another's.
-const ownedRoutes = (page: Page) => page.locator('.route[aria-label*="owned by"]');
+const ownedRoutes = (page: Page) => page.locator('.route[data-owned]');
 
 async function exitToTitle(page: Page) {
   await page.getByRole("button", { name: "Main menu" }).click();

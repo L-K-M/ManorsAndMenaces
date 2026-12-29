@@ -476,5 +476,45 @@ test("restored beach Sites can build roads along the shoreline", async ({ page }
   expect(road.fill).toBe("none");
   expect(road.pointerEvents).toBe("stroke");
   await page.mouse.click(road.x, road.y);
-  await expect(page.locator('.route[aria-label*="owned by"]')).toHaveCount(1);
+  await expect(page.locator('.route[data-owned]')).toHaveCount(1);
+});
+
+test("tapping the empty sea cancels an armed tool", async ({ page }) => {
+  await startHotseat(page);
+  await completeSetup(page);
+  await debugGrant(page);
+
+  // Arm Build Route: the Cancel button appears in the hint toast.
+  await page.getByRole("button", { name: /Build Route/ }).click();
+  const cancel = page.getByRole("button", { name: /Cancel/ });
+  await expect(cancel).toBeVisible();
+
+  // Find a point on the sea: inside the board SVG but not on any
+  // interactive element (role="button").
+  const seaPoint = await page.evaluate(() => {
+    const svg = document.querySelector("svg.board");
+    if (!svg) return null;
+    const r = svg.getBoundingClientRect();
+    // Scan a grid of points inside the board for one that hits no button.
+    for (let fx = 0.02; fx < 0.98; fx += 0.04) {
+      for (let fy = 0.02; fy < 0.98; fy += 0.04) {
+        const x = r.left + r.width * fx;
+        const y = r.top + r.height * fy;
+        const el = document.elementFromPoint(x, y);
+        if (el && svg.contains(el) && !el.closest("[role='button']")) {
+          return { x, y };
+        }
+      }
+    }
+    return null;
+  });
+  if (!seaPoint) throw new Error("no sea point found on the board");
+  await page.mouse.click(seaPoint.x, seaPoint.y);
+
+  // The tool is disarmed: the Cancel button and the hint toast are gone.
+  await expect(cancel).toHaveCount(0);
+  await expect(page.locator(".toasts .hint")).toHaveCount(0);
+
+  // The Build Route button is no longer in its armed state.
+  await expect(page.getByRole("button", { name: /Build Route/ })).not.toHaveClass(/on/);
 });

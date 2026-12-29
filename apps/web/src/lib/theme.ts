@@ -3,12 +3,12 @@ import type { MenaceType, ResourceType } from "@manors-menaces/rules";
 // Visual encoding (spec §49): every entity uses colour plus a second channel
 // (shape, icon or pattern) so nothing depends on colour alone.
 
-export const RESOURCE_COLORS: Record<ResourceType, { fill: string; dark: string; label: string }> = {
-  grain: { fill: "#edd17b", dark: "#856321", label: "🌾" },
-  timber: { fill: "#90b86d", dark: "#315737", label: "🌲" },
-  stone: { fill: "#c9bda7", dark: "#635747", label: "⛰" },
-  iron: { fill: "#a0afba", dark: "#404e5b", label: "⚒" },
-  essence: { fill: "#bca3d0", dark: "#62437d", label: "✦" },
+export const RESOURCE_COLORS: Record<ResourceType, { fill: string; dark: string }> = {
+  grain: { fill: "#edd17b", dark: "#856321" },
+  timber: { fill: "#90b86d", dark: "#315737" },
+  stone: { fill: "#c9bda7", dark: "#635747" },
+  iron: { fill: "#a0afba", dark: "#404e5b" },
+  essence: { fill: "#bca3d0", dark: "#62437d" },
 };
 
 /**

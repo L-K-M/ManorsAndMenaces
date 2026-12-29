@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { RESOURCE_DETAILS, RESOURCE_GLYPHS } from "../src/lib/theme.js";
 
-// Every component's source, read through Vite rather than node:fs: apps/web
-// type-checks its tests with browser and Vite types only (no @types/node).
-const SOURCES = import.meta.glob<string>("../src/**/*.svelte", { query: "?raw", import: "default", eager: true });
+// Every component's and module's source, read through Vite rather than
+// node:fs: apps/web type-checks its tests with browser and Vite types only
+// (no @types/node). .ts files are scanned too: the resource emoji used to
+// live in theme.ts where the .svelte-only scan could not see them.
+const SOURCES = {
+  ...import.meta.glob<string>("../src/**/*.svelte", { query: "?raw", import: "default", eager: true }),
+  ...import.meta.glob<string>("../src/**/*.ts", { query: "?raw", import: "default", eager: true }),
+};
 
 // Unicode and emoji glyphs that used to stand in for icons. They render
 // differently per platform (or not at all without symbol fonts), so icons

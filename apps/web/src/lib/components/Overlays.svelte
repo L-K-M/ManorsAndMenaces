@@ -2,6 +2,7 @@
   // Victory screen and the entity inspector. The privacy curtain lives in
   // PrivacyCurtain.svelte, outside the game root that it makes inert.
   import { manorSiteClosedReason } from "@manors-menaces/rules";
+  import type { SaveFile } from "@manors-menaces/protocol";
   import { t } from "../i18n.js";
   import ToolIcon from "./ToolIcon.svelte";
   import { describePick } from "../game/inspect.js";
@@ -12,7 +13,7 @@
   import MenaceFigure from "./board/MenaceFigure.svelte";
   import { settings } from "../stores/settings.svelte.js";
 
-  let { session, tutorial = false, onexit, onrematch }: { session: GameSession; tutorial?: boolean; onexit: () => void; onrematch: () => void } = $props();
+  let { session, tutorial = false, onexit, onrematch, onreplay }: { session: GameSession; tutorial?: boolean; onexit: () => void; onrematch: () => void; onreplay?: ((save: SaveFile) => void) | undefined } = $props();
   const gs = $derived(session.authoritative);
 
   // An empty Site's inspector says whether a Manor may still go there, as the board's ring does.
@@ -26,7 +27,7 @@
 </script>
 
 {#if gs.status === "finished"}
-  <VictoryScreen {session} {tutorial} {onexit} {onrematch} />
+  <VictoryScreen {session} {tutorial} {onexit} {onrematch} {onreplay} />
 {/if}
 
 {#if inspectText}

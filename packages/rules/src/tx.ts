@@ -2,7 +2,7 @@
 // mutates the clone through these helpers, so callers never see mutation
 // (spec §36 "controlled structural cloning").
 
-import { own } from "./clone.js";
+import { clone, own } from "./clone.js";
 import type { RulesContext } from "./context.js";
 import { check } from "./errors.js";
 import type { GameEvent, ResourceReason } from "./events.js";
@@ -91,7 +91,10 @@ export class Tx {
       }
     }
     menace.location = to;
-    this.emit({ type: "menace_moved", byPlayerId: by, menaceId: menace.id, from, to });
+    // The event carries its own copies: `to` is now the state's location (and
+    // in a swap `from` is the other Menace's new one), and mutating an event
+    // must never mutate the input or the new state (§35–36).
+    this.emit({ type: "menace_moved", byPlayerId: by, menaceId: menace.id, from: clone(from), to: clone(to) });
   }
 
   /** Draw the top card, reshuffling the discard pile if the deck is empty (§117). */

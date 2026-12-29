@@ -17,7 +17,7 @@ import {
   type RulesetConfig,
 } from "@manors-menaces/rules";
 import { playForEvents, play } from "../audio/sfx.js";
-import { t } from "../i18n.js";
+import { hasKey, t } from "../i18n.js";
 import { platform } from "../platform/adapter.js";
 import { animationScale, settings } from "../stores/settings.svelte.js";
 import { AiClient } from "./aiClient.js";
@@ -25,7 +25,7 @@ import { aiPaceDelayMs, aiStepPace, resolveAiStep, type AiStep } from "./aiStep.
 import { mapIdForNewGame } from "@manors-menaces/content";
 import { engineFor, mapFor } from "./engine.js";
 import { EventBus } from "./eventBus.js";
-import { formatEvents, noticeEntry, openingLog, rebuildLog, type LogEntry } from "./log.js";
+import { formatEvents, infoEntry, noticeEntry, openingLog, rebuildLog, type LogEntry } from "./log.js";
 import type { PlayNotice } from "./plays.js";
 import { initialView, nextView, privacyMode, revealView, type PrivacyMode, type PrivacyView } from "./privacy.js";
 import { autosavesToPrune, describeSave, exportFileName, manualSaveId, newAutosaveId, replayPending, saveLabel } from "./saves.js";
@@ -102,7 +102,8 @@ export class GameSession {
   readonly mapId: string;
   /** How New Game chose this board, for "Play again"; not saved, so absent after a reload. */
   readonly board: BoardChoice | undefined;
-  readonly seats: SeatConfig[];
+  /** Online, updated when the server reports changed seats (a takeover). */
+  seats: SeatConfig[];
   readonly initialState: GameState;
   readonly transport: Transport;
 
@@ -117,6 +118,10 @@ export class GameSession {
   log: LogEntry[] = $state.raw([]);
   error: string | null = $state(null);
   busy = $state(false);
+  /** This client's own batch is being submitted; shown while it is in flight. */
+  sending = $state(false);
+  /** Online: the match socket is down and reconnecting (a status, not an error). */
+  reconnecting = $state(false);
   /** Player whose private information (hand) the UI shows; see privacy.ts. */
   viewerId: PlayerId | null = $state(null);
   /** Hot-seat: waiting for this player to take the device. */
@@ -129,6 +134,8 @@ export class GameSession {
   readonly missedPlays: readonly PlayNotice[];
   /** The last autosave failed (e.g. storage blocked); the UI offers Export instead. */
   autosaveFailed = $state(false);
+  /** Replay mode (spec §62): the session only ever shows states, never acts. */
+  readonly readonlyMode: boolean;
 
   private commandHistory: GameCommand[] = [];
   private readonly audioPlayerIds: readonly PlayerId[];
@@ -177,6 +184,8 @@ export class GameSession {
     autosaveSlot?: string;
     /** Opened from a stored save: nothing to autosave until play changes it. */
     fromSave?: boolean;
+    /** A read-only replay of a finished match: no writes, no AI, no turn flow. */
+    readonlyMode?: boolean;
   }) {
     this.engine = engineFor(opts.mapId);
     this.mapId = opts.mapId;
@@ -192,7 +201,8 @@ export class GameSession {
       ? this.seats.filter((s) => s.playerId === this.onlinePlayerId)
       : this.seats.filter((s) => s.kind === "human");
     this.audioPlayerIds = audioSeats.map((s) => s.playerId);
-    this.autosaveEnabled = this.transport.kind === "local" && opts.autosave !== false;
+    this.readonlyMode = opts.readonlyMode ?? false;
+    this.autosaveEnabled = !this.readonlyMode && this.transport.kind === "local" && opts.autosave !== false;
     this.autosaveSlot = opts.autosaveSlot ?? newAutosaveId(opts.state.matchId);
     this.authoritative = opts.state;
     this.draft = opts.state;
@@ -205,6 +215,8 @@ export class GameSession {
     }
     this.aiRngState = seedRng(`${opts.state.matchId}:ai:${opts.state.revision}`);
     this.viewerId = this.onlinePlayerId ?? initialView(this.privacyMode(), this.firstHuman()).viewerId;
+    // A replay is a neutral spectator: it shows no seat's private view.
+    if (this.readonlyMode) this.viewerId = null;
     this.afterStateChange([]);
     // Writing an unchanged save back would let merely opening an older
     // position replace newer progress; the first change writes it instead.
@@ -301,40 +313,45 @@ export class GameSession {
   /** Perform an action for the local actor. Returns false if rejected. */
   async perform(intent: CommandIntent): Promise<boolean> {
     const actor = this.localActor;
-    if (!actor || this.busy) return false;
+    if (!actor || this.busy || this.readonlyMode) return false;
     const command = this.envelope(actor, intent);
-    if (this.transport.kind === "online" && !UNDO_SAFE_COMMANDS.has(command.type)) {
-      // Online, the draft is a redacted view (§105): it cannot know whether a
-      // hidden hand opens a reaction window, what a draw yields, or what the
-      // deck holds for a Prophecy. The server is authoritative (§59), so
-      // locking commands go straight to it and the draft waits for its answer.
-      devlog("command", command.type, { command, deferredToServer: true });
+    this.sending = true;
+    try {
+      if (this.transport.kind === "online" && !UNDO_SAFE_COMMANDS.has(command.type)) {
+        // Online, the draft is a redacted view (§105): it cannot know whether a
+        // hidden hand opens a reaction window, what a draw yields, or what the
+        // deck holds for a Prophecy. The server is authoritative (§59), so
+        // locking commands go straight to it and the draft waits for its answer.
+        devlog("command", command.type, { command, deferredToServer: true });
+        this.error = null;
+        return await this.flush([...this.buffered, command]);
+      }
+      const r = this.engine.applyCommand(this.draft, command);
+      devlog("command", command.type, { command, accepted: r.accepted, error: r.error });
+      if (!r.accepted || !r.newState) {
+        this.showError(r.error?.code ?? "INVALID_COMMAND");
+        return false;
+      }
+      devlog("event", `${r.events.length} events`, r.events);
       this.error = null;
-      return this.flush([...this.buffered, command]);
-    }
-    const r = this.engine.applyCommand(this.draft, command);
-    devlog("command", command.type, { command, accepted: r.accepted, error: r.error });
-    if (!r.accepted || !r.newState) {
-      this.showError(r.error?.code ?? "INVALID_COMMAND");
-      return false;
-    }
-    devlog("event", `${r.events.length} events`, r.events);
-    this.error = null;
-    const actorChanged = currentActor(r.newState) !== actor;
-    if (UNDO_SAFE_COMMANDS.has(command.type) && !actorChanged) {
-      // Buffered locally (§32.1): show it now, provisionally, so it can be undone.
-      const logIds = this.appendLog(r.events, r.newState, true);
-      playForEvents(r.events, this.audioPlayerIds);
-      this.undoStack.push({ state: this.draft, logIds });
-      this.buffered = [...this.buffered, command];
+      const actorChanged = currentActor(r.newState) !== actor;
+      if (UNDO_SAFE_COMMANDS.has(command.type) && !actorChanged) {
+        // Buffered locally (§32.1): show it now, provisionally, so it can be undone.
+        const logIds = this.appendLog(r.events, r.newState, true);
+        playForEvents(r.events, this.audioPlayerIds);
+        this.undoStack.push({ state: this.draft, logIds });
+        this.buffered = [...this.buffered, command];
+        this.draft = r.newState;
+        this.events.emit({ events: r.events, state: r.newState, provisional: true, own: true });
+        this.scheduleAutosave();
+        return true;
+      }
+      // Locking commands are logged from the authoritative result.
       this.draft = r.newState;
-      this.events.emit({ events: r.events, state: r.newState, provisional: true, own: true });
-      this.scheduleAutosave();
-      return true;
+      return await this.flush([...this.buffered, command]);
+    } finally {
+      this.sending = false;
     }
-    // Locking commands are logged from the authoritative result.
-    this.draft = r.newState;
-    return this.flush([...this.buffered, command]);
   }
 
   get canUndo(): boolean {
@@ -342,7 +359,16 @@ export class GameSession {
     return this.buffered.length > 0 && !this.busy;
   }
 
+  /** Why Undo is unavailable right now, for the explanation dialog; null when it can undo. */
+  get undoBlockedReason(): "busy" | "empty" | null {
+    if (this.canUndo) return null;
+    return this.busy ? "busy" : "empty";
+  }
+
   undo(): void {
+    // While a batch is in flight the undo stack is about to be replaced by the
+    // server's answer; popping now would only be undone a moment later.
+    if (this.busy) return;
     const last = this.undoStack.pop();
     if (!last) return;
     this.draft = last.state;
@@ -362,10 +388,14 @@ export class GameSession {
     const base = this.authoritative.revision;
     try {
       let res = await this.transport.submit(batch, base);
-      // A network failure may hide a committed batch: retry the same command
-      // ids, which the server treats idempotently (§60), before giving up.
-      for (let attempt = 1; !res.ok && res.code === "NETWORK" && attempt <= 3 && !this.destroyed; attempt++) {
-        await new Promise((r) => setTimeout(r, 800 * attempt));
+      // A network failure (or a 500 from a server that died mid-commit) may
+      // hide a committed batch: retry the same command ids, which the server
+      // treats idempotently (§60), before giving up. A 429 asks for a longer
+      // pause. Only then is the failure shown.
+      for (let attempt = 1; attempt <= 3 && !this.destroyed; attempt++) {
+        if (res.ok || (res.code !== "NETWORK" && res.code !== "RATE_LIMITED")) break;
+        const pause = res.code === "RATE_LIMITED" ? 3_000 * attempt : 800 * attempt;
+        await new Promise((r) => setTimeout(r, pause));
         res = await this.transport.submit(batch, base);
       }
       devlog("network", `submitted ${batch.length} command(s) via ${this.transport.kind}`, res.ok ? { revision: res.state.revision } : res);
@@ -398,6 +428,31 @@ export class GameSession {
     }
   }
 
+  /**
+   * Online: the match socket's status. A lost connection is a status, not a
+   * verdict — once the socket is back, its "check your connection" message
+   * comes down; a real refusal stays.
+   */
+  onSocketStatus(connected: boolean): void {
+    this.reconnecting = !connected;
+    if (connected && this.error === t("error.NETWORK")) this.error = null;
+  }
+
+  /**
+   * Online: the match's seats changed (a player left and the computer took
+   * the seat over). Says so once in the Chronicle when a human seat becomes
+   * a computer player.
+   */
+  receiveSeats(seats: SeatConfig[]): void {
+    for (const s of seats) {
+      const before = this.seats.find((x) => x.playerId === s.playerId);
+      if (before && before.kind === "human" && s.kind === "ai") {
+        this.log = [...this.log, infoEntry(t("log.seat_ai_takeover", { name: s.displayName }), s.playerId)].slice(-300);
+      }
+    }
+    this.seats = seats;
+  }
+
   /** Online: a server push with new state from another player's action. */
   receiveRemote(state: GameState, events: GameEvent[]): void {
     if (state.revision <= this.authoritative.revision) return;
@@ -424,7 +479,10 @@ export class GameSession {
   }
 
   private showError(code: string): void {
-    this.error = t(`error.${code}`, { limit: this.draft.ruleset.handLimit });
+    // Codes from the server (HTTP_<status> and friends) have no catalog entry
+    // of their own; they fall back to a generic rejection that names the code.
+    const key = `error.${code}`;
+    this.error = t(hasKey(key) ? key : "error.SERVER_REJECTED", { limit: this.draft.ruleset.handLimit, code });
     play("error");
   }
 
@@ -438,7 +496,7 @@ export class GameSession {
   // ------------------------------------------------------------------ turn flow
 
   private afterStateChange(events: GameEvent[]): void {
-    if (this.destroyed) return;
+    if (this.destroyed || this.readonlyMode) return;
     const state = this.authoritative;
     const actor = currentActor(state);
     if (this.transport.kind === "local") {
@@ -507,7 +565,7 @@ export class GameSession {
     let intent: CommandIntent | null = null;
     let failure: unknown = null;
     try {
-      const decision = await this.ai.choose({ mapId: this.mapId, state, playerId: actor, level, rngState: this.aiRngState });
+      const decision = await this.ai.choose({ mapId: this.mapId, state, playerId: actor, level, rivalId: seat?.rivalId, rngState: this.aiRngState });
       this.aiRngState = decision.rngState;
       intent = decision.intent;
     } catch (err) {
@@ -621,7 +679,7 @@ export class GameSession {
   }
 
   private scheduleAutosave(): void {
-    if (!this.autosaveEnabled || this.destroyed) return;
+    if (!this.autosaveEnabled || this.destroyed || this.readonlyMode) return;
     if (this.autosaveTimer) clearTimeout(this.autosaveTimer);
     this.autosaveTimer = setTimeout(() => void this.flushAutosave(), AUTOSAVE_DELAY_MS);
   }
@@ -699,14 +757,20 @@ export class GameSession {
 
   /** Development-only debug commands (§100). */
   debug(command: Parameters<RulesEngine["applyDebugCommand"]>[1]): void {
-    if (this.transport.kind !== "local") return;
+    if (this.transport.kind !== "local" || this.readonlyMode) return;
     const r = this.engine.applyDebugCommand(this.authoritative, command);
-    if (r.newState) {
-      this.authoritative = r.newState;
-      this.draft = r.newState;
-      this.buffered = [];
-      this.undoStack = [];
-    }
+    if (!r.newState) return;
+    this.authoritative = r.newState;
+    this.draft = r.newState;
+    this.buffered = [];
+    this.undoStack = [];
+    // A debug command is still a state change: its events belong in the
+    // Chronicle, and the turn flow must run afterwards (AI scheduling, hot-seat
+    // view, autosave) as for any committed batch. It is not recorded in the
+    // history, so a saved game replays up to it and says so.
+    this.appendLog(r.events, r.newState);
+    playForEvents(r.events, this.audioPlayerIds);
+    this.afterStateChange(r.events);
   }
 }
 
