@@ -8,9 +8,9 @@
 import { mapById } from "@manors-menaces/content";
 import type { SaveFile } from "@manors-menaces/protocol";
 import { RULESET_VERSION, getLegalActions } from "@manors-menaces/rules";
+import { currentActor } from "./actor.js";
 import { engineFor, mapFor } from "./engine.js";
 import { openingLog } from "./log.js";
-import { currentActor } from "./session.svelte.js";
 
 export type SaveCheck =
   /** Opens; `warning` is an i18n key to note in the Chronicle, or null. */

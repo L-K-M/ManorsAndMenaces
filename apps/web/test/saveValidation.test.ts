@@ -2,18 +2,18 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { SAVE_SCHEMA_VERSION, type SaveFile, type SeatConfig } from "@manors-menaces/protocol";
 import { RULESET_VERSION, mvpRuleset, type GameState } from "@manors-menaces/rules";
 import { engineFor } from "../src/lib/game/engine.js";
+// saveValidation is pure (currentActor lives in actor.js, not the runes
+// module), so it imports statically, without faking `$state`.
+import { checkSave } from "../src/lib/game/saveValidation.js";
 
-type Validation = typeof import("../src/lib/game/saveValidation.js");
 type SessionModule = typeof import("../src/lib/game/session.svelte.js");
-let checkSave: Validation["checkSave"];
 let GameSession: SessionModule["GameSession"];
 
 beforeAll(async () => {
-  // saveValidation imports session.svelte.js, a runes module: outside the Svelte
-  // compiler `$state` is an ordinary global call, so the identity stands in.
+  // Only the session itself is a runes module: outside the Svelte compiler
+  // `$state` is an ordinary global call, so the identity stands in for it.
   const identity = <T>(value: T) => value;
   vi.stubGlobal("$state", Object.assign(identity, { raw: identity }));
-  ({ checkSave } = await import("../src/lib/game/saveValidation.js"));
   ({ GameSession } = await import("../src/lib/game/session.svelte.js"));
 });
 

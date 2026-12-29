@@ -21,6 +21,7 @@ import { t } from "../i18n.js";
 import { platform } from "../platform/adapter.js";
 import { animationScale, settings } from "../stores/settings.svelte.js";
 import { AiClient } from "./aiClient.js";
+import { currentActor } from "./actor.js";
 import { aiPaceDelayMs, aiStepPace, resolveAiStep, type AiStep } from "./aiStep.js";
 import { mapIdForNewGame } from "@manors-menaces/content";
 import { engineFor, mapFor } from "./engine.js";
@@ -89,13 +90,8 @@ const AI_STUCK_RETRY_MS = 5000;
 /** How long an AI fallback notice stays up at least, so players can read it. */
 const AI_NOTICE_MIN_MS = 4000;
 
-/** Who must act next: reaction, prophecy and Charge (§27A) decisions come before the active player. */
-export function currentActor(state: GameState): PlayerId | null {
-  if (state.status === "finished") return null;
-  if (state.pending?.kind === "reaction") return state.pending.eligiblePlayerIds[0] ?? null;
-  if (state.pending?.kind === "prophecy" || state.pending?.kind === "charge") return state.pending.playerId;
-  return state.activePlayerId;
-}
+// Components import currentActor from here; it lives in pure actor.js.
+export { currentActor } from "./actor.js";
 
 export class GameSession {
   readonly engine: RulesEngine;
