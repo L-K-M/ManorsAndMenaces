@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { pick } from "./pick";
+import { setPlayerType } from "./seats";
 
 // The third wave of cards (spec §19.22–19.27), and The Dowager (§19.28),
 // played through the UI. Two human seats share the screen and nobody is dealt
@@ -16,7 +17,7 @@ async function start(page: Page, seed?: string) {
   await page.reload();
   await page.getByRole("button", { name: "New game", exact: true }).click();
   await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
-  await page.getByLabel("Player 2 type").selectOption("human");
+  await setPlayerType(page, 2, "human");
   await page.getByText("Advanced", { exact: true }).click();
   await page.getByRole("checkbox", { name: "Starting cards and regular draws" }).uncheck();
   if (seed) await page.getByLabel(/Seed/).fill(seed);

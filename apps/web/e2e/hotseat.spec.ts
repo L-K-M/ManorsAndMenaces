@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { pick, selectBanner } from "./pick";
 import { acknowledgePlays, playDialog } from "./plays";
+import { openSeat, setPlayerType } from "./seats";
 
 // Hot-seat privacy (§56.1): with two humans and an AI sharing one device, the
 // screen may only show the private information of the human who has taken
@@ -20,7 +21,8 @@ async function startTwoHumansAndAi(page: Page) {
   await page.reload();
   await page.getByRole("button", { name: "New game" }).click();
   await page.getByRole("radio", { name: "3", exact: true }).check({ force: true });
-  await page.getByLabel("Player 2 type").selectOption("human");
+  await setPlayerType(page, 2, "human");
+  await openSeat(page, 3);
   await page.getByLabel("Name of player 3").fill(AI);
   await page.getByText("Advanced").click();
   await page.getByLabel(/Seed/).fill("e2e-hotseat");

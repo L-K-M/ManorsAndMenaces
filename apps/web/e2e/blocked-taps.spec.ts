@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { pick } from "./pick";
+import { setPlayerType } from "./seats";
 
 // A tap the rules refuse opens a dialog saying why, rather than doing
 // nothing or explaining in the footer: a card that can't be played now, a
@@ -16,7 +17,7 @@ async function start(page: Page) {
   await page.reload();
   await page.getByRole("button", { name: "New game", exact: true }).click();
   await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
-  await page.getByLabel("Player 2 type").selectOption("human");
+  await setPlayerType(page, 2, "human");
   await page.getByText("Advanced", { exact: true }).click();
   await page.getByRole("checkbox", { name: "Starting cards and regular draws" }).uncheck();
   await page.getByRole("button", { name: "Begin", exact: true }).click();

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { pick, selectBanner } from "./pick";
+import { setPlayerType } from "./seats";
 
 // Turn flow: phase buttons that survive repeated clicks, the Market staying
 // open between trades, the Banner phase fast path, the idle Banner warning
@@ -15,7 +16,7 @@ async function startHotseat(page: Page, seed = "e2e-seed", bannerWarning = false
   await page.reload();
   await page.getByRole("button", { name: "New game" }).click();
   await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
-  await page.getByLabel("Player 2 type").selectOption("human");
+  await setPlayerType(page, 2, "human");
   await page.getByText("Advanced").click();
   await page.getByLabel(/Seed/).fill(seed);
   await page.getByRole("button", { name: "Begin" }).click();

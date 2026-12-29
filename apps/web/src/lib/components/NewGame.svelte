@@ -175,12 +175,12 @@
           </legend>
           {#if seat.kind === "ai" && isNarrow}
             <!-- On a phone the computer seat collapses to this one line; tap
-                 to reach the name, difficulty and rival picker. Only rendered
-                 on narrow screens so its portrait never duplicates the full
-                 controls' portrait in the DOM. -->
+                 to reach the name, difficulty and rival picker. The seat's
+                 portrait stays in the legend above, so this row carries only
+                 the name, level and chevron — never a second face, in the
+                 picture or in the DOM. -->
             <button type="button" class="seat-toggle" onclick={() => toggleSeat(i)} aria-expanded={expandedSeats.has(i)} aria-label={t("ui.seat_details", { name: seat.name || t("ui.computer") })}>
               <span class="compact">
-                {#if rival}<RivalPortrait portrait={rival.portrait} {theme} size={24} />{/if}
                 <span class="compact-name">{seat.name || t("ui.computer")}</span>
                 <span class="compact-level">{t(`ui.${seat.level}`)}</span>
                 <span class="chevron" aria-hidden="true">{expandedSeats.has(i) ? "▾" : "▸"}</span>
@@ -404,16 +404,18 @@
       gap: 0.1rem 0.45rem;
       min-width: 0;
     }
-    /* The name matters most: it must not shrink to an ellipsis while the
-       level keeps its place. At large text sizes the level and chevron wrap
-       below the name instead, so "Lady Fennick" stays readable in full. */
+    /* The name matters most: it must not shrink while the level keeps its
+       place, and it wraps to a second line rather than being cut off, so
+       even the longest rival ("Emperor Mumble") stays readable in full at
+       150% text on a 360px phone, where the row itself is only ~140px.
+       The ellipsis remains only as a guard for one word wider than the row. */
     .player-seat.ai .seat-toggle .compact-name {
       flex: 0 0 auto;
       max-width: 100%;
       min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
-      white-space: nowrap;
+      white-space: normal;
       font-weight: 600;
     }
     .player-seat.ai .seat-toggle .compact-level {

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openSeat, setPlayerType } from "./seats";
 
 // Storybook look: self-hosted fonts, SVG icons, the illustrated title
 // screen and the parchment form controls.
@@ -116,6 +117,8 @@ test("new-game controls stay in distinct player groups at large text @mobile", a
     await page.getByRole("radio", { name: "4", exact: true }).check({ force: true });
     for (let n = 1; n <= 4; n++) {
       const group = page.getByRole("group", { name: `Player ${n}`, exact: true });
+      // On a phone the computer seats are folded; open each to see its controls.
+      await openSeat(page, n);
       await expect(group).toBeVisible();
       await expect(group.getByLabel(`Name of player ${n}`)).toBeVisible();
       await expect(group.getByLabel(`Player ${n} type`)).toBeVisible();
@@ -132,7 +135,7 @@ test("new-game controls stay in distinct player groups at large text @mobile", a
         });
       })).toBe(true);
     }
-    await page.getByLabel("Player 2 type").selectOption("human");
+    await setPlayerType(page, 2, "human");
     await expect(page.getByRole("group", { name: "Player 2", exact: true }).getByRole("combobox")).toHaveCount(1);
     await expect(page.getByRole("group", { name: "Player 3", exact: true }).getByLabel("Player 3 rival")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -229,13 +232,17 @@ test("storybook portraits load for every rival and keep vector high-contrast alt
   await openTitle(page);
   await page.getByRole("button", { name: "New game", exact: true }).click();
   await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
+  // On a phone the computer seat is folded; open it to reach the rival picker.
+  await openSeat(page, 2);
   const portraits = {
     lord_mumble: "emperor-mumble", grum: "grum", madame_quill: "madame-quill",
     sir_brash: "dame-brash", tally_nib: "tally-nib", lady_fennick: "lady-fennick",
   };
   for (const [id, file] of Object.entries(portraits)) {
     await page.getByLabel("Player 2 rival", { exact: true }).selectOption(id);
-    const image = page.locator(".portrait image");
+    // The seat's legend portrait: on a phone the folded toggle carries a
+    // second portrait, so an unscoped ".portrait image" is ambiguous there.
+    const image = page.getByRole("group", { name: "Player 2", exact: true }).locator("legend .portrait image");
     await expect(image).toHaveAttribute("href", `/art/rivals/${file}.png`);
     const response = await page.request.get(`/art/rivals/${file}.png`);
     expect(response.ok()).toBe(true);
