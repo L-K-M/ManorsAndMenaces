@@ -681,6 +681,13 @@
             <path d={geometry.d} fill="none" stroke={rt.color} stroke-width="8" stroke-linecap="round" />
             {#if route.kind === "bridge"}<path d={geometry.d} fill="none" stroke={rt.dark} stroke-opacity="0.4" stroke-width="7" stroke-dasharray="1.2 2.6" />{/if}
             <path d={geometry.d} fill="none" transform="translate(-1.2,-1.4)" stroke={rt.light} stroke-opacity="0.8" stroke-width="1.8" stroke-linecap="round" />
+            <!-- The owner's heraldic shape at the midpoint: colour is not the
+                 only channel (spec §49), so colour-blind players can tell
+                 whose Route this is. -->
+            <g transform="translate({geometry.mid.x},{geometry.mid.y})" pointer-events="none">
+              <circle r="7" fill="#fffaf0" stroke={rt.dark} stroke-width="1.5" />
+              <path d={emblemPath(rt.shape, 4.5)} fill={rt.color} stroke={rt.dark} stroke-width="1" />
+            </g>
           {:else if embers}
             {@const et = playerTheme(embers)}
             <!-- burned (Fire Bolt): a charred bed, the former owner's colour in cinders, glowing embers and a flame -->
