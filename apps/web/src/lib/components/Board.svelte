@@ -736,9 +736,29 @@
           </g>
         {/if}
         {#if site.tradePost}
+          {@const postResource = site.tradePost.resource}
+          {@const postColors = RESOURCE_COLORS[postResource]}
+          <!-- The coin takes the traded resource's colour, so a Trading Post
+               stays findable at any zoom. Inside it, the resource glyph when
+               the camera is too far out to read text, the "2:1" ratio when
+               it is close enough (same LOD threshold as the harvest notes) —
+               never unreadable text. The badge footprint is unchanged, so
+               clearances to Holdings, labels and the target glow still hold. -->
           <g transform="translate({-22 - (postScale - 1) * 8},{-18 - (postScale - 1) * 8}) scale({postScale})" pointer-events="none">
-            <circle r="10" fill="#fffaf0" stroke="#7a5a1a" stroke-width="2" />
-            <text y="4" text-anchor="middle" class="post">2:1</text>
+            <circle r="10" fill={postColors.fill} stroke="#7a5a1a" stroke-width="2" />
+            {#if lod.minor > 0}
+              <text y="4" text-anchor="middle" class="post">2:1</text>
+            {:else}
+              <path
+                d={RESOURCE_GLYPHS[postResource]}
+                transform="scale(0.55)"
+                fill={postResource === "grain" ? "none" : postColors.dark}
+                stroke={postColors.dark}
+                stroke-width={postResource === "grain" ? 2.4 : 1.4}
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            {/if}
           </g>
         {/if}
         {#if holding && theme}
