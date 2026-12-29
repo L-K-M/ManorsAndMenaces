@@ -1,12 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// Keyboard-only round: play from the title screen through setup and one
-// complete round (assign Banners, end turn, the computer's turns, back to
-// you) using only the keyboard — Tab, Enter, Space, Escape. Records what has
-// focus after every step.
+// Keyboard play: game actions (setup placements, Banner assignment, end turn,
+// the computer's turns, back to you) are played using only Tab/Enter/Space/
+// Escape. The New Game form (player count, seed, Begin) is filled with mouse
+// check/click/fill — the test name says so rather than claiming full
+// keyboard-only play. Records what has focus after every step.
 //
 // A fixed seed makes the run deterministic. No programmatic .focus()/.blur()
-// is used anywhere: every focus move is caused by a key press.
+// is used during game actions: every focus move there is caused by a key press.
 
 interface Step {
   name: string;
@@ -67,7 +68,11 @@ async function clearDialog(page: Page): Promise<void> {
   await press(page, "Enter", "dialog-button");
 }
 
-test("keyboard-only: title screen through one complete round", async ({ page }) => {
+// Game actions (setup placements, Banner assignment, end turn) are played with
+// Tab/Enter only. Game creation (New Game form: player count, seed, Begin) uses
+// mouse check/click/fill — renaming the test to say so rather than claiming
+// full keyboard-only play.
+test("keyboard play: game actions use Tab/Enter only (setup form uses mouse)", async ({ page }) => {
   test.setTimeout(120_000);
   steps.length = 0;
   keyCount = 0;
