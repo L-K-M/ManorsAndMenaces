@@ -65,7 +65,7 @@ describe("formatEvents: second-wave cards", () => {
       ["important", `Player 2's Stronghold at ${place} was knocked back to a Manor and lost a Banner.`, null],
     ]);
     const razed: GameEvent = { type: "holding_destroyed", byPlayerId: "P1", ownerId: "P2", holdingId: "h9", siteId: site.id, bannerIds: ["b9"], cause: "dragons_landing" };
-    expect(lines([razed])).toEqual([["important", `Player 2's Manor at ${place} burned to the ground.`, null]]);
+    expect(lines([razed])).toEqual([["important", `Player 2's Manor at ${place} burned to the ground with its Banner.`, null]]);
   });
 
   it("names the burned Route by its kind and place, and says when anyone may rebuild it", () => {
@@ -222,9 +222,9 @@ describe("formatEvents: third-wave cards", () => {
         { type: "effect_expired", effect: "razed", playerId: "P2" },
       ]),
     ).toEqual([
-      ["important", `Player 1's raiders burned down Player 2's Manor at ${place}.`, "P1"],
-      ["important", `Player 1's siege engines knocked Player 2's Stronghold at ${place} back to a Manor.`, "P1"],
-      ["important", `Player 1's Siege Fireball burned down Player 2's Manor at ${place}.`, "P1"],
+      ["important", `Player 1's raiders burned down Player 2's Manor at ${place} with its Banner.`, "P1"],
+      ["important", `Player 1's siege engines knocked Player 2's Stronghold at ${place} back to a Manor and removed one of its Banners.`, "P1"],
+      ["important", `Player 1's Siege Fireball burned down Player 2's Manor at ${place} with its Banner.`, "P1"],
       ["important", `The Site at ${place} lies in ruins: nobody may build there again.`, "P1"],
       ["info", "The ashes have cooled on Player 2's razed Site(s): anyone may build there again.", "P2"],
     ]);

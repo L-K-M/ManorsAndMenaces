@@ -134,9 +134,9 @@ describe("feedItemsFor: second-wave cards", () => {
     ];
 
     expect(feedItemsFor(events, state, map, "P2")).toEqual([
-      { actorId: null, text: `A dragon burned down Alice's Manor at ${place}`, at: { x: site.x, y: site.y }, gains: null, againstViewer: false, self: false },
+      { actorId: null, text: `A dragon burned down Alice's Manor at ${place} with its Banner`, at: { x: site.x, y: site.y }, gains: null, againstViewer: false, self: false },
     ]);
-    expect(feedItemsFor(events, state, map, "P1")).toMatchObject([{ text: `A dragon burned down your Manor at ${place}`, againstViewer: true }]);
+    expect(feedItemsFor(events, state, map, "P1")).toMatchObject([{ text: `A dragon burned down your Manor at ${place} with its Banner`, againstViewer: true }]);
   });
 
   it("points a policy that turned the dragon away at the landing site, for its holder too", () => {
@@ -250,14 +250,14 @@ describe("feedItemsFor: third-wave cards", () => {
     expect(feedItemsFor([raid], state, map, "P1")).toEqual([
       {
         actorId: "P2",
-        text: `Bertram's raiders burned down your Manor at ${place}. Only you may rebuild there until your next turn ends`,
+        text: `Bertram's raiders burned down your Manor at ${place} with its Banner. Only you may rebuild there until your next turn ends`,
         at,
         gains: null,
         againstViewer: true,
         self: false,
       },
     ]);
-    expect(feedItemsFor([raid], state, map, "P3")).toMatchObject([{ text: `Bertram's raiders burned down Alice's Manor at ${place}`, againstViewer: false }]);
+    expect(feedItemsFor([raid], state, map, "P3")).toMatchObject([{ text: `Bertram's raiders burned down Alice's Manor at ${place} with its Banner`, againstViewer: false }]);
     expect(feedItemsFor([raid], state, map, "P2")).toEqual([]);
   });
 
@@ -269,12 +269,12 @@ describe("feedItemsFor: third-wave cards", () => {
     ];
 
     expect(feedItemsFor(events, state, map, "P1").map((i) => [i.text, i.at, i.againstViewer])).toEqual([
-      [`Bertram's Siege Fireball left your Manor at ${place} in ruins. Nobody may build there again`, at, true],
-      [`Bertram's siege engines knocked your Stronghold at ${place} back to a Manor. You may raise it again`, at, true],
+      [`Bertram's Siege Fireball left your Manor at ${place} in ruins, and your Banner burned with it. Nobody may build there again`, at, true],
+      [`Bertram's siege engines knocked your Stronghold at ${place} back to a Manor and removed one of your Banners. You may raise it again`, at, true],
     ]);
     expect(feedItemsFor(events, state, map, "P3").map((i) => i.text)).toEqual([
-      `Bertram's Siege Fireball left Alice's Manor at ${place} in ruins`,
-      `Bertram's siege engines knocked Alice's Stronghold at ${place} back to a Manor`,
+      `Bertram's Siege Fireball left Alice's Manor at ${place} in ruins, and its Banner burned with it`,
+      `Bertram's siege engines knocked Alice's Stronghold at ${place} back to a Manor and removed one of its Banners`,
     ]);
   });
 

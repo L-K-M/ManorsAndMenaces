@@ -74,6 +74,34 @@ describe("card definitions (§19, §39)", () => {
     for (const id of ["dragons_landing", "raiders", "siege_fireball"] as const) {
       expect(EN[`card.${id}.rules`], `${id} rules text never mentions the Banner loss`).toMatch(/banner/i);
     }
+    // The confirmation dialog is the last thing a player reads before the
+    // card resolves (CONFIRMED_CARDS in the web ui store): every confirmation
+    // text of a card that destroys or reduces a Holding must say so too.
+    // Dragons Landing -> target.landing, Siege Fireball -> target.fireball;
+    // Ragnarök and The Plague confirm too but destroy no Holding.
+    for (const key of ["target.landing", "target.fireball"] as const) {
+      expect(EN[key], `${key} never mentions the Banner loss`).toMatch(/banner/i);
+    }
+    // The Chronicle and feed sentences for the same events carry the loss as
+    // well (log.* / feed.* asserted exactly in apps/web/test).
+    for (const key of [
+      "log.holding_destroyed",
+      "log.raided",
+      "log.fireballed",
+      "log.besieged",
+      "feed.dragon_burned",
+      "feed.dragon_burned_you",
+      "feed.dragon_reduced",
+      "feed.dragon_reduced_you",
+      "feed.raided",
+      "feed.raided_you",
+      "feed.fireballed",
+      "feed.fireballed_you",
+      "feed.besieged",
+      "feed.besieged_you",
+    ] as const) {
+      expect(EN[key], `${key} never mentions the Banner loss`).toMatch(/banner/i);
+    }
   });
 });
 
