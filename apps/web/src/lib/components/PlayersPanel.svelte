@@ -76,7 +76,7 @@
     {@const quip = quipFor(pid)}
     {@const renown = getRenown(session.ctx, gs, pid)}
     {#if p}
-      <article class="player" class:active={actor === pid} data-player-target={pid} style="--pc: {theme.color}; --pl: {theme.light}">
+      <article class="player" class:active={actor === pid} aria-current={actor === pid ? "true" : undefined} data-player-target={pid} style="--pc: {theme.color}; --pl: {theme.light}">
         <header>
           {#if rival}<RivalPortrait portrait={rival.portrait} {theme} size={46} title={t("ui.rival_portrait", { name: t(rival.nameKey), title: t(rival.titleKey), motto: t(rival.mottoKey) })} />
           {:else}<svg width="22" height="22" viewBox="-11 -11 22 22" aria-hidden="true"><path d={emblemPath(theme.shape, 8)} fill={theme.color} stroke={theme.dark} stroke-width="1.5" /></svg>{/if}
