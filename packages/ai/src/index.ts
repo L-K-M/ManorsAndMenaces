@@ -371,12 +371,17 @@ function bestAssignment(
   let budget = opts.level === "hard" ? 60000 : 12000;
 
   const order = [...banners].sort((a, b) => regionsOf(a.id).length - regionsOf(b.id).length);
-  // suffixMax[i]: the best the banners order[i..] can still add, so the
-  // pruning bound at depth i is O(1).
-  const suffixMax: number[] = Array.from({ length: order.length + 1 }, () => 0);
+  // suffix[i]: the best the banners order[i..] can still add, so the pruning
+  // bound at depth i is O(1). Each suffix is accumulated left-to-right — the
+  // exact order the old upperBound(i) used — so `score + suffix[i]` rounds to
+  // the same double and ties prune identically. Computed once per call:
+  // n*n additions are nothing.
+  const maxOf = order.map((b) => Math.max(0, ...(table.get(b.id)?.values() ?? [0])));
+  const suffix: number[] = Array.from({ length: order.length + 1 }, () => 0);
   for (let i = order.length - 1; i >= 0; i--) {
-    const b = order[i] as (typeof order)[number];
-    suffixMax[i] = (suffixMax[i + 1] as number) + Math.max(0, ...(table.get(b.id)?.values() ?? [0]));
+    let acc = 0;
+    for (let j = i; j < order.length; j++) acc += maxOf[j] as number;
+    suffix[i] = acc;
   }
   const dfs = (i: number, score: number): void => {
     if (--budget < 0) return;
@@ -384,7 +389,7 @@ function bestAssignment(
       if (score > best.score) best = { score, assign: { ...draft } };
       return;
     }
-    if (score + (suffixMax[i] as number) <= best.score) return;
+    if (score + (suffix[i] as number) <= best.score) return;
     const b = order[i] as (typeof order)[number];
     const row = table.get(b.id);
     const options = getLegalBannerRegions(ctx, state, b.id, draft)
