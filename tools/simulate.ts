@@ -358,14 +358,16 @@ for (let i = 0; i < GAMES; i++) results.push(playOne(i));
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 const minOf = (xs: number[]) => (xs.length ? Math.min(...xs) : 0);
 const maxOf = (xs: number[]) => (xs.length ? Math.max(...xs) : 0);
-const pct = (n: number) => `${Math.round((100 * n) / Math.max(1, results.length))}%`;
-/** Wilson 95% interval half-width, in percentage points, for `wins` of `n`. */
-function wilsonPp(wins: number, n: number): number {
-  if (n === 0) return 0;
+const pct = (n: number, of = results.length) => `${Math.round((100 * n) / Math.max(1, of))}%`;
+/** Wilson 95% interval for `wins` of `n`, as [lo, hi] in percent (0 of 5 -> [0, 43]). */
+function wilsonInterval(wins: number, n: number): [number, number] {
+  if (n === 0) return [0, 0];
   const z = 1.96;
   const p = wins / n;
-  const half = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / (1 + (z * z) / n);
-  return Math.round(100 * half);
+  const denom = 1 + (z * z) / n;
+  const centre = (p + (z * z) / (2 * n)) / denom;
+  const half = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / denom;
+  return [Math.max(0, Math.round(100 * (centre - half))), Math.min(100, Math.round(100 * (centre + half)))];
 }
 const finished = results.filter((r) => r.finished);
 const seatWins = Array.from({ length: PLAYERS }, (_, k) => finished.filter((r) => r.winnerSeat === k).length);
@@ -420,7 +422,7 @@ function printChargeTelemetry(): void {
   console.log(`sealed charges:      kept ${perPlayer(kept)} per player, revealed ${perPlayer(revealed)} (${Math.round((100 * revealed) / Math.max(1, kept))}% of kept); recommissions ${avg(results.map((r) => r.recommissions)).toFixed(2)} per game`);
   console.log(`charges met / kept:  ${kinds}`);
 }
-console.log(`seat win rates:      ${seatWins.map((w, k) => `seat${k + 1} ${pct(w)} ±${wilsonPp(w, finished.length)}pp`).join("  ")}   target: none > ${PLAYERS === 4 ? "30" : "45"}%`);
+console.log(`seat win rates:      ${seatWins.map((w, k) => { const [lo, hi] = wilsonInterval(w, finished.length); return `seat${k + 1} ${pct(w, finished.length)} (95% CI ${lo}–${hi}%)`; }).join("  ")}   target: none > ${PLAYERS === 4 ? "30" : "45"}%`);
 // Per-level decision latency of chooseAction (ms), over every decision of every game.
 for (const level of [...new Set(Object.values(latencies).length ? Object.keys(latencies) : SEATS)].sort()) {
   const xs = [...(latencies[level] ?? [])].sort((a, b) => a - b);
