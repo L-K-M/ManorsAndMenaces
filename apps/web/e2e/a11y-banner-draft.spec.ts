@@ -151,25 +151,53 @@ test.describe("banner draft announcements", () => {
   test("Reset announces the cleared draft with the restored harvest", async ({ page }) => {
     await startBannerPhase(page);
 
-    // Place a banner in a region (draft change from its game-state position).
-    // The game-state position is productive (from setup), so after Reset the
-    // restored harvest must be non-empty.
-    const banner = page.locator(".banner.hl").first();
+    // Read the visible harvest totals from the screen.
+    const readVisibleHarvest = () =>
+      page.evaluate(() => {
+        const el = document.querySelector("[class*='harvest'], [class*='preview']");
+        return el?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+      });
+
+    // Find a Banner that is IN a Region (not "at home") in the game state.
+    // "Send home" sets draft[id] = null, which differs from a regionId, so
+    // draftChanges > 0 and Reset is enabled. A Banner already at home would
+    // make "Send home" a no-op (null === null).
+    const banners = page.locator(".banner.hl");
+    const bannerCount = await banners.count();
+    let targetIdx = -1;
+    for (let i = 0; i < bannerCount; i++) {
+      const label = await banners.nth(i).getAttribute("aria-label");
+      if (label?.includes(", in ")) {
+        targetIdx = i;
+        console.log(`Banner [${i}] is in a region: ${label}`);
+        break;
+      }
+    }
+    expect(targetIdx, "found a Banner that is in a Region (not at home)").toBeGreaterThanOrEqual(0);
+
+    const harvestBefore = await readVisibleHarvest();
+
+    // Select the Banner and send it home. This creates a draft entry
+    // { bannerId: null } which differs from the game-state regionId.
+    const banner = page.locator(".banner.hl").nth(targetIdx);
     await banner.click();
-    const region = page.locator(".region.hl").first();
-    await region.dispatchEvent("click");
+    await page.getByRole("button", { name: "Send home" }).click();
     await page.waitForTimeout(1200);
 
-    // Verify the placement was announced with a non-empty harvest.
-    const beforeText = await draftRegion(page).textContent();
-    expect(beforeText).toMatch(/Next harvest:/);
-
-    // Reset must be enabled (draftChanges > 0).
+    // Reset must be enabled — this proves the draft actually changed something.
     const resetBtn = page.getByRole("button", { name: "Reset", exact: true });
     await expect(resetBtn).toBeEnabled();
 
-    // Press Reset. The draft clears and the banner returns to its game-state
-    // position. The restored harvest is whatever the game state produces.
+    // Verify the send-home was announced.
+    const beforeText = await draftRegion(page).textContent();
+    expect(beforeText).toMatch(/home|Next harvest/i);
+
+    const harvestAfterSendHome = await readVisibleHarvest();
+    console.log(`Harvest before: "${harvestBefore}"`);
+    console.log(`Harvest after Send home: "${harvestAfterSendHome}"`);
+
+    // Press Reset. The draft clears and the Banner returns to its game-state
+    // Region. The restored harvest is what the game state produces.
     await resetBtn.click();
     await page.waitForTimeout(1200);
 
@@ -177,16 +205,15 @@ test.describe("banner draft announcements", () => {
     const afterText = await draftRegion(page).textContent();
     expect(afterText).toMatch(/cleared/i);
 
-    // The restored harvest must NOT be announced as "nothing" when the
-    // game-state Banner positions are productive. Read the visible totals
-    // from the screen and compare.
-    const visibleTotals = await page.evaluate(() => {
-      const el = document.querySelector("[class*='harvest'], [class*='preview']");
-      return el?.textContent?.replace(/\s+/g, " ").trim() ?? "";
-    });
-    // If the visible screen shows a non-empty harvest, the announcement must
-    // not say "nothing".
-    const visibleHasResources = /\b[1-9]\b/.test(visibleTotals);
+    // Compare the announcement with the harvest now shown on screen.
+    const harvestAfterReset = await readVisibleHarvest();
+    console.log(`Harvest after Reset: "${harvestAfterReset}"`);
+    console.log(`Announcement: "${afterText}"`);
+
+    // The Banner was in a Region before Send home, so after Reset it returns
+    // there and the harvest must be non-empty. The announcement must not say
+    // "nothing".
+    const visibleHasResources = /\b[1-9]\b/.test(harvestAfterReset);
     if (visibleHasResources) {
       expect(afterText).not.toMatch(/Next harvest: nothing/i);
     }
