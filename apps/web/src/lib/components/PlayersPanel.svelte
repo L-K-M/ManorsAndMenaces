@@ -54,20 +54,6 @@
 </script>
 
 <section class="players" aria-label={t("ui.players")}>
-  {#each setAside as id (id)}
-    {@const text = t("players.set_aside", { card: t(`card.${id}.name`) })}
-    <button class="aside" aria-haspopup="dialog" aria-label="{text} {t(`card.${id}.rules`)}" onclick={() => (viewing = id)}>
-      <ToolIcon name="sparkle" size={12} />
-      {text}
-    </button>
-  {/each}
-  {#each foretold as id (id)}
-    {@const text = t("players.foretold", { card: t(`card.${id}.name`) })}
-    <button class="omen" aria-haspopup="dialog" aria-label="{text} {t(`card.${id}.rules`)}" onclick={() => (viewing = id)}>
-      <ToolIcon name="sparkle" size={14} />
-      {text}
-    </button>
-  {/each}
   {#each gs.turnOrder as pid (pid)}
     {@const p = gs.players[pid]}
     {@const seat = session.seat(pid)}
@@ -162,6 +148,23 @@
         {/if}
       </article>
     {/if}
+  {/each}
+  <!-- The set-aside card and the omen (§19.13) follow the cards: the wide
+       side panel has barely room for a table, and the omen is news the feed
+       and the Chronicle carry as well. The other layouts list them first. -->
+  {#each setAside as id (id)}
+    {@const text = t("players.set_aside", { card: t(`card.${id}.name`) })}
+    <button class="aside" aria-haspopup="dialog" aria-label="{text} {t(`card.${id}.rules`)}" onclick={() => (viewing = id)}>
+      <ToolIcon name="sparkle" size={12} />
+      {text}
+    </button>
+  {/each}
+  {#each foretold as id (id)}
+    {@const text = t("players.foretold", { card: t(`card.${id}.name`) })}
+    <button class="omen" aria-haspopup="dialog" aria-label="{text} {t(`card.${id}.rules`)}" onclick={() => (viewing = id)}>
+      <ToolIcon name="sparkle" size={14} />
+      {text}
+    </button>
   {/each}
   {#if viewing}<CardViewer def={session.ctx.cardOf(viewing)} onclose={() => (viewing = null)} />{/if}
 </section>
@@ -382,5 +385,66 @@
     border-style: dashed;
     background: var(--paper);
     cursor: help;
+  }
+
+  /* Rail and sheet panels slide over most of the screen and list the notes
+     first, as before. */
+  :global(.game:not([data-layout="wide"])) .players > .omen,
+  :global(.game:not([data-layout="wide"])) .players > .aside {
+    order: -1;
+  }
+
+  /* Wide layout: the side panel is only as tall as the board (about 460 px
+     below the tabs at 900 px), so the cards are packed for a table to fit
+     whole: three players at 900 px, four at 1080 px. Rail and sheet panels
+     slide over most of the screen and keep the roomier cards. */
+  :global(.game[data-layout="wide"]) .players {
+    gap: 0.35rem;
+  }
+  /* The notes are as low as a line of text; as with the Renown button, the
+     hit area of each reaches beyond, to a touch target's size. */
+  :global(.game[data-layout="wide"]) .players > .omen,
+  :global(.game[data-layout="wide"]) .players > .aside {
+    position: relative;
+    min-height: 32px;
+    margin-top: 0.1rem;
+  }
+  :global(.game[data-layout="wide"]) .players > .omen::after,
+  :global(.game[data-layout="wide"]) .players > .aside::after {
+    content: "";
+    position: absolute;
+    inset: -6px 0;
+  }
+  :global(.game[data-layout="wide"]) .player {
+    padding: 0.5rem 0.7rem;
+  }
+  :global(.game[data-layout="wide"]) header :global(.portrait) {
+    width: 38px;
+    height: 38px;
+  }
+  /* The Renown button is as tall as the portrait rather than the 44 px a
+     touch target wants; its hit area reaches past that, so a tablet keeps
+     the target while the card loses the height. */
+  :global(.game[data-layout="wide"]) .renown {
+    position: relative;
+    min-height: 38px;
+  }
+  :global(.game[data-layout="wide"]) .renown::after {
+    content: "";
+    position: absolute;
+    inset: -4px -2px;
+  }
+  :global(.game[data-layout="wide"]) .quip {
+    margin: 0.35rem 0 0.2rem;
+  }
+  :global(.game[data-layout="wide"]) .res {
+    margin-top: 0.3rem;
+    padding: 0.2rem 0;
+  }
+  :global(.game[data-layout="wide"]) .next {
+    margin-top: 0.15rem;
+  }
+  :global(.game[data-layout="wide"]) .meta {
+    margin-top: 0.1rem;
   }
 </style>
