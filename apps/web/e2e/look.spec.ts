@@ -246,3 +246,32 @@ test("storybook portraits load for every rival and keep vector high-contrast alt
   await expect(page.locator(".portrait").first()).toBeVisible();
   await expect(page.locator(".portrait image")).toHaveCount(0);
 });
+
+test("duplicate player names block Begin with a visible reason", async ({ page }) => {
+  await openTitle(page);
+  await page.getByRole("button", { name: "New game", exact: true }).click();
+  await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
+
+  const begin = page.getByRole("button", { name: "Begin", exact: true });
+  const name1 = page.getByLabel("Name of player 1");
+  const name2 = page.getByLabel("Name of player 2");
+
+  // Distinct names: Begin is enabled.
+  await name1.fill("Alice");
+  await name2.fill("Bertram");
+  await expect(begin).toBeEnabled();
+
+  // Same name (case-insensitive, trimmed): Begin is disabled, both inputs
+  // are marked invalid, and the reason is visible.
+  await name2.fill("  alice  ");
+  await expect(begin).toBeDisabled();
+  await expect(name1).toHaveAttribute("aria-invalid", "true");
+  await expect(name2).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByText("Every player needs a different name.")).toBeVisible();
+
+  // Fixing the duplicate re-enables Begin and clears the invalid marks.
+  await name2.fill("Cordelia");
+  await expect(begin).toBeEnabled();
+  await expect(name1).not.toHaveAttribute("aria-invalid", "true");
+  await expect(name2).not.toHaveAttribute("aria-invalid", "true");
+});
