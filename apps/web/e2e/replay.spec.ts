@@ -57,21 +57,25 @@ test("watch a finished match from the victory screen: scrub, play, leave back", 
   await expect.poll(() => page.locator(".layer-sites .holding").count()).toBeGreaterThan(0);
 
   // The round slider jumps to the last round; End goes to the very last
-  // step, where the Chronicle names the winner.
+  // step, where the Chronicle names the winner. (Focus the play button first:
+  // with the slider focused, End natively jumps to the slider's max, i.e.
+  // the last round's start, and the replay keys stay out of form controls.)
   const roundText = await replay.locator(".round").textContent();
   const last = Number(/of (\d+)/.exec(roundText ?? "")?.[1]);
   await replay.locator('input[type="range"]').fill(String(last));
   await expect(replay.locator(".round")).toHaveText(`Round ${last} of ${last}`);
+  await replay.getByRole("button", { name: "Play", exact: true }).focus();
   await page.keyboard.press("End");
-  await expect(page.locator(".log li").last()).toContainText(/Renown/);
+  await expect(replay.locator(".round")).toHaveText(`Round ${last} of ${last}`);
+  await expect(page.locator(".log li").last()).toContainText(/wins with \d+ Renown/);
 
   // Play the last round at 4x from its start: it runs to the end and pauses.
   await replay.locator('input[type="range"]').fill(String(last));
   await replay.getByRole("button", { name: "4×" }).click();
-  await replay.getByRole("button", { name: "Play" }).click();
+  await replay.getByRole("button", { name: "Play", exact: true }).click();
   await expect(replay.getByRole("button", { name: "Pause" })).toBeVisible();
   await expect
-    .poll(() => replay.getByRole("button", { name: "Play" }).count(), { timeout: 30_000 })
+    .poll(() => replay.getByRole("button", { name: "Play", exact: true }).count(), { timeout: 30_000 })
     .toBe(1);
   await expect(replay.locator(".round")).toHaveText(`Round ${last} of ${last}`);
 
