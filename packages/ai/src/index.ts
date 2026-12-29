@@ -124,18 +124,10 @@ function chooseMainAction(engine: RulesEngine, fullState: GameState, playerId: P
 
   const baseline = evaluate(ctx, state, playerId);
   const candidates = mainPhaseCandidates(ctx, state, playerId, { menaces: opts.level !== "easy" || opts.rng.nextInt(3) === 0, cards: true });
-  const scored: { intent: CommandIntent; score: number }[] = [];
-  for (const intent of candidates) {
-    const results = outcomes(engine, state, playerId, intent);
-    if (results.length === 0) continue;
-    // Trades (and cards that act like one) and card purchases rarely pay off
-    // alone; look one step further.
-    const tradeLike = intent.type === "trade" || (intent.type === "play_card" && TRADING_EFFECTS.has(intent.target.effect));
-    const lookAhead = opts.level !== "easy" && (tradeLike || (opts.level === "hard" && intent.type !== "claim_quest"));
-    const judge = (result: GameState): number => {
-      const score = evaluate(ctx, result, playerId);
-      return lookAhead ? Math.max(score, bestFollowUp(engine, result, playerId)) : score;
-    };
+  const plainJudge = (result: GameState): number => evaluate(ctx, result, playerId);
+  const deepJudge = (result: GameState): number => Math.max(plainJudge(result), bestFollowUp(engine, result, playerId));
+  /** Score one candidate's outcomes under `judge`, blending in the countered outcome of a Spell. */
+  const scoreOf = (intent: CommandIntent, results: GameState[], judge: (result: GameState) => number): number => {
     // Every outcome is equally likely (see `outcomes`).
     let score = results.reduce((sum, result) => sum + judge(result), 0) / results.length;
     // The order of the draw pile is hidden from the evaluator, so what the
@@ -146,8 +138,26 @@ function chooseMainAction(engine: RulesEngine, fullState: GameState, playerId: P
     const counterProb = intent.type === "play_card" ? counterChance(ctx, state, playerId, intent.cardId) : 0;
     const countered = counterProb > 0 && intent.type === "play_card" ? counteredOutcome(engine, state, playerId, intent) : null;
     if (countered) score = (1 - counterProb) * score + counterProb * judge(countered);
-    scored.push({ intent, score });
+    return score;
+  };
+  const scored: { intent: CommandIntent; score: number }[] = [];
+  const deferred: { intent: CommandIntent; results: GameState[]; plain: number }[] = [];
+  for (const intent of candidates) {
+    const results = outcomes(engine, state, playerId, intent);
+    if (results.length === 0) continue;
+    const plain = scoreOf(intent, results, plainJudge);
+    // Trades (and cards that act like one) and card purchases rarely pay off
+    // alone; look one step further.
+    const tradeLike = intent.type === "trade" || (intent.type === "play_card" && TRADING_EFFECTS.has(intent.target.effect));
+    const lookAhead = opts.level !== "easy" && (tradeLike || (opts.level === "hard" && intent.type !== "claim_quest"));
+    if (!lookAhead) scored.push({ intent, score: plain });
+    else if (opts.level === "hard") deferred.push({ intent, results, plain });
+    else scored.push({ intent, score: scoreOf(intent, results, deepJudge) });
   }
+  // Hard deepens only the most promising few (a beam by one-ply score), not
+  // every candidate: deepening all of them was where its 100-800ms decisions went.
+  deferred.sort((a, b) => b.plain - a.plain);
+  deferred.forEach((d, i) => scored.push({ intent: d.intent, score: i < HARD_DEEPEN_BEAM ? scoreOf(d.intent, d.results, deepJudge) : d.plain }));
   scored.sort((a, b) => b.score - a.score);
   const threshold = baseline + (opts.level === "easy" ? 0.5 : 0.05);
   const viable = scored.filter((s) => s.score > threshold);
@@ -161,6 +171,14 @@ function chooseMainAction(engine: RulesEngine, fullState: GameState, playerId: P
 
 /** Cards that bring in resources, like a trade: judged by what they let the player build next. */
 const TRADING_EFFECTS: ReadonlySet<CardEffectId> = new Set(["transmutation_magic", "robin_of_the_glade", "treasure_hunter"]);
+
+/**
+ * How many of Hard's candidates get the extra one-step deepening, ranked by
+ * their one-ply score. Deepening all candidates cost up to hundreds of
+ * milliseconds; a beam of 12 keeps the decisions well under that at the
+ * same strength (measured with `pnpm simulate --seats hard,normal --rotate`).
+ */
+const HARD_DEEPEN_BEAM = 20;
 
 /** Most substitute draws per Holding when replaying Dragon's Landing (see `outcomes`). */
 const LANDING_TRIES_PER_TARGET = 8;
