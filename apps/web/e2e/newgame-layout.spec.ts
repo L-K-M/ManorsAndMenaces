@@ -1,0 +1,57 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// New Game on a wide screen (NewGame.svelte): the form is laid out to fit
+// the screen, so Begin is in sight as soon as the panel opens. On narrower
+// screens the single column scrolls, as layout.spec.ts checks.
+
+/**
+ * Viewports of common displays with the browser's chrome taken off the
+ * height. On the roomier two the whole form is on screen at once; on the
+ * shortest, a small laptop, the explanatory notes scroll inside the panel.
+ */
+const WIDE = [
+  [1366, 657, false],
+  [1440, 789, true],
+  [1920, 969, true],
+] as const;
+
+/** The panel needs no scrolling of its own: everything it holds is on screen. */
+async function expectPanelToFit(page: Page) {
+  const fits = await page.locator("section.panel").evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
+  expect(fits, "the New Game panel would have to scroll").toBe(true);
+}
+
+for (const [width, height, whole] of WIDE) {
+  test(`at ${width}x${height} New Game fits the screen for three and four players`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    await page.getByRole("button", { name: "New game" }).click();
+    for (const players of [3, 4]) {
+      await page.getByRole("radio", { name: String(players), exact: true }).check({ force: true });
+      // Seen as the player sees it, before any scrolling.
+      await expect(page.getByRole("button", { name: "Begin" })).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole("combobox", { name: "Island", exact: true })).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole("radio", { name: /Core/ })).toBeInViewport({ ratio: 1 });
+      if (whole) await expectPanelToFit(page);
+    }
+    // The panel stays inside the screen: the page itself does not scroll.
+    const scrolls = await page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight);
+    expect(scrolls).toBe(false);
+  });
+}
+
+test("Advanced open on a short screen keeps Begin in sight", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 657 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New game" }).click();
+  await page.getByRole("radio", { name: "4", exact: true }).check({ force: true });
+  await page.getByText("Advanced").click();
+  await expect(page.getByLabel(/Seed/)).toBeVisible();
+  // The options can call for scrolling the panel; Begin never leaves the screen.
+  await expect(page.getByRole("button", { name: "Begin" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Back" })).toBeInViewport({ ratio: 1 });
+  await page.getByLabel(/Seed/).fill("advanced-e2e");
+  await page.getByRole("checkbox", { name: /Sealed Charges/ }).check();
+  await page.getByRole("button", { name: "Begin" }).click();
+  await expect(page.locator(".round")).toBeVisible();
+});

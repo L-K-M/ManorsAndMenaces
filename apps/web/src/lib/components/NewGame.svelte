@@ -160,7 +160,7 @@
         </fieldset>
       {/each}
     </fieldset>
-    <fieldset>
+    <fieldset class="island">
       <legend>{t("ui.island")}</legend>
       <select aria-label={t("ui.island")} bind:value={island}>
         <option value="">{t("ui.any_island")}</option>
@@ -168,7 +168,7 @@
       </select>
       <p class="hint">{t("ui.island_hint")}</p>
     </fieldset>
-    <fieldset>
+    <fieldset class="rules">
       <legend>{t("ui.rules")}</legend>
       <label class="rule"><input type="radio" name="mode" value="standard" bind:group={mode} /> <b>{t("ui.standard")}</b> {t("ui.cards_royal_quests_renown", { target: renownGoal("standard", count, pickedGoal).value })}</label>
       <label class="rule"><input type="radio" name="mode" value="mvp" bind:group={mode} /> <b>{t("ui.core")}</b> {t("ui.banners_building_and_the_toll", { target: renownGoal("mvp", count, pickedGoal).value })}</label>
@@ -184,24 +184,36 @@
       {#if seatRules.equalTurns}<p class="hint">{t("ui.equal_turns_hint")}</p>{/if}
       {#if seatRules.setupDraftRotation}<p class="hint">{t("ui.draft_rotation_hint")}</p>{/if}
     </fieldset>
-    <details>
-      <summary>{t("ui.advanced")}</summary>
-      <label>{t("ui.seed_for_reproducible_games")} <input bind:value={seed} placeholder={t("ui.random")} /></label>
-      {#if mode === "standard"}
-        <label class="check"><input type="checkbox" bind:checked={cardIncome} /> {t("ui.card_income_option")}</label>
-        <p>{t("ui.card_income_hint", { count: BALANCE.initialCards, rounds: BALANCE.cardDrawEveryRounds })}</p>
-        <label class="check"><input type="checkbox" bind:checked={questExpiry} /> {t("ui.quest_expiry_option", { rounds: BALANCE.questExpiryRounds })}</label>
-      {/if}
-      <label class="check"><input type="checkbox" bind:checked={sealedCharges} /> {t("ui.sealed_charges_option")}</label>
-      <p>{t("ui.sealed_charges_hint", { renown: BALANCE.sealedCharges.renown })}</p>
-      <label class="check"><input type="checkbox" bind:checked={crownsVoice} /> {t("ui.crowns_voice_option")}</label>
-      <p>{voiceHint}</p>
-    </details>
-    <div class="row">
-      <button type="button" onclick={onback}>{t("ui.back")}</button>
-      <button type="submit" class="primary" aria-describedby={humanCount === 0 ? "no-humans-note" : undefined}>{t("ui.begin")}</button>
+    <div class="footer">
+      <details class="advanced">
+        <summary>{t("ui.advanced")}</summary>
+        <div class="advanced-body">
+          <label>{t("ui.seed_for_reproducible_games")} <input bind:value={seed} placeholder={t("ui.random")} /></label>
+          {#if mode === "standard"}
+            <div class="option">
+              <label class="check"><input type="checkbox" bind:checked={cardIncome} /> {t("ui.card_income_option")}</label>
+              <p>{t("ui.card_income_hint", { count: BALANCE.initialCards, rounds: BALANCE.cardDrawEveryRounds })}</p>
+            </div>
+            <div class="option">
+              <label class="check"><input type="checkbox" bind:checked={questExpiry} /> {t("ui.quest_expiry_option", { rounds: BALANCE.questExpiryRounds })}</label>
+            </div>
+          {/if}
+          <div class="option">
+            <label class="check"><input type="checkbox" bind:checked={sealedCharges} /> {t("ui.sealed_charges_option")}</label>
+            <p>{t("ui.sealed_charges_hint", { renown: BALANCE.sealedCharges.renown })}</p>
+          </div>
+          <div class="option">
+            <label class="check"><input type="checkbox" bind:checked={crownsVoice} /> {t("ui.crowns_voice_option")}</label>
+            <p>{voiceHint}</p>
+          </div>
+        </div>
+      </details>
+      <div class="row">
+        <button type="button" onclick={onback}>{t("ui.back")}</button>
+        <button type="submit" class="primary" aria-describedby={humanCount === 0 ? "no-humans-note" : undefined}>{t("ui.begin")}</button>
+      </div>
+      {#if humanCount === 0}<p class="hint" id="no-humans-note">{t("ui.no_human_seats")}</p>{/if}
     </div>
-    {#if humanCount === 0}<p class="hint" id="no-humans-note">{t("ui.no_human_seats")}</p>{/if}
   </form>
 </section>
 
@@ -325,5 +337,117 @@
   .hint {
     margin: 0.5rem 0 0;
     font-size: 0.85rem;
+  }
+
+  /* Wide screens: everything on one panel that fits the screen. The players
+     sit in a row, the Island beside the Rules, and Advanced shares its footer
+     with Begin. Should the form still outgrow the screen (Advanced open on a
+     short one), the panel scrolls inside the viewport and the footer stays
+     put, so Begin is always in sight. Phones keep the single column above. */
+  @media (min-width: 72rem) {
+    .panel {
+      width: min(70rem, 100%);
+      max-height: calc(100dvh - 2rem);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+    form {
+      flex: 1 0 auto;
+      display: grid;
+      grid-template-columns: 16rem minmax(0, 1fr);
+      gap: 0.8rem;
+      align-items: start;
+    }
+    form > * {
+      margin: 0;
+    }
+    .players {
+      grid-column: 1 / -1;
+      grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    }
+    /* The player count takes a row of its own, above the seats. It keeps to
+       the first cell: a cell spanning every track would keep an empty fourth
+       one open with three players, instead of letting the seats share the row. */
+    .count {
+      grid-row: 1;
+      grid-column: 1;
+    }
+    .player-seat {
+      grid-row: 2;
+      align-content: start;
+    }
+    /* A seat's controls stack for its narrow card: the name, then its kind
+       and difficulty side by side. */
+    .seat {
+      display: grid;
+      /* "Computer" is the longer of the two; it gets the roomier cell. */
+      grid-template-columns: 1.15fr 1fr;
+    }
+    .seat input,
+    .seat > select:last-child:nth-child(2) {
+      grid-column: 1 / -1;
+    }
+    .seat select {
+      width: 100%;
+    }
+    /* A rival's full title need not fit the card: end it with an ellipsis.
+       (Only that select: on a narrower one an ellipsis would cut short a
+       word that otherwise runs up to its arrow, whole.) */
+    .player-seat :global(.picker select) {
+      text-overflow: ellipsis;
+    }
+    .island {
+      grid-column: 1;
+    }
+    .rules {
+      grid-column: 2;
+      grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+      column-gap: 0.6rem;
+    }
+    /* The two rule sets sit side by side; the goal and its notes span both. */
+    .rules > :not(.rule) {
+      grid-column: 1 / -1;
+    }
+    .rules > .hint + .hint {
+      margin-top: 0.2rem;
+    }
+    .footer {
+      grid-column: 1 / -1;
+      position: sticky;
+      bottom: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 0.3rem 0.8rem;
+      /* Over the panel's own padding, so scrolled form content passes
+         beneath it and out of sight. */
+      margin: 0.2rem -1.4rem -1rem;
+      padding: 0.3rem 1.4rem 1rem;
+      background: var(--paper);
+      box-shadow: 0 -10px 10px -8px #3b30235c;
+    }
+    .advanced {
+      grid-column: 1;
+      min-width: 0;
+    }
+    /* Opened, the options take the whole footer width above the buttons. */
+    .advanced[open] {
+      grid-column: 1 / -1;
+    }
+    .row {
+      grid-column: 2;
+      margin: 0;
+    }
+    .advanced-body {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+      gap: 0.3rem 1.4rem;
+      margin: 0.6rem 0 0.4rem;
+    }
+    #no-humans-note {
+      grid-column: 1 / -1;
+    }
   }
 </style>
