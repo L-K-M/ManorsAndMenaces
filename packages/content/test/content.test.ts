@@ -221,6 +221,10 @@ describe("other text keys", () => {
     // its tooltip repeat the price and explain nothing).
     expect(EN["help.warden"], "help.warden never mentions the guard").toMatch(/guard/i);
     for (const key of ["help.route", "help.manor", "help.stronghold", "help.market", "help.writ", "help.warden", "help.card"]) expectKey(key);
+    // The refusal a rival sees when tapping a guarded Menace must say what
+    // gets past the guard, for every card (§26.1), not just imply it.
+    expect(EN["error.MENACE_GUARDED"], "the guard refusal never says cards can still move it").toMatch(/cards can still move/i);
+    expectKey("inspect.menace_guarded");
   });
 });
 
