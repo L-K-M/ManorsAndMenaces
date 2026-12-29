@@ -71,8 +71,11 @@ export default defineConfig({
         postBanner: NOTICES_BANNER,
         // The content package (map, card and UI text, rival quips) grows with
         // every card. Its own chunk keeps the app chunk under Rolldown's 500 kB
-        // warning, which the build treats as an error (see above).
-        codeSplitting: { groups: [{ name: "content", test: /packages[\\/]content[\\/]/ }] },
+        // warning, which the build treats as an error (see above). The lazily
+        // loaded texts (i18n/en-lazy.ts, fetched only when the rules dialog or
+        // tutorial opens) are excluded, so their dynamic import makes a chunk
+        // of their own instead of joining this one.
+        codeSplitting: { groups: [{ name: "content", test: /packages[\\/]content[\\/](?!src[\\/]i18n[\\/]en-lazy\.ts)/ }] },
       },
       onwarn(warning, defaultHandler) {
         // The default handler prints the warning and applies Vite's own filters.

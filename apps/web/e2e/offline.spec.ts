@@ -117,8 +117,30 @@ test.describe("installed web app", () => {
     await expect(page.getByRole("button", { name: "New game" })).toBeVisible();
     await waitForServiceWorker(page);
 
+    // The service worker precaches every chunk of the release, including the
+    // parts that load only when opened (rules dialog, online lobby, ...).
+    const precached = await page.evaluate(async () => {
+      const keys = await caches.keys();
+      const cache = await caches.open(keys[0]!);
+      return (await cache.keys()).map((r) => new URL(r.url).pathname);
+    });
+    expect(precached.some((p) => /assets\/(GameScreen|OnlineLobby|RulesContent|en-lazy)-[^/]*\.js$/.test(p)), "a lazy part chunk is precached").toBe(true);
+
     await context.setOffline(true);
     await page.reload();
+    await expect(page.getByRole("button", { name: "New game" })).toBeVisible();
+
+    // A lazily loaded part still opens offline: the rules dialog (and with it
+    // the lazily loaded tutorial texts) renders from the precache.
+    await page.getByRole("button", { name: "How to play" }).click();
+    const rules = page.getByRole("dialog", { name: "How to play" });
+    await expect(rules).toContainText("Holdings (Manors and Strongholds) each raise Banners");
+    await page.keyboard.press("Escape");
+    // And the online lobby's chunk loads offline too (the guest session itself
+    // needs the network; the panel must still render).
+    await page.getByRole("button", { name: "Play online" }).click();
+    await expect(page.getByRole("heading", { name: "Play online" })).toBeVisible();
+    await page.getByRole("button", { name: "Back" }).first().click();
     await expect(page.getByRole("button", { name: "New game" })).toBeVisible();
 
     // Samples must work even if the player never enabled audio while online.
