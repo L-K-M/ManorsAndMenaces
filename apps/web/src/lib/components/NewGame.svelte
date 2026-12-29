@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { innerWidth } from "svelte/reactivity/window";
   import { t } from "../i18n.js";
   import type { AiLevel, SeatConfig } from "@manors-menaces/protocol";
   import { BALANCE, CROWNS_VIRTUES, crownsVoiceRules, mvpRuleset, standardRuleset, type RulesetConfig } from "@manors-menaces/rules";
@@ -11,6 +12,7 @@
   import type { BoardChoice, NewGameOptions } from "../game/session.svelte.js";
   import { rememberName, rememberedName } from "../game/playerName.js";
   import { rememberRenownGoal, rememberedRenownGoal, renownGoal, renownGoalHint } from "../game/renownGoal.js";
+  import { settings } from "../stores/settings.svelte.js";
   import { listText } from "../game/feed.js";
   import { virtueName } from "../game/log.js";
 
@@ -130,9 +132,17 @@
     });
     return new Set([...seen.values()].filter((list) => list.length > 1).flat());
   });
+
+  // The wide layout (see the styles) wants 72 rem of window at the normal
+  // text size. A media query cannot know the Text size setting, which scales
+  // every rem, so the window is measured here instead: at 150% the layout
+  // waits for a window half as wide again, and a smaller one keeps the column.
+  const WIDE_MIN_REM = 72;
+  const BASE_FONT_PX = 16;
+  const wide = $derived((innerWidth.current ?? 0) >= WIDE_MIN_REM * BASE_FONT_PX * settings.textScale);
 </script>
 
-<section class="panel">
+<section class="panel" class:wide style:--seats={count}>
   <h2>{t("ui.new_game")}</h2>
   <form onsubmit={(e) => (e.preventDefault(), start())}>
     <fieldset class="players">
@@ -175,7 +185,7 @@
         </fieldset>
       {/each}
     </fieldset>
-    <fieldset>
+    <fieldset class="island">
       <legend>{t("ui.island")}</legend>
       <select aria-label={t("ui.island")} bind:value={island}>
         <option value="">{t("ui.any_island")}</option>
@@ -183,7 +193,7 @@
       </select>
       <p class="hint">{t("ui.island_hint")}</p>
     </fieldset>
-    <fieldset>
+    <fieldset class="rules">
       <legend>{t("ui.rules")}</legend>
       <label class="rule"><input type="radio" name="mode" value="standard" bind:group={mode} /> <b>{t("ui.standard")}</b> {t("ui.cards_royal_quests_renown", { target: renownGoal("standard", count, pickedGoal).value })}</label>
       <label class="rule"><input type="radio" name="mode" value="mvp" bind:group={mode} /> <b>{t("ui.core")}</b> {t("ui.banners_building_and_the_toll", { target: renownGoal("mvp", count, pickedGoal).value })}</label>
@@ -199,25 +209,37 @@
       {#if seatRules.equalTurns}<p class="hint">{t("ui.equal_turns_hint")}</p>{/if}
       {#if seatRules.setupDraftRotation}<p class="hint">{t("ui.draft_rotation_hint")}</p>{/if}
     </fieldset>
-    <details>
-      <summary>{t("ui.advanced")}</summary>
-      <label>{t("ui.seed_for_reproducible_games")} <input bind:value={seed} placeholder={t("ui.random")} /></label>
-      {#if mode === "standard"}
-        <label class="check"><input type="checkbox" bind:checked={cardIncome} /> {t("ui.card_income_option")}</label>
-        <p>{t("ui.card_income_hint", { count: BALANCE.initialCards, rounds: BALANCE.cardDrawEveryRounds })}</p>
-        <label class="check"><input type="checkbox" bind:checked={questExpiry} /> {t("ui.quest_expiry_option", { rounds: BALANCE.questExpiryRounds })}</label>
-      {/if}
-      <label class="check"><input type="checkbox" bind:checked={sealedCharges} /> {t("ui.sealed_charges_option")}</label>
-      <p>{t("ui.sealed_charges_hint", { renown: BALANCE.sealedCharges.renown })}</p>
-      <label class="check"><input type="checkbox" bind:checked={crownsVoice} /> {t("ui.crowns_voice_option")}</label>
-      <p>{voiceHint}</p>
-    </details>
-    <div class="row">
-      <button type="button" onclick={onback}>{t("ui.back")}</button>
-      <button type="submit" class="primary" disabled={duplicateNames.size > 0} aria-describedby={[duplicateNames.size > 0 ? "duplicate-names-note" : null, humanCount === 0 ? "no-humans-note" : null].filter(Boolean).join(" ") || undefined}>{t("ui.begin")}</button>
+    <div class="footer">
+      <details class="advanced">
+        <summary>{t("ui.advanced")}</summary>
+        <div class="advanced-body">
+          <label>{t("ui.seed_for_reproducible_games")} <input bind:value={seed} placeholder={t("ui.random")} /></label>
+          {#if mode === "standard"}
+            <div class="option">
+              <label class="check"><input type="checkbox" bind:checked={cardIncome} /> {t("ui.card_income_option")}</label>
+              <p>{t("ui.card_income_hint", { count: BALANCE.initialCards, rounds: BALANCE.cardDrawEveryRounds })}</p>
+            </div>
+            <div class="option">
+              <label class="check"><input type="checkbox" bind:checked={questExpiry} /> {t("ui.quest_expiry_option", { rounds: BALANCE.questExpiryRounds })}</label>
+            </div>
+          {/if}
+          <div class="option">
+            <label class="check"><input type="checkbox" bind:checked={sealedCharges} /> {t("ui.sealed_charges_option")}</label>
+            <p>{t("ui.sealed_charges_hint", { renown: BALANCE.sealedCharges.renown })}</p>
+          </div>
+          <div class="option">
+            <label class="check"><input type="checkbox" bind:checked={crownsVoice} /> {t("ui.crowns_voice_option")}</label>
+            <p>{voiceHint}</p>
+          </div>
+        </div>
+      </details>
+      <div class="row">
+        <button type="button" onclick={onback}>{t("ui.back")}</button>
+        <button type="submit" class="primary" disabled={duplicateNames.size > 0} aria-describedby={[duplicateNames.size > 0 ? "duplicate-names-note" : null, humanCount === 0 ? "no-humans-note" : null].filter(Boolean).join(" ") || undefined}>{t("ui.begin")}</button>
+      </div>
+      {#if duplicateNames.size > 0}<p class="hint error" id="duplicate-names-note" role="alert">{t("ui.names_must_differ")}</p>{/if}
+      {#if humanCount === 0}<p class="hint" id="no-humans-note">{t("ui.no_human_seats")}</p>{/if}
     </div>
-    {#if duplicateNames.size > 0}<p class="hint error" id="duplicate-names-note" role="alert">{t("ui.names_must_differ")}</p>{/if}
-    {#if humanCount === 0}<p class="hint" id="no-humans-note">{t("ui.no_human_seats")}</p>{/if}
   </form>
 </section>
 
@@ -349,5 +371,126 @@
   .seat input[aria-invalid="true"] {
     border-color: #a3190c;
     box-shadow: 0 0 0 2px #a3190c33;
+  }
+
+  /* Wide screens: everything on one panel that fits the screen. The players
+       sit in a row, the Island beside the Rules, and Advanced shares a sticky
+       footer with Back and Begin. Should the form still outgrow the screen
+       (Advanced open on a short one), the panel scrolls inside the viewport and
+       the footer stays put, so Begin is always in sight. Narrow screens keep
+       the single column above. The script sets `wide` once the window has room
+       for it at the current Text size. */
+  .panel.wide {
+    width: min(70rem, 100%);
+    max-height: calc(100dvh - 2rem);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    overflow-x: hidden;
+    /* The footer carries the bottom padding, so that it covers the panel to
+       its edge when form content scrolls beneath it. */
+    padding-bottom: 0;
+  }
+  .wide form {
+    flex: 1 0 auto;
+    display: grid;
+    grid-template-columns: 16rem minmax(0, 1fr);
+    gap: 0.8rem;
+    align-items: start;
+  }
+  .wide form > * {
+    margin: 0;
+  }
+  .wide .players {
+    grid-column: 1 / -1;
+    /* A track for every seat, so that none falls into an implicit column
+       beyond the fieldset; each track is at most 22 rem wide. */
+    grid-template-columns: repeat(var(--seats), minmax(0, 22rem));
+    justify-content: start;
+  }
+  /* The player count takes a row of its own, above the seats. */
+  .wide .count {
+    grid-row: 1;
+    grid-column: 1;
+  }
+  .wide .player-seat {
+    grid-row: 2;
+    align-content: start;
+  }
+  /* A seat's controls stack for its narrow card: the name, then its kind
+       and difficulty side by side. */
+  .wide .seat {
+    display: grid;
+    /* "Computer" is the longer of the two; it gets the roomier cell. */
+    grid-template-columns: 1.15fr 1fr;
+  }
+  .wide .seat input,
+  .wide .seat > select:last-child:nth-child(2) {
+    grid-column: 1 / -1;
+  }
+  .wide .seat select {
+    width: 100%;
+  }
+  /* A rival's full title need not fit the card: end it with an ellipsis.
+       (Only that select: on a narrower one an ellipsis would cut short a
+       word that otherwise runs up to its arrow, whole.) */
+  .wide .player-seat :global(.picker select) {
+    text-overflow: ellipsis;
+  }
+  .wide .island {
+    grid-column: 1;
+  }
+  .wide .rules {
+    grid-column: 2;
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+    column-gap: 0.6rem;
+  }
+  /* The two rule sets sit side by side; the goal and its notes span both. */
+  .wide .rules > :not(.rule) {
+    grid-column: 1 / -1;
+  }
+  .wide .rules > .hint + .hint {
+    margin-top: 0.2rem;
+  }
+  .wide .footer {
+    grid-column: 1 / -1;
+    position: sticky;
+    bottom: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.3rem 0.8rem;
+    /* Over the panel's side padding, so scrolled form content passes
+       beneath it and out of sight. */
+    margin: 0.2rem -1.4rem 0;
+    padding: 0.3rem 1.4rem 1.2rem;
+    background: var(--paper);
+    box-shadow: 0 -10px 10px -8px #3b30235c;
+  }
+  .wide .advanced {
+    grid-column: 1;
+    min-width: 0;
+  }
+  /* Opened, the options take the whole footer width above the buttons. */
+  .wide .advanced[open] {
+    grid-column: 1 / -1;
+  }
+  .wide .row {
+    grid-column: 2;
+    margin: 0;
+    /* Side by side here rather than at the two ends of the form: a gap
+       between Back and Begin, as between the footer's other cells. */
+    gap: 0.8rem;
+  }
+  .wide .advanced-body {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+    gap: 0.3rem 1.4rem;
+    margin: 0.6rem 0 0.4rem;
+  }
+  /* Notes under the buttons (no human seat, and any a later change adds
+     inside the footer) span both cells. */
+  .wide .footer > :not(.advanced):not(.row) {
+    grid-column: 1 / -1;
   }
 </style>
