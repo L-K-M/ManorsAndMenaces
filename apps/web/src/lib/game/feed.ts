@@ -368,13 +368,23 @@ export interface FeedBatch {
   seenBy: ReadonlySet<PlayerId>;
 }
 
+export interface AwayDigest {
+  items: FeedItem[];
+  /**
+   * Whether anything listed happened out of the viewer's sight (behind the
+   * hot-seat curtain, while this device showed another match). False when
+   * they watched it all and the digest only sums up a busy round.
+   */
+  missed: boolean;
+}
+
 /**
- * "What happened while you were away": the other players' actions since
- * `sinceSeq`, as `viewerId` should read them. Null when the live toasts
- * already told the viewer enough: fewer than DIGEST_MIN_ITEMS actions, all
- * of which they watched happen.
+ * The other players' actions since `sinceSeq`, as `viewerId` should read
+ * them: a catch-up after an absence, or the recap of a turn with many moves.
+ * Null when the live toasts already told the viewer enough: fewer than
+ * DIGEST_MIN_ITEMS actions, all of which they watched happen.
  */
-export function awayDigest(batches: readonly FeedBatch[], map: MapDefinition, viewerId: PlayerId, sinceSeq: number): FeedItem[] | null {
+export function awayDigest(batches: readonly FeedBatch[], map: MapDefinition, viewerId: PlayerId, sinceSeq: number): AwayDigest | null {
   let missed = false;
   const items: FeedItem[] = [];
   for (const b of batches) {
@@ -384,5 +394,5 @@ export function awayDigest(batches: readonly FeedBatch[], map: MapDefinition, vi
     items.push(...told);
   }
   if (!items.length) return null;
-  return missed || items.length >= DIGEST_MIN_ITEMS ? items : null;
+  return missed || items.length >= DIGEST_MIN_ITEMS ? { items, missed } : null;
 }

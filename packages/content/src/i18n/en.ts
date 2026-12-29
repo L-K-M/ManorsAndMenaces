@@ -564,6 +564,8 @@ export const EN: Record<string, string> = {
   "feed.your_harvest_lead": "Your harvest",
   "feed.away_title": "What happened while you were away",
   "feed.away_short": "While you were away",
+  "feed.since_title": "Since your last turn",
+  "feed.since_short": "Since your turn",
   "feed.earlier": "…and {count} earlier (see the Chronicle)",
   "feed.dismiss": "Dismiss",
   "feed.play_ok": "OK",

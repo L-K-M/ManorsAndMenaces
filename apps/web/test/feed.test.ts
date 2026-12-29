@@ -317,13 +317,18 @@ describe("awayDigest", () => {
   it("lists many actions even if the viewer watched them", () => {
     const batches = Array.from({ length: DIGEST_MIN_ITEMS }, (_, i) => batch(i + 1, "P2", ["P1"]));
 
-    expect(awayDigest(batches, map, "P1", 0)).toHaveLength(DIGEST_MIN_ITEMS);
+    // They watched them all: the recap of a busy round, not a catch-up.
+    const recap = awayDigest(batches, map, "P1", 0);
+    expect(recap?.missed).toBe(false);
+    expect(recap?.items).toHaveLength(DIGEST_MIN_ITEMS);
   });
 
   it("lists anything the viewer missed behind the curtain, but not their own actions", () => {
     const batches = [batch(1, "P1", ["P1"]), batch(2, "P2", [])];
 
-    expect(awayDigest(batches, map, "P1", 0)?.map((i) => i.actorId)).toEqual(["P2"]);
+    const digest = awayDigest(batches, map, "P1", 0);
+    expect(digest?.missed).toBe(true);
+    expect(digest?.items.map((i) => i.actorId)).toEqual(["P2"]);
   });
 
   it("starts after what the viewer has already caught up on", () => {
