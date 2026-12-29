@@ -993,6 +993,7 @@ export const EN: Record<string, string> = {
   "ui.debug": "Debug",
   "ui.panels": "Panels",
   "ui.close_panels": "Close panels",
+  "ui.skip_to_actions": "Skip to actions",
   "ui.scoreboard": "Scoreboard",
   "ui.renown_count": "{renown} of {target} Renown",
   "ui.renown_of_details": "{name}: {renown} of {target} Renown. Select to see where it comes from.",

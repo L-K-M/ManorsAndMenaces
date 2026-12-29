@@ -214,7 +214,7 @@
 <!-- Two fixed rows: the turn status, then the phase's controls on one row
      that never wraps on laptops and tablets (GameScreen budgets --bar-h for
      both), so the board keeps its size in every phase. -->
-<div class="actions" role="toolbar" aria-label={t("ui.actions")} bind:this={bar} style="--arm-ms: {ARM_MS}ms">
+<div class="actions" role="toolbar" aria-label={t("ui.actions")} id="actions" bind:this={bar} style="--arm-ms: {ARM_MS}ms" tabindex="-1">
   {#if gs.status !== "finished"}
     <div class="turnline" data-testid="turn-status" style="--pc: {activeTheme.color}; --pd: {activeTheme.dark}; --pl: {activeTheme.light}">
       <span class="who" class:mine={isMyTurn}>
