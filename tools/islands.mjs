@@ -19,9 +19,10 @@ export const DRAW_ISLANDS = [
   { key: "wyrmsend", seed: 102, id: "wyrmsend", name: "Wyrmsend", exportName: "WYRMSEND_MAP", file: "wyrmsend.ts" },
 ];
 
-// Every published island. The new coast template is an explicit choice only:
-// leaving it out of DRAW_ISLANDS preserves every existing seed's draw.
+// Every published island. The new coast templates are explicit choices only:
+// leaving them out of DRAW_ISLANDS preserves every existing seed's draw.
 export const ISLANDS = [
   ...DRAW_ISLANDS,
+  { key: "crescent", seed: 53, id: "crescent-lagoon", name: "The Crescent Lagoon", exportName: "CRESCENT_LAGOON_MAP", file: "crescent-lagoon.ts", coastTemplate: "lagoon", nameSet: "lagoon", terrainFallback: "compact" },
   { key: "narrows", seed: 76, id: "narrows", name: "The Narrows", exportName: "NARROWS_MAP", file: "narrows.ts", coastTemplate: "waist", nameSet: "waist", terrainFallback: "compact", waistFloor: 0.29, waistReach: 400, neckExclusion: 360, neckRelax: 4 },
 ];

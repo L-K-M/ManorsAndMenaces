@@ -83,6 +83,10 @@ const NECK_EXCLUSION = Number(ISLAND.neckExclusion ?? 220);
 const NECK_RELAX = Number(ISLAND.neckRelax ?? 4);
 const WAIST_FLOOR = Number(ISLAND.waistFloor ?? 0.78);
 const WAIST_REACH = Number(ISLAND.waistReach ?? RX);
+// A coarse deterministic label grid keeps the mark cluster off the coastline
+// vertices in the narrowest waist Regions; sub-unit centroid shifts can move
+// the whole cluster onto a border. It changes presentation, never topology.
+const WAIST_LABEL_GRID = 10;
 // Shape a waist island before subdivision. Transforming already-created cell
 // edges afterwards can fold their straight segments even when the transform
 // itself is injective; shaping the inputs keeps every cell simple.
@@ -91,7 +95,7 @@ const waistShapePoint = ([x, y]) => {
   return [x, CY + (y - CY) * waist];
 };
 const island = [];
-if (COAST_TEMPLATE === "classic" || COAST_TEMPLATE === "waist") {
+if (COAST_TEMPLATE === "classic" || COAST_TEMPLATE === "lagoon" || COAST_TEMPLATE === "waist") {
   for (let i = 0; i < 180; i++) {
     const a = (i / 180) * Math.PI * 2;
     const k = coastRadius(a);
@@ -410,6 +414,13 @@ const REGION_NAME_SETS = {
     iron: ["Deepdelve Mine", "Rustvein Pits", "Anvilhold Mine", "Cinderholm Shafts"],
     essence: ["Moonglade", "Faerie Ring", "Shimmermere Ruins", "Starwell Grove"],
   },
+  lagoon: {
+    grain: ["Sunmere Fields", "Reedbank Farms", "Lilyfield", "Pearlwater", "Golden Reed", "Harvest Lagoon"],
+    timber: ["Willowmere", "Sedgewood", "Fernhollow", "Mistwillow", "Tidewood"],
+    stone: ["Coralstone", "Shellfall", "Pearlcliff", "Tideworn", "Saltstone"],
+    iron: ["Blacksand", "Rustreef", "Ironmangrove", "Deepcurrent"],
+    essence: ["Moonlagoon", "Starfall Ruins", "Dreamwater", "Pearl Mist"],
+  },
   waist: {
     grain: ["Windward", "Saddleback", "Gale", "Highpass", "Stonebridge", "Farfield"],
     timber: ["Pinegate", "Windbreak", "Ridgewood", "Saddle", "Highland"],
@@ -434,6 +445,10 @@ const bay = (angle, centre, width) => {
   const distance = Math.atan2(Math.sin(angle - centre), Math.cos(angle - centre));
   return Math.exp(-0.5 * (distance / width) ** 2);
 };
+const coastDetailRelief = (angle) => {
+  const a = angle + geographyPhase;
+  return [0.024 * Math.sin(17 * a + 1.2), 0.012 * Math.sin(29 * a - 0.7)];
+};
 const classicShapePoint = ([x, y]) => {
   const dx = (x - CX) / RX;
   const dy = (y - CY) / RY;
@@ -441,6 +456,7 @@ const classicShapePoint = ([x, y]) => {
   const a = angle + geographyPhase;
   const envelope = coastRadius(angle);
   const radius = Math.hypot(dx, dy) / envelope;
+  const [detailA, detailB] = coastDetailRelief(angle);
   const relief =
     0.06 * Math.sin(2 * a + 0.4) + 0.045 * Math.cos(a - 0.4)
     - 0.49 * bay(a, 4.65, 0.22)
@@ -448,7 +464,7 @@ const classicShapePoint = ([x, y]) => {
     - 0.12 * bay(a, 3.12, 0.18)
     - 0.18 * bay(a, 6.05, 0.16)
     + 0.055 * bay(a, 5.6, 0.3)
-    + 0.024 * Math.sin(17 * a + 1.2) + 0.012 * Math.sin(29 * a - 0.7);
+    + detailA + detailB;
   // Keep the radial mapping monotone even when another seed aligns a bay
   // with a narrow part of the envelope; the shoreline must not fold inland.
   const displacement = Math.max(-0.55, relief / envelope);
@@ -456,9 +472,33 @@ const classicShapePoint = ([x, y]) => {
   return [CX + (x - CX) * scale, CY + (y - CY) * scale];
 };
 
-// Classic geography is applied at emission. Waist geography was shaped before
-// subdivision, so its Sites and shared Region borders already use final coordinates.
-const shapePoint = COAST_TEMPLATE === "classic" ? classicShapePoint : ([x, y]) => [x, y];
+// Apply only the classic small-scale relief to a template whose broad shape
+// was already established before subdivision. The amplitude and frequencies
+// are shared with classicShapePoint through coastDetailRelief.
+const detailShapePoint = ([x, y]) => {
+  const dx = (x - CX) / RX;
+  const dy = (y - CY) / RY;
+  const angle = Math.atan2(dy, dx);
+  const envelope = coastRadius(angle);
+  const radius = Math.hypot(dx, dy) / envelope;
+  const [detailA, detailB] = coastDetailRelief(angle);
+  const displacement = Math.max(-0.55, (detailA + detailB) / envelope);
+  const scale = 1 + displacement * Math.sqrt(radius);
+  return [CX + (x - CX) * scale, CY + (y - CY) * scale];
+};
+
+// Classic geography is applied at emission. The lagoon composes that proven
+// shape with its inlet. Waist geography was shaped before subdivision, so its
+// Sites and shared Region borders already use final coordinates.
+const lagoonShapePoint = ([x, y]) => {
+  const [cx, cy] = classicShapePoint([x, y]);
+  const dx = cx - CX;
+  const dy = cy - CY;
+  const angle = Math.atan2(dy / RY, dx / RX);
+  const scale = 1 - 0.28 * bay(angle + geographyPhase, 0.55, 0.5);
+  return [CX + dx * scale, CY + dy * scale];
+};
+const shapePoint = COAST_TEMPLATE === "classic" ? classicShapePoint : COAST_TEMPLATE === "lagoon" ? lagoonShapePoint : detailShapePoint;
 const pathOf = (poly) => "M" + poly.map(shapePoint).map(([x, y]) => `${r1(x)},${r1(y)}`).join("L") + "Z";
 
 const pointInside = (point, poly) => {
@@ -478,9 +518,11 @@ const segmentDistance = (point, a, b) => {
 };
 const pathPoints = (path) => [...path.matchAll(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g)].map((match) => [Number(match[1]), Number(match[2])]);
 
-// A narrow waist must have one road across it, not a bundle of parallel
-// crossings. Keep the connected, on-land choice with the fewest remaining
-// off-land Routes, and preserve every Site's minimum degree.
+// A narrow waist must have one inland road across it, not a bundle of parallel
+// crossings. Coast Routes have explicit shoreline points and are part of the
+// required coastal network, so they are not candidates for pruning. Keep the
+// connected, on-land choice with the fewest remaining off-land Routes, and
+// preserve every Site's minimum degree.
 const pruneWaistRoutes = (map) => {
   if (COAST_TEMPLATE !== "waist") return;
   const sites = new Map(map.sites.map((site) => [site.id, site]));
@@ -506,7 +548,7 @@ const pruneWaistRoutes = (map) => {
     }
     return true;
   };
-  const crossing = map.routes.filter(crossesCentre);
+  const crossing = map.routes.filter((route) => !route.points && crossesCentre(route));
   if (crossing.length <= 1) return;
   const bad = new Set(map.routes.filter((route) => !onLand(route)).map((route) => route.id));
   const adjacency = new Map(map.sites.map((site) => [site.id, []]));
@@ -571,8 +613,8 @@ const regionDefs = regionOrder.map((c) => {
     resource: resources[c],
     capacity: rich.has(c) ? 2 : 1,
     path: pathOf(displayCells[c]),
-    labelX: r1(lx),
-    labelY: r1(ly),
+    labelX: CENTRAL_NECK ? Math.round(lx / WAIST_LABEL_GRID) * WAIST_LABEL_GRID : r1(lx),
+    labelY: CENTRAL_NECK ? Math.round(ly / WAIST_LABEL_GRID) * WAIST_LABEL_GRID : r1(ly),
     adjacentSiteIds: alive.filter((s) => sites[s].cells.has(c)).map((s) => siteId.get(s)).sort(),
   };
 });

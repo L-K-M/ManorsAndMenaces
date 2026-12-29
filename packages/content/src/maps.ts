@@ -14,6 +14,7 @@ import { SILVERFEN_MAP } from "./maps/silverfen.js";
 import { STAGMOOR_MAP } from "./maps/stagmoor.js";
 import { THORNWOLD_MAP } from "./maps/thornwold.js";
 import { WYRMSEND_MAP } from "./maps/wyrmsend.js";
+import { CRESCENT_LAGOON_MAP } from "./maps/crescent-lagoon.js";
 import { NARROWS_MAP } from "./maps/narrows.js";
 import { LEGACY_GREENVALE_MAP } from "./maps/greenvale-legacy.js";
 import type { MapDefinition } from "./types.js";
@@ -40,7 +41,7 @@ export const DRAW_ISLANDS: readonly MapDefinition[] = [
 ];
 
 /** Every published island, including explicit-choice-only coast templates. */
-export const ISLANDS: readonly MapDefinition[] = [...DRAW_ISLANDS, NARROWS_MAP];
+export const ISLANDS: readonly MapDefinition[] = [...DRAW_ISLANDS, CRESCENT_LAGOON_MAP, NARROWS_MAP];
 
 /** Every published map a save or match may name, whether or not new games still use it. */
 export const MAPS: Record<string, MapDefinition> = Object.fromEntries([...ISLANDS, LEGACY_GREENVALE_MAP].map((m) => [m.id, m]));

@@ -43,23 +43,6 @@ const failOnBuildWarnings: Plugin = {
 // Third-Party-Notices.txt (scripts/third-party-notices.mjs); every chunk names
 // the file in this banner, which Rolldown adds after minification.
 const NOTICES_BANNER = "/*! Bundled third-party code keeps its own licenses: see Third-Party-Notices.txt at the site or app root. */";
-// Keep generated map geometry in bounded chunks of its own. The AI worker
-// imports the same content, so it uses these groups too; every emitted chunk is
-// precached by the service-worker plugin.
-const contentCodeSplitting = () => ({
-  groups: [
-    {
-      name: "map-geometry",
-      test: /packages[\\/]content[\\/]src[\\/]maps[\\/]/,
-      maxSize: 400 * 1024,
-    },
-    {
-      name: "content",
-      test: /packages[\\/]content[\\/]/,
-      maxSize: 400 * 1024,
-    },
-  ],
-});
 // Fonts stay files, never data: URIs, so the notices check can attribute them.
 const keepFontFiles = (file: string) => (/\.(?:woff2?|ttf|otf|eot)$/i.test(file) ? false : undefined);
 // The project's own license travels with every copy of the build.
@@ -87,9 +70,13 @@ export default defineConfig({
       output: {
         postBanner: NOTICES_BANNER,
         // The content package (map, card and UI text, rival quips) grows with
-        // every card. Bounded groups keep it under Rolldown's 500 kB warning,
-        // which the build treats as an error (see above).
-        codeSplitting: contentCodeSplitting(),
+        // every card. Its own chunk keeps the app chunk under Rolldown's 500 kB
+        // warning, which the build treats as an error (see above). Map geometry
+        // has a separate group before content so other content exclusions compose.
+        codeSplitting: { groups: [
+          { name: "map-geometry", test: /packages[\\/]content[\\/]src[\\/]maps[\\/]/ },
+          { name: "content", test: /packages[\\/]content[\\/]/ },
+        ] },
       },
       onwarn(warning, defaultHandler) {
         // The default handler prints the warning and applies Vite's own filters.
@@ -100,11 +87,7 @@ export default defineConfig({
   },
   // The AI runs in a module worker (lib/game/ai.worker.ts), built separately,
   // so it needs its own module records and banner.
-  worker: {
-    format: "es",
-    plugins: () => [bundledModules()],
-    rolldownOptions: { output: { postBanner: NOTICES_BANNER, codeSplitting: contentCodeSplitting() } },
-  },
+  worker: { format: "es", plugins: () => [bundledModules()], rolldownOptions: { output: { postBanner: NOTICES_BANNER } } },
   define: {
     __APP_VERSION__: JSON.stringify(rootVersion),
   },
