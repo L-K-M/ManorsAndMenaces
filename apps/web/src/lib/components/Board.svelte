@@ -700,8 +700,10 @@
           {#if fogged.has(route.id)}
             <!-- Fog of Confusion: two translucent bands drifting past each
                  other, so the Route reads as misted over rather than painted
-                 white. Static when animation is off (--dur 0). -->
-            <g class="fog" transform="translate({geometry.mid.x},{geometry.mid.y})">
+                 white. The drift only exists while animation is on (dur > 0):
+                 it runs inside the board's <svg>, so with motion off the
+                 bands must be completely static. -->
+            <g class="fog" class:moving={dur > 0} transform="translate({geometry.mid.x},{geometry.mid.y})">
               <ellipse class="fog-band a" rx="34" ry="16" fill="#f4f4f4" opacity="0.55" />
               <ellipse class="fog-band b" rx="28" ry="13" fill="#e8eef0" opacity="0.45" />
             </g>
@@ -808,8 +810,10 @@
           <line x1="-6" y1="4" x2="-6" y2="-24" stroke="#3a2d1a" stroke-width="2.5" />
           <circle cx="-6" cy="-25.5" r="2" fill="#e0b64a" stroke="#6b4c00" stroke-width="0.8" />
           <!-- The flag cloth flutters while the Banner is unsettled, so a
-               glance tells planted-this-turn flags from settled ones. -->
-          <g class="flag-cloth" class:flutter={!banner.settled && !atHome}>
+               glance tells planted-this-turn flags from settled ones. Only
+               while animation is on (dur > 0): the animation runs inside the
+               board's <svg>, so it must not exist when motion is off. -->
+          <g class="flag-cloth" class:flutter={dur > 0 && !banner.settled && !atHome}>
             <path d="M-6,-24 L12,-19 L-6,-12 Z" fill={theme.color} stroke={theme.dark} stroke-width="1.5" opacity={banner.settled ? 1 : 0.75} />
             <line x1="-4.8" y1="-22.8" x2="9" y2="-19" stroke={theme.light} stroke-width="1.2" stroke-linecap="round" opacity="0.85" />
             <path d={emblemPath(theme.shape, 2.4)} transform="translate(0,-18)" fill={theme.light} pointer-events="none" />
@@ -1047,17 +1051,24 @@
     font: 700 9px/1 var(--font-body);
     fill: #7a5a1a;
   }
-  /* An unsettled Banner's flag flutters on its pole; a settled one stands
-     crisp. The pivot is the pole top (-6, -24). Off when --dur is 0. */
+  /* An unsettled Banner's flag flutters on its pole a few times after it is
+     planted, then stands still; a settled one stands crisp throughout. The
+     pivot is the pole top (-6, -24). The class only exists while dur > 0, so
+     with motion off there is no animation at all — not even a 0s one. A fixed
+     iteration count rather than infinite: the animation runs inside the
+     board's <svg>, so every frame repaints the board, and a flag that
+     fluttered forever would keep the whole board painting forever. */
   .flag-cloth.flutter {
     transform-origin: -6px -24px;
-    animation: flag-flutter calc(var(--dur) * 2.4s) ease-in-out infinite;
+    animation: flag-flutter calc(var(--dur) * 2.4s) ease-in-out 5;
   }
-  /* Fog of Confusion: two bands drift past each other along the Route. */
-  .fog-band.a {
+  /* Fog of Confusion: two bands drift past each other along the Route. The
+     drift only exists under .moving (dur > 0); fog is temporary (until the
+     start of the caster's next turn), so the repaint cost is bounded. */
+  .fog.moving .fog-band.a {
     animation: fog-drift-a calc(var(--dur) * 7s) ease-in-out infinite alternate;
   }
-  .fog-band.b {
+  .fog.moving .fog-band.b {
     animation: fog-drift-b calc(var(--dur) * 9s) ease-in-out infinite alternate;
   }
   /* Embers on a burned Route flicker unless animations are off (--dur 0). */
