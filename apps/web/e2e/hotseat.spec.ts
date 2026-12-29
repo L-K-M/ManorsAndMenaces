@@ -95,15 +95,19 @@ interface Snapshot {
   status: string;
 }
 
-/** Records what the hand panel shows on every frame rendered after the next click. */
+/**
+ * Records what the hand panel shows on every frame rendered after the next
+ * click, except while someone has the device: from a click on the curtain to
+ * the next click the hand on screen belongs to the person looking at it.
+ */
 async function recordHandAfterClick(page: Page) {
   await page.evaluate(() => {
     const w = window as unknown as { __snaps: unknown[] };
     w.__snaps = [];
-    let clicked = false;
-    document.addEventListener("click", () => (clicked = true), { capture: true, once: true });
+    let unattended = false;
+    document.addEventListener("click", (e) => (unattended = !(e.target as Element).closest(".curtain")), { capture: true });
     const snap = () => {
-      if (clicked)
+      if (unattended)
         w.__snaps.push({
           title: document.querySelector(".hand h3")?.textContent ?? "",
           cards: document.querySelectorAll(".hand button.card").length,
@@ -114,6 +118,21 @@ async function recordHandAfterClick(page: Page) {
     };
     requestAnimationFrame(snap);
   });
+}
+
+/**
+ * The AI may play a Spell HUMAN_2 can answer; that reaction prompt curtains
+ * for HUMAN_2 first. Passes it to reach the curtain for HUMAN_1 behind the
+ * AI's turn.
+ */
+async function passReactions(page: Page) {
+  await expect(curtainButton(page)).toBeVisible();
+  for (let guard = 0; guard < 5 && (await page.getByRole("dialog", { name: `Pass to ${HUMAN_2}` }).count()); guard++) {
+    await curtainButton(page).click();
+    await page.getByRole("button", { name: "Pass", exact: true }).click();
+    await acknowledgePlays(page);
+    await expect(curtainButton(page)).toBeVisible();
+  }
 }
 
 const snapshots = (page: Page) => page.evaluate(() => (window as unknown as { __snaps: Snapshot[] }).__snaps);
@@ -128,19 +147,9 @@ test("the previous hand stays hidden during the AI turn and behind the curtain",
   await toEndOfTurn(page);
   await recordHandAfterClick(page);
   await page.getByRole("button", { name: /End Turn/ }).click();
-  await expect(curtainButton(page)).toBeVisible();
-  // The AI may play a Spell HUMAN_2 can answer with the card just bought;
-  // that reaction prompt curtains for HUMAN_2 first. Pass it to reach the
-  // curtain for HUMAN_1 behind the AI's turn.
-  for (let guard = 0; guard < 5 && (await page.locator("section.hand").textContent())?.includes(HUMAN_2); guard++) {
-    await curtainButton(page).click();
-    const pass = page.getByRole("button", { name: "Pass", exact: true });
-    if (await pass.count()) await pass.click();
-    await page.waitForTimeout(400);
-    await acknowledgePlays(page);
-    await expect(curtainButton(page)).toBeVisible();
-  }
+  await passReactions(page);
 
+  // Behind HUMAN_1's curtain now: every frame no one was meant to look at.
   const snaps = await snapshots(page);
   expect(snaps.some((s) => s.status.includes(`${AI} is thinking`))).toBe(true);
   const leaks = snaps.filter((s) => s.title.includes(HUMAN_2) || s.cards > 0);
@@ -160,6 +169,7 @@ test("the privacy curtain holds keyboard focus and locks the board", async ({ pa
   await startTwoHumansAndAi(page);
   await untilSecondHumanTurn(page);
   await endTurn(page);
+  await passReactions(page);
   const button = curtainButton(page);
   await expect(button).toBeFocused();
   await expect(page.locator(".game")).toHaveAttribute("inert", "");
@@ -192,7 +202,7 @@ test("a live region announces AI actions and turn changes", async ({ page }) => 
   await startTwoHumansAndAi(page);
   await untilSecondHumanTurn(page);
   await endTurn(page);
-  await expect(curtainButton(page)).toBeVisible();
+  await passReactions(page);
   const region = page.getByRole("log", { name: "Announcements" });
   await expect(region).toHaveAttribute("aria-live", "polite");
   await expect(region).toContainText(`${AI}'s turn`);
