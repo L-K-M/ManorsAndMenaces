@@ -201,7 +201,8 @@
       ui.inspect = null;
     } else if ((e.key === "z" || e.key === "Z") && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
-      session.undo();
+      // canUndo also covers a submit in flight, which undo() refuses meanwhile.
+      if (session.canUndo) session.undo();
     } else if (e.key === "+" || e.key === "=") zoomBy(1.2);
     else if (e.key === "-") zoomBy(1 / 1.2);
     else if (e.key === "0") resetView();

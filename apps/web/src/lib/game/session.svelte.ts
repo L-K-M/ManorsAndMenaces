@@ -343,6 +343,9 @@ export class GameSession {
   }
 
   undo(): void {
+    // While a batch is in flight the undo stack is about to be replaced by the
+    // server's answer; popping now would only be undone a moment later.
+    if (this.busy) return;
     const last = this.undoStack.pop();
     if (!last) return;
     this.draft = last.state;
@@ -701,12 +704,18 @@ export class GameSession {
   debug(command: Parameters<RulesEngine["applyDebugCommand"]>[1]): void {
     if (this.transport.kind !== "local") return;
     const r = this.engine.applyDebugCommand(this.authoritative, command);
-    if (r.newState) {
-      this.authoritative = r.newState;
-      this.draft = r.newState;
-      this.buffered = [];
-      this.undoStack = [];
-    }
+    if (!r.newState) return;
+    this.authoritative = r.newState;
+    this.draft = r.newState;
+    this.buffered = [];
+    this.undoStack = [];
+    // A debug command is still a state change: its events belong in the
+    // Chronicle, and the turn flow must run afterwards (AI scheduling, hot-seat
+    // view, autosave) as for any committed batch. It is not recorded in the
+    // history, so a saved game replays up to it and says so.
+    this.appendLog(r.events, r.newState);
+    playForEvents(r.events, this.audioPlayerIds);
+    this.afterStateChange(r.events);
   }
 }
 
