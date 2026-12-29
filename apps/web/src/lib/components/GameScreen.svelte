@@ -123,28 +123,6 @@
     }
   });
 
-  // When the turn passes to the local player and focus was lost (on <body>,
-  // e.g. after the computer's turn or a dialog closed), move it to the first
-  // enabled action so keyboard and screen-reader users land somewhere useful.
-  let lastActor = "";
-  $effect(() => {
-    const actor = legal?.playerId ?? "";
-    const isLocal = actor && actor === (session.localActor ?? viewer);
-    if (actor !== lastActor) {
-      const wasLocal = lastActor && lastActor === (session.localActor ?? viewer);
-      lastActor = actor;
-      if (isLocal && !wasLocal) {
-        tick().then(() => {
-          const active = document.activeElement;
-          if (active === document.body || !active || !document.contains(active)) {
-            const first = document.querySelector<HTMLElement>("#actions button:not([disabled])");
-            first?.focus();
-          }
-        });
-      }
-    }
-  });
-
   async function openPanel() {
     panelOpen = true;
     await tick();
