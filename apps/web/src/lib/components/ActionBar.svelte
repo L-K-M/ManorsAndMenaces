@@ -67,6 +67,40 @@
   const isMyTurn = $derived(gs.activePlayerId === (session.localActor ?? session.viewerId) && !session.curtainFor);
   const phaseIndex = $derived(PHASES.indexOf(gs.phase));
 
+  // ------------------------------------------------------------ fast-forward
+  // "Skip to my turn" fast-forwards the computers' pacing beats. With one
+  // human seat the label names that player's turn; with several people at
+  // one device "my turn" would be somebody else's, so it names the computer
+  // turns instead. All-computer games keep the button out: there is no human
+  // turn to skip to, and the flag would never clear on its own.
+  const humanSeats = $derived(session.seats.filter((s) => s.kind === "human").length);
+  const skipVisible = $derived(
+    session.transport.kind === "local" && gs.status !== "finished" && humanSeats > 0 && !!actor && !session.isHuman(actor),
+  );
+  const skipLabel = $derived(humanSeats === 1 ? t("status.skip_to_my_turn") : t("status.skip_computer_turns"));
+  let skipBtn: HTMLButtonElement | undefined = $state();
+  // Tracks whether the skip button holds focus, via focusin (blur does not
+  // fire reliably when a focused element is removed from the DOM).
+  let skipHadFocus = false;
+  $effect(() => {
+    const onFocusIn = (e: FocusEvent) => {
+      skipHadFocus = e.target === skipBtn;
+    };
+    document.addEventListener("focusin", onFocusIn, true);
+    return () => document.removeEventListener("focusin", onFocusIn, true);
+  });
+  // When the button vanishes while it holds focus (a human turn started and
+  // the whole bar changed), move focus to the new phase's first action
+  // instead of dropping it to <body>.
+  $effect(() => {
+    if (skipVisible || !skipHadFocus) return;
+    skipHadFocus = false;
+    void tick().then(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      bar?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    });
+  });
+
   // ------------------------------------------------------------ main phase tools
   // `short` names the compact label the dock shows on narrow bars (the full
   // label stays the accessible name).
@@ -182,8 +216,16 @@
           {/each}
         </ol>
       {/if}
-      {#if session.transport.kind === "local" && actor && !session.isHuman(actor) && !session.fastForwardAi}
-        <button class="ghost skip-ai" onclick={() => session.skipAiPacing()}><ToolIcon name="fast-forward" size={14} /> {t("status.skip_to_my_turn")}</button>
+      {#if skipVisible}
+        <button
+          class="ghost skip-ai"
+          class:on={session.fastForwardAi}
+          bind:this={skipBtn}
+          aria-pressed={session.fastForwardAi}
+          onclick={() => session.setFastForwardAi(!session.fastForwardAi)}
+        >
+          <ToolIcon name="fast-forward" size={14} /> {skipLabel}
+        </button>
       {/if}
     </div>
   {/if}
@@ -376,10 +418,15 @@
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
-    min-height: 28px;
-    padding: 0.1rem 0.5rem;
+    min-height: 44px;
+    padding: 0.2rem 0.6rem;
     font-size: 0.75rem;
     font-weight: 600;
+  }
+  .skip-ai.on {
+    background: var(--accent);
+    border-color: var(--accent-dark);
+    color: #fff;
   }
   .stepper {
     display: flex;
