@@ -48,6 +48,8 @@ async function startGame(page: Page, opts: { players: number; humans: number; na
     await page.getByLabel(/Seed \(for reproducible games\)/).fill(opts.seed);
   }
   await page.getByRole("button", { name: "Begin" }).click();
+  // The match view loads as its own chunk now (#165): wait for its action bar.
+  await page.locator(".actions .status").first().waitFor();
 }
 
 /** Opens the Players panel: always visible in the wide sidebar, a slide-over otherwise. */
