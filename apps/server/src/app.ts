@@ -619,6 +619,58 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
       console.error(e);
     }
   };
+  // Notices sent over a socket that no pong has confirmed yet, per user. A
+  // half-open socket (a phone that lost its network) accepts the send but
+  // never answers a ping, so the notice would be lost with the socket: it is
+  // handed over by push/email when the socket closes instead (the heartbeat
+  // closes a socket that misses its ping).
+  const unconfirmed = new Map<string, Map<string, { notice: MatchNotice; sentAt: number; resolve: (ok: boolean) => void }>>();
+  const lastPongAt = new Map<string, number>();
+  const socketsOf = (userId: string): WebSocket[] => [...subs].filter(([, sub]) => sub.userId === userId).map(([ws]) => ws);
+  /** Web Push to the user's browsers and, for the kinds email covers, the turn email. */
+  const deliverByPushAndEmail = (userId: string, notice: MatchNotice): boolean | Promise<boolean> => {
+    // Nothing here may reject unhandled: main.ts exits on that.
+    const pushes = store.pushSubscriptions(userId).map((sub) =>
+      sendPush(sub, notice, vapid, opts.push?.fetch)
+        .then((result) => {
+          if (result === "gone" && !closing) store.removePushSubscription(sub.endpoint);
+          return result === "sent";
+        })
+        .catch((e: unknown) => {
+          console.error(`push to ${new URL(sub.endpoint).host} failed`, e);
+          return false;
+        }),
+    );
+    // Turn emails were agreed as turn emails: Quest claims stay on the app and push.
+    const emailOk = email && emailableNotice(notice.kind) ? email.notify(userId, notice) : false;
+    if (pushes.length === 0) return emailOk;
+    return Promise.all(pushes).then((results) => results.some(Boolean) || emailOk);
+  };
+  /**
+   * Resolves a user's unconfirmed notices once no socket of theirs is open:
+   * confirmed when a later ping was answered, else handed over by push/email
+   * now — the socket is gone (closed, or dropped by the heartbeat after
+   * missing its ping), so the send into it reached nobody.
+   */
+  const settleUnconfirmed = (userId: string): void => {
+    if (closing) return;
+    if ([...subs.values()].some((s) => s.userId === userId)) return; // another socket may still confirm
+    const pending = unconfirmed.get(userId);
+    if (!pending) return;
+    unconfirmed.delete(userId);
+    const pong = lastPongAt.get(userId) ?? 0;
+    lastPongAt.delete(userId);
+    // Only notices that are still due are pushed now: a turn notice whose turn
+    // has moved on is stale (the match over or the next turn tells the player
+    // what matters), and pending_notices covers the rest on reconnect.
+    const stillDue = new Set(service.pendingNotices(userId).map((n) => `${n.matchId}:${n.kind}:${n.revision}`));
+    for (const entry of pending.values()) {
+      const key = `${entry.notice.matchId}:${entry.notice.kind}:${entry.notice.revision}`;
+      if (pong > entry.sentAt) entry.resolve(true);
+      else if (stillDue.has(key)) void Promise.resolve(deliverByPushAndEmail(userId, entry.notice)).then(entry.resolve, () => entry.resolve(false));
+      else entry.resolve(false);
+    }
+  };
   // Heartbeat: a half-open connection (say, a phone that lost its network)
   // never fires "close", so it would look online and hold one of the user's
   // socket slots. Drop every socket that did not answer the previous ping by
@@ -684,7 +736,16 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
           console.error(e); // main.ts exits on uncaught exceptions
         }
       }
-      ws.on("pong", () => (sub.alive = true));
+      ws.on("pong", () => {
+        sub.alive = true;
+        lastPongAt.set(sub.userId, Math.max(lastPongAt.get(sub.userId) ?? 0, Date.now()));
+        // The client answered a ping after the notice went out: it was delivered.
+        const pending = unconfirmed.get(sub.userId);
+        if (pending) {
+          unconfirmed.delete(sub.userId);
+          for (const entry of pending.values()) entry.resolve(true);
+        }
+      });
       // ws closes the socket itself on protocol errors (1009 for an oversized
       // frame); without a listener the error would also be an uncaught exception.
       ws.on("error", () => {});
@@ -729,6 +790,7 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
       ws.on("close", () => {
         subs.delete(ws);
         if (mode === "app") presenceChanged(user.id);
+        settleUnconfirmed(user.id);
       });
     });
   });
@@ -763,31 +825,28 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
   // not re-send handed-over notices). A push counts only once sendPush has
   // reported "sent": marking before the result would lose a notice whose push
   // failed (the opposite crash window from the service's send-then-remember).
+  // A send over a socket is only provisional: a half-open socket (a phone that
+  // lost its network) accepts it but never answers a ping, so it counts only
+  // once a later ping is answered; the socket's close hands the notice to
+  // push/email instead. Someone really looking at the game answers pings, so
+  // they get no second notice.
   service.notify =
     opts.notify ??
     ((userId, notice) => {
-      const sockets = [...subs].filter(([, sub]) => sub.userId === userId).map(([ws]) => ws);
+      const sockets = socketsOf(userId);
       if (sockets.length > 0) {
         const msg = JSON.stringify({ type: "notice", notice } satisfies ServerMessage);
         for (const ws of sockets) ws.send(msg);
-        return true;
+        return new Promise<boolean>((resolve) => {
+          const key = `${notice.matchId}:${notice.kind}:${notice.revision}`;
+          let pending = unconfirmed.get(userId);
+          if (!pending) unconfirmed.set(userId, (pending = new Map()));
+          const old = pending.get(key);
+          if (old) old.resolve(false); // a re-try replaces the earlier attempt
+          pending.set(key, { notice, sentAt: Date.now(), resolve });
+        });
       }
-      // Nothing here may reject unhandled: main.ts exits on that.
-      const pushes = store.pushSubscriptions(userId).map((sub) =>
-        sendPush(sub, notice, vapid, opts.push?.fetch)
-          .then((result) => {
-            if (result === "gone" && !closing) store.removePushSubscription(sub.endpoint);
-            return result === "sent";
-          })
-          .catch((e: unknown) => {
-            console.error(`push to ${new URL(sub.endpoint).host} failed`, e);
-            return false;
-          }),
-      );
-      // Turn emails were agreed as turn emails: Quest claims stay on the app and push.
-      const emailOk = email && emailableNotice(notice.kind) ? email.notify(userId, notice) : false;
-      if (pushes.length === 0) return emailOk;
-      return Promise.all(pushes).then((results) => results.some(Boolean) || emailOk);
+      return deliverByPushAndEmail(userId, notice);
     });
   // AI turns run on in-memory timers: restart the ones a restart dropped.
   service.resumeAll();

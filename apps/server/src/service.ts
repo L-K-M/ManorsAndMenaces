@@ -65,6 +65,8 @@ const AI_RETRY_MAX_MS = 5 * 60_000;
 const RESTART_RENOTIFY_WINDOW_MS = 30 * 24 * 60 * 60_000;
 /** Hand-over attempts per notice before giving up (a channel that keeps failing must not retry forever). */
 const MAX_NOTICE_TRIES = 5;
+/** How long after a match ends its "match over" notice is still pending for a reconnecting player. */
+const FINISHED_NOTICE_WINDOW_MS = 24 * 60 * 60_000;
 
 export function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -262,13 +264,25 @@ export class MatchService {
     return this.store.matchesForUser(userId).map((m) => m.id);
   }
 
-  /** A "your turn" notice for each of the user's matches that is waiting for them. */
+  /**
+   * A "your turn" notice for each of the user's matches that is waiting for
+   * them, and a "match over" notice for each match that ended recently while
+   * the player was unreachable and the notice was never handed over — a match
+   * that ends during a silent socket must still reach them on reconnect.
+   */
   pendingNotices(userId: string): MatchNotice[] {
     const notices: MatchNotice[] = [];
     for (const match of this.store.matchesForUser(userId)) {
-      if (match.status !== "playing" || !match.state) continue;
+      if (!match.state) continue;
       const playerId = this.memberPlayerId(match.id, userId);
-      if (playerId && actorOf(match.state) === playerId) notices.push(noticeFor(match.id, { playerId, kind: "your_turn" }, match.state));
+      if (!playerId) continue;
+      if (match.status === "playing") {
+        if (actorOf(match.state) === playerId) notices.push(noticeFor(match.id, { playerId, kind: "your_turn" }, match.state));
+      } else if (match.status === "finished" && Date.parse(match.updated_at) > Date.now() - FINISHED_NOTICE_WINDOW_MS) {
+        if (!this.store.sentNotice(match.id, playerId, "match_over", match.state.revision)?.sent_at) {
+          notices.push(noticeFor(match.id, { playerId, kind: "match_over" }, match.state));
+        }
+      }
     }
     return notices;
   }
