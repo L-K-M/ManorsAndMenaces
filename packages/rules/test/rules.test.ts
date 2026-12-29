@@ -636,4 +636,20 @@ describe("engine properties", () => {
     expect(r.accepted).toBe(false);
     expect(r.error?.code).toBe("WRONG_PHASE");
   });
+  it("emits events that share no object with the input or the new state", () => {
+    const { state, p1 } = setupGame(standardRuleset(2));
+    const s = grant(state, p1, { essence: 2, grain: 2 });
+    const inputBefore = hashState(s);
+    const r = engine.applyCommand(s, { type: "hire_warden", menaceId: "menace_toll_troll", destination: { kind: "region", regionId: "R1" }, commandId: "z", matchId: "m1", playerId: p1 });
+    expect(r.accepted).toBe(true);
+    const ev = r.events.find((e) => e.type === "menace_moved");
+    expect(ev?.type).toBe("menace_moved");
+    if (ev?.type === "menace_moved") {
+      // Mutating the event must not touch the input state or the new state.
+      (ev.to as { regionId: string }).regionId = "MUTATED";
+      (ev.from as { regionId: string }).regionId = "MUTATED";
+    }
+    expect(hashState(s)).toBe(inputBefore);
+    expect(r.newState?.menaces["menace_toll_troll"]?.location).toEqual({ kind: "region", regionId: "R1" });
+  });
 });
