@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { pick, selectBanner } from "./pick";
 import { acknowledgePlays, playDialog, untilVisible } from "./plays";
+import { openSeat, setPlayerType } from "./seats";
 
 // Other players' cards (player feedback: "you should have to read it and tap
 // OK, rather than it just disappearing"): each card another player plays
@@ -24,7 +25,8 @@ async function start(page: Page, { humans = 1, seed = "e2e-plays", pause = true 
   await page.reload();
   await page.getByRole("button", { name: "New game" }).click();
   await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
-  if (humans === 2) await page.getByLabel("Player 2 type").selectOption("human");
+  if (humans === 2) await setPlayerType(page, 2, "human");
+  await openSeat(page, 2);
   await page.getByLabel("Name of player 2").fill("Bertram");
   await page.getByText("Advanced").click();
   await page.getByLabel(/Seed/).fill(seed);

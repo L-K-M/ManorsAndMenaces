@@ -1112,6 +1112,7 @@ export const EN: Record<string, string> = {
   "ui.names_must_differ": "Every player needs a different name.",
   "ui.number_of_players": "Number of players",
   "ui.player_number": "Player {n}",
+  "ui.seat_details": "Show details for {name}",
   "ui.random": "random",
   "ui.pass_to": "Pass to",
   "ui.tap_to_begin_turn": "Tap to begin turn",

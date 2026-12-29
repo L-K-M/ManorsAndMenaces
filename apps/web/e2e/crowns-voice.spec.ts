@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { pick } from "./pick";
+import { setPlayerType } from "./seats";
 import { topBarRowOffsets } from "./topbar";
 
 // The Crown's Voice (experimental, spec §129.10): offered under New Game >
@@ -17,7 +18,7 @@ async function start(page: Page, voice: boolean, rules: "Standard" | "Core" = "S
   await page.reload();
   await page.getByRole("button", { name: "New game", exact: true }).click();
   await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
-  await page.getByLabel("Player 2 type").selectOption("human");
+  await setPlayerType(page, 2, "human");
   await page.getByRole("radio", { name: new RegExp(`^${rules}`) }).check();
   if (voice) {
     await page.getByText("Advanced", { exact: true }).click();

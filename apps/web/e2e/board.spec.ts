@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { clickSite, pick, selectBanner } from "./pick";
+import { setPlayerType } from "./seats";
 
 // Board readability (targets, labels, focus, hover, motion settings).
 
@@ -13,7 +14,7 @@ async function startHotseat(page: Page, settings: Record<string, unknown> = {}, 
   await page.reload();
   await page.getByRole("button", { name: "New game" }).click();
   await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
-  await page.getByLabel("Player 2 type").selectOption("human");
+  await setPlayerType(page, 2, "human");
   if (island) await page.getByLabel("Island").selectOption({ label: island });
   await page.getByText("Advanced").click();
   await page.getByLabel(/Seed/).fill("e2e-seed");

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { pick, selectBanner } from "./pick";
+import { setPlayerType } from "./seats";
 
 // Computer players decide in a Web Worker (lib/game/ai.worker.ts) and pace
 // their moves on the UI thread.
@@ -21,7 +22,7 @@ test("an all-computer game plays on through a worker without errors", async ({ p
   await page.reload();
   await page.getByRole("button", { name: "New game" }).click();
   await page.getByRole("radio", { name: "4", exact: true }).check({ force: true });
-  await page.getByLabel("Player 1 type").selectOption("ai");
+  await setPlayerType(page, 1, "ai");
   await page.getByText("Advanced").click();
   await page.getByLabel(/Seed/).fill("e2e-ai-worker");
   await page.getByRole("button", { name: "Begin" }).click();
@@ -45,7 +46,7 @@ test("failing computer decisions are reported and the game goes on", async ({ pa
   await page.reload();
   await page.getByRole("button", { name: "New game" }).click();
   await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
-  await page.getByLabel("Player 1 type").selectOption("ai");
+  await setPlayerType(page, 1, "ai");
   await page.getByRole("button", { name: "Begin" }).click();
 
   await expect(page.getByRole("alert")).toContainText("couldn't settle on a move");
@@ -74,7 +75,7 @@ async function startTwoComputerGame(page: Page) {
   await page.reload();
   await page.getByRole("button", { name: "New game" }).click();
   await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
-  await page.getByLabel("Player 1 type").selectOption("ai");
+  await setPlayerType(page, 1, "ai");
   await page.getByRole("button", { name: "Begin" }).click();
 }
 

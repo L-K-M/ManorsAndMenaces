@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { rulesContentFor } from "@manors-menaces/content";
 import { SAVE_SCHEMA_VERSION, type SaveFile } from "@manors-menaces/protocol";
 import { RULESET_VERSION, createRulesEngine, standardRuleset } from "@manors-menaces/rules";
+import { setPlayerType } from "./seats";
 
 // Sealed Charges (spec §27A) in a hot-seat game: the option on New Game,
 // each player keeping one of two Charges behind the privacy curtain, the
@@ -19,7 +20,7 @@ for (const artMode of ["painted", "high contrast", "failed images"] as const) {
     await page.reload();
     await page.getByRole("button", { name: "New game" }).click();
     await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
-    await page.getByLabel("Player 2 type").selectOption("human");
+    await setPlayerType(page, 2, "human");
     await page.getByText("Advanced").click();
     await page.getByLabel(/Seed/).fill("e2e-sealed");
     await page.getByLabel(/Sealed Charges/).check();

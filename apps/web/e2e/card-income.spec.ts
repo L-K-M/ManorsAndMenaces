@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { pick } from "./pick";
+import { setPlayerType } from "./seats";
 
 async function start(page: Page, income = true) {
   await page.goto("/");
@@ -10,7 +11,7 @@ async function start(page: Page, income = true) {
   await page.reload();
   await page.getByRole("button", { name: "New game", exact: true }).click();
   await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
-  await page.getByLabel("Player 2 type").selectOption("human");
+  await setPlayerType(page, 2, "human");
   if (!income) {
     await page.getByText("Advanced", { exact: true }).click();
     await page.getByRole("checkbox", { name: "Starting cards and regular draws" }).uncheck();

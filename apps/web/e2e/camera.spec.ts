@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { pick } from "./pick";
+import { setPlayerType } from "./seats";
 
 // Board camera (spec §48): drag, wheel, pinch-wheel, keyboard and framing.
 
@@ -19,7 +20,7 @@ async function startHotseat(page: Page) {
   await page.reload();
   await page.getByRole("button", { name: "New game" }).click();
   await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
-  await page.getByLabel("Player 2 type").selectOption("human");
+  await setPlayerType(page, 2, "human");
   await page.getByRole("radio", { name: /Core/ }).check();
   await page.getByText("Advanced").click();
   await page.getByLabel(/Seed/).fill("e2e-seed");
