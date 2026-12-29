@@ -454,6 +454,9 @@
   .wide .row {
     grid-column: 2;
     margin: 0;
+    /* Side by side here rather than at the two ends of the form: a gap
+       between Back and Begin, as between the footer's other cells. */
+    gap: 0.8rem;
   }
   .wide .advanced-body {
     display: grid;
@@ -461,7 +464,9 @@
     gap: 0.3rem 1.4rem;
     margin: 0.6rem 0 0.4rem;
   }
-  .wide #no-humans-note {
+  /* Notes under the buttons (no human seat, and any a later change adds
+     inside the footer) span both cells. */
+  .wide .footer > :not(.advanced):not(.row) {
     grid-column: 1 / -1;
   }
 </style>

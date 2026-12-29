@@ -82,3 +82,13 @@ test("at large text the wide layout waits for a window with room for it", async 
   await expect(page.getByRole("button", { name: "Begin" })).toBeInViewport({ ratio: 1 });
   await expectPanelToFit(page);
 });
+
+test("Back and Begin keep a gap in the wide footer", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 657 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New game" }).click();
+  const back = (await page.getByRole("button", { name: "Back" }).boundingBox())!;
+  const begin = (await page.getByRole("button", { name: "Begin" }).boundingBox())!;
+  // Side by side there, they keep at least 0.6 rem between them.
+  expect(Math.round(begin.x - (back.x + back.width))).toBeGreaterThanOrEqual(10);
+});
