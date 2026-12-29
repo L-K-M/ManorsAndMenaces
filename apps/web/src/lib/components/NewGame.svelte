@@ -21,11 +21,11 @@
   // Your seat starts with the name you last played under.
   const yourName = rememberedName().slice(0, 20);
   const defaultName = (i: number): string => (i === 0 && yourName) || (NAMES[i] ?? "");
-  // The last setup comes back: player count, island and rules mode. Anything
-  // the content no longer offers falls back to the default (newGameSetup.ts).
+  // The last setup comes back: player count and island. The rules mode always
+  // starts at Standard — it is a per-game choice, not a remembered one.
   const lastSetup = rememberedSetup();
   let count = $state(lastSetup.count);
-  let mode: "standard" | "mvp" = $state(lastSetup.mode);
+  let mode: "standard" | "mvp" = $state("standard");
   let seed = $state("");
   /** An island id, or "" for any island. */
   let island = $state(lastSetup.island);
@@ -77,6 +77,22 @@
     expandedSeats = next;
   }
 
+  // Narrow screens fold computer seats to one line. The expanded controls are
+  // not rendered at all while folded (not just display:none) so their portrait
+  // and inputs stay out of the DOM — duplicate portraits broke locator
+  // strictness and hidden inputs made fill() wait for visibility.
+  let isNarrow = $state(false);
+  $effect(() => {
+    if (typeof matchMedia !== "function") return;
+    const mq = matchMedia("(max-width: 480px)");
+    isNarrow = mq.matches;
+    const onChange = (e: MediaQueryListEvent) => (isNarrow = e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  });
+  /** Whether the full seat controls are rendered for seat i. */
+  const seatExpanded = (i: number, kind: string) => kind !== "ai" || !isNarrow || expandedSeats.has(i);
+
   /** Rivals seated at the other AI seats in play; seats left out do not hold theirs. */
   function rivalsOtherThan(i: number): (string | undefined)[] {
     return rivalsTakenBy(seats, i, count);
@@ -113,7 +129,7 @@
     const you = seats.slice(0, count).findIndex((s) => s.kind === "human");
     if (you >= 0 && !isAutoName(you)) rememberName(seats[you]?.name ?? "");
     if (pickedGoal !== null && goal.value === pickedGoal) rememberRenownGoal(pickedGoal);
-    rememberSetup({ count, island, mode });
+    rememberSetup({ count, island });
     const chosen: SeatConfig[] = seats.slice(0, count).map((s, i) => ({
       playerId: `P${i + 1}`,
       displayName: s.name.trim() || `Player ${i + 1}`,
@@ -157,9 +173,11 @@
               {t("ui.player_number", { n: i + 1 })}
             </span>
           </legend>
-          {#if seat.kind === "ai"}
+          {#if seat.kind === "ai" && isNarrow}
             <!-- On a phone the computer seat collapses to this one line; tap
-                 to reach the name, difficulty and rival picker. -->
+                 to reach the name, difficulty and rival picker. Only rendered
+                 on narrow screens so its portrait never duplicates the full
+                 controls' portrait in the DOM. -->
             <button type="button" class="seat-toggle" onclick={() => toggleSeat(i)} aria-expanded={expandedSeats.has(i)} aria-label={t("ui.seat_details", { name: seat.name || t("ui.computer") })}>
               <span class="compact">
                 {#if rival}<RivalPortrait portrait={rival.portrait} {theme} size={24} />{/if}
@@ -169,22 +187,24 @@
               </span>
             </button>
           {/if}
-          <div class="seat">
-            <input aria-label="Name of player {i + 1}" bind:value={seat.name} maxlength="20" />
-            <select aria-label="Player {i + 1} type" bind:value={seat.kind} onchange={() => kindChanged(i)}>
-              <option value="human">{t("ui.human")}</option>
-              <option value="ai">{t("ui.computer")}</option>
-            </select>
-            {#if seat.kind === "ai"}
-              <select aria-label="Player {i + 1} difficulty" bind:value={seat.level}>
-                <option value="easy">{t("ui.easy")}</option>
-                <option value="normal">{t("ui.normal")}</option>
-                <option value="hard">{t("ui.hard")}</option>
+          {#if seatExpanded(i, seat.kind)}
+            <div class="seat">
+              <input aria-label="Name of player {i + 1}" bind:value={seat.name} maxlength="20" />
+              <select aria-label="Player {i + 1} type" bind:value={seat.kind} onchange={() => kindChanged(i)}>
+                <option value="human">{t("ui.human")}</option>
+                <option value="ai">{t("ui.computer")}</option>
               </select>
+              {#if seat.kind === "ai"}
+                <select aria-label="Player {i + 1} difficulty" bind:value={seat.level}>
+                  <option value="easy">{t("ui.easy")}</option>
+                  <option value="normal">{t("ui.normal")}</option>
+                  <option value="hard">{t("ui.hard")}</option>
+                </select>
+              {/if}
+            </div>
+            {#if seat.kind === "ai"}
+              <RivalPicker rivalId={seat.rivalId} taken={rivalsOtherThan(i)} label={t("ui.rival_of_player", { n: i + 1 })} onpick={(id) => setRival(i, id)} />
             {/if}
-          </div>
-          {#if seat.kind === "ai"}
-            <RivalPicker rivalId={seat.rivalId} taken={rivalsOtherThan(i)} label={t("ui.rival_of_player", { n: i + 1 })} onpick={(id) => setRival(i, id)} />
           {/if}
         </fieldset>
       {/each}
@@ -406,7 +426,8 @@
       font-size: 0.9rem;
       opacity: 0.6;
     }
-    /* Collapsed: hide the full controls. Expanded: show them below the toggle. */
+    /* Collapsed seats render only the toggle (the full controls are not in
+       the DOM — see seatExpanded); expanded seats show them below. */
     .player-seat.ai:not(.expanded) .seat,
     .player-seat.ai:not(.expanded) :global(.picker) {
       display: none;

@@ -1,64 +1,40 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { rememberedSetup, rememberSetup } from "../src/lib/game/newGameSetup.js";
 
-const KEY = "mm.newGameSetup.v1";
+// The setup is held in memory for the app session, not in localStorage: a page
+// reload starts fresh. These tests run in one module instance, so state carries
+// between them — each test sets what it needs explicitly.
 
 describe("newGameSetup", () => {
-  let store: Map<string, string>;
-  beforeEach(() => {
-    store = new Map();
-    vi.stubGlobal("localStorage", {
-      getItem: (k: string) => store.get(k) ?? null,
-      setItem: (k: string, v: string) => void store.set(k, v),
-      removeItem: (k: string) => void store.delete(k),
-    });
-  });
-  afterEach(() => vi.unstubAllGlobals());
-
-  it("returns defaults when nothing is stored", () => {
-    expect(rememberedSetup()).toEqual({ count: 3, island: "", mode: "standard" });
+  it("returns defaults before anything is remembered", () => {
+    expect(rememberedSetup()).toEqual({ count: 3, island: "" });
   });
 
   it("round-trips a saved setup", () => {
-    rememberSetup({ count: 4, island: "hollowmere", mode: "mvp" });
-    expect(rememberedSetup()).toEqual({ count: 4, island: "hollowmere", mode: "mvp" });
+    rememberSetup({ count: 4, island: "hollowmere" });
+    expect(rememberedSetup()).toEqual({ count: 4, island: "hollowmere" });
   });
 
-  it("falls back when the stored count is invalid", () => {
-    store.set(KEY, JSON.stringify({ count: 7, island: "", mode: "standard" }));
+  it("falls back when the remembered count is invalid", () => {
+    rememberSetup({ count: 7 as number, island: "" });
     expect(rememberedSetup().count).toBe(3);
   });
 
-  it("falls back when the stored island no longer exists", () => {
-    store.set(KEY, JSON.stringify({ count: 2, island: "removed-island", mode: "standard" }));
+  it("falls back when the remembered island no longer exists", () => {
+    rememberSetup({ count: 2, island: "removed-island" });
     expect(rememberedSetup().island).toBe("");
-  });
-
-  it("falls back when the stored mode is invalid", () => {
-    store.set(KEY, JSON.stringify({ count: 2, island: "", mode: "chaos" }));
-    expect(rememberedSetup().mode).toBe("standard");
-  });
-
-  it("falls back when the stored JSON is corrupt", () => {
-    store.set(KEY, "not json{{{");
-    expect(rememberedSetup()).toEqual({ count: 3, island: "", mode: "standard" });
   });
 
   it("accepts an empty island (any island)", () => {
-    rememberSetup({ count: 2, island: "", mode: "standard" });
+    rememberSetup({ count: 2, island: "" });
     expect(rememberedSetup().island).toBe("");
   });
 
-  it("keeps working when storage is unavailable", () => {
-    vi.stubGlobal("localStorage", {
-      getItem: () => {
-        throw new Error("blocked");
-      },
-      setItem: () => {
-        throw new Error("blocked");
-      },
-    });
-    expect(() => rememberSetup({ count: 2, island: "", mode: "standard" })).not.toThrow();
-    expect(rememberedSetup()).toEqual({ count: 3, island: "", mode: "standard" });
+  it("a fresh module instance (page reload) starts from defaults", async () => {
+    rememberSetup({ count: 4, island: "hollowmere" });
+    // Simulate a page reload: a fresh import has no memory of the last setup.
+    vi.resetModules();
+    const fresh = await import("../src/lib/game/newGameSetup.js");
+    expect(fresh.rememberedSetup()).toEqual({ count: 3, island: "" });
   });
 });
