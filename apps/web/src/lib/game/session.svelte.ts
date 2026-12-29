@@ -21,7 +21,7 @@ import { hasKey, t } from "../i18n.js";
 import { platform } from "../platform/adapter.js";
 import { animationScale, settings } from "../stores/settings.svelte.js";
 import { AiClient } from "./aiClient.js";
-import { aiPaceDelayMs, aiStepPace, resolveAiStep, type AiStep } from "./aiStep.js";
+import { aiPaceDelayMs, aiStepPace, endsFastForward, resolveAiStep, type AiStep } from "./aiStep.js";
 import { mapIdForNewGame } from "@manors-menaces/content";
 import { engineFor, mapFor } from "./engine.js";
 import { EventBus } from "./eventBus.js";
@@ -136,6 +136,8 @@ export class GameSession {
   autosaveFailed = $state(false);
   /** Replay mode (spec §62): the session only ever shows states, never acts. */
   readonly readonlyMode: boolean;
+  /** Fast-forward computer turns ("Skip to my turn"). Cleared when a human seat's own turn starts. */
+  fastForwardAi = $state(false);
 
   private commandHistory: GameCommand[] = [];
   private readonly audioPlayerIds: readonly PlayerId[];
@@ -154,6 +156,8 @@ export class GameSession {
   private readonly aiHolds = new Set<() => boolean>();
   /** Wakes a computer player waiting on a hold, to check again. */
   private aiWake: (() => void) | null = null;
+  /** Wakes a computer player waiting out its pacing beat (see setFastForwardAi). */
+  private aiBeatWake: (() => void) | null = null;
   private destroyed = false;
   /** Every batch of events, for animation and feedback layers. */
   readonly events = new EventBus<SessionEvents>();
@@ -511,6 +515,10 @@ export class GameSession {
       // Hot-seat privacy curtain between different humans (§56.1).
       const view = { viewerId: this.viewerId, curtainFor: this.curtainFor };
       this.setView(nextView(this.privacyMode(), view, actor, this.isHuman(actor), state.activePlayerId));
+      // Fast-forward lasts until a human seat's own turn starts. A reaction
+      // or another decision in the middle of a rival's turn emits no
+      // turn_started, so it does not end the skipping early.
+      if (endsFastForward(events, (id) => this.isHuman(id))) this.fastForwardAi = false;
       if (actor && !this.isHuman(actor)) this.scheduleAi();
       else if (actor) this.expireAiNotice();
     } else if (events.some((e) => e.type === "turn_started" && e.playerId === this.onlinePlayerId)) {
@@ -520,6 +528,21 @@ export class GameSession {
 
   revealForCurtain(): void {
     this.setView(revealView({ viewerId: this.viewerId, curtainFor: this.curtainFor }));
+  }
+
+  /**
+   * Fast-forward computer turns on or off. Enabling wakes a step that is
+   * waiting out its pacing beat; the hold for a played card waiting on the
+   * viewer's OK (aiWake) is deliberately left alone, so the card is still
+   * seen before play continues.
+   */
+  setFastForwardAi(on: boolean): void {
+    this.fastForwardAi = on;
+    if (on && this.aiBeatWake) {
+      const wake = this.aiBeatWake;
+      this.aiBeatWake = null;
+      wake();
+    }
   }
 
   private scheduleAi(delayMs = 0): void {
@@ -580,8 +603,22 @@ export class GameSession {
     if (!step) return null;
     devlog("ai", `${seat?.displayName ?? actor} (${level}) chose ${step.command.type}`, step.command);
 
-    const wait = aiPaceDelayMs(aiStepPace(step), animationScale()) - (performance.now() - started);
-    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    // The beat is interruptible: setFastForwardAi(true) wakes it early. The
+    // hold below is not: a played card must still be seen.
+    const wait = this.fastForwardAi ? 0 : aiPaceDelayMs(aiStepPace(step), animationScale()) - (performance.now() - started);
+    if (wait > 0) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(() => {
+          this.aiBeatWake = null;
+          resolve();
+        }, wait);
+        this.aiBeatWake = () => {
+          clearTimeout(timer);
+          this.aiBeatWake = null;
+          resolve();
+        };
+      });
+    }
     // Checked last, right before the move is shown: a card played a moment
     // ago may still be waiting for the viewer's OK.
     while (this.aiHeld() && !this.destroyed) await new Promise<void>((wake) => (this.aiWake = wake));
@@ -740,6 +777,10 @@ export class GameSession {
     this.destroyed = true;
     if (this.aiTimer) clearTimeout(this.aiTimer);
     this.resumeAi();
+    // Release a step waiting out its pacing beat so destroy never hangs it.
+    const beatWake = this.aiBeatWake;
+    this.aiBeatWake = null;
+    beatWake?.();
     this.ai.dispose();
     this.transport.close?.();
   }

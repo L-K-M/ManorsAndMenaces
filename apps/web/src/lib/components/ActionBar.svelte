@@ -50,10 +50,22 @@
     const timer = setTimeout(async () => {
       arming = false;
       if (!refocus) return;
-      refocus = false;
       await tick();
       const lost = !document.activeElement || document.activeElement === document.body;
-      if (lost) bar?.querySelector<HTMLButtonElement>("[data-refocus]:not(:disabled)")?.focus();
+      // Only consume the flag when it is actually used. A timer that fires
+      // while the focused button is still on screen (focus not lost) must
+      // leave refocus set for the phase change that does remove the button.
+      if (lost) {
+        refocus = false;
+        // Prefer the phase's designated refocus target; fall back to the
+        // first enabled button in the bar, then to any focusable control on
+        // the page (setup phases highlight board picks, not bar buttons).
+        const target =
+          bar?.querySelector<HTMLElement>("[data-refocus]:not(:disabled)") ??
+          bar?.querySelector<HTMLElement>("button:not(:disabled)") ??
+          document.querySelector<HTMLElement>('button:not(:disabled), [role="button"][tabindex="0"]');
+        target?.focus();
+      }
     }, ARM_MS);
     return () => clearTimeout(timer);
   });
@@ -69,6 +81,19 @@
   const activeTheme = $derived(PLAYER_THEMES[session.seat(gs.activePlayerId)?.color ?? 0] ?? PLAYER_THEMES[0]!);
   const isMyTurn = $derived(gs.activePlayerId === (session.localActor ?? session.viewerId) && !session.curtainFor);
   const phaseIndex = $derived(PHASES.indexOf(gs.phase));
+
+  // ------------------------------------------------------------ fast-forward
+  // "Skip to my turn" fast-forwards the computers' pacing beats. With one
+  // human seat the label names that player's turn; with several people at
+  // one device "my turn" would be somebody else's, so it names the computer
+  // turns instead. All-computer games keep the button out: there is no human
+  // turn to skip to, and the flag would never clear on its own.
+  const humanSeats = $derived(session.seats.filter((s) => s.kind === "human").length);
+  const skipVisible = $derived(
+    session.transport.kind === "local" && gs.status !== "finished" && humanSeats > 0 && !!actor && !session.isHuman(actor),
+  );
+  const skipLabel = $derived(humanSeats === 1 ? t("status.skip_to_my_turn") : t("status.skip_computer_turns"));
+  let skipBtn: HTMLButtonElement | undefined = $state();
 
   // ------------------------------------------------------------ main phase tools
   // `short` names the compact label the dock shows on narrow bars (the full
@@ -206,6 +231,24 @@
             </li>
           {/each}
         </ol>
+      {/if}
+      {#if skipVisible}
+        <button
+          class="ghost skip-ai"
+          class:on={session.fastForwardAi}
+          bind:this={skipBtn}
+          aria-pressed={session.fastForwardAi}
+          onclick={(e) => {
+            // Keyboard activation (detail 0) sets refocus so the phase-change
+            // mechanism moves focus to the new phase's first action when this
+            // button disappears on the human turn, instead of dropping it to
+            // <body>. A pointer activation leaves focus where the pointer is.
+            if (e.detail === 0) refocus = true;
+            session.setFastForwardAi(!session.fastForwardAi);
+          }}
+        >
+          <ToolIcon name="fast-forward" size={14} /> {skipLabel}
+        </button>
       {/if}
     </div>
   {/if}
@@ -394,6 +437,22 @@
     letter-spacing: 0.06em;
     text-transform: uppercase;
     opacity: 0.75;
+  }
+  .skip-ai {
+    flex: none;
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: 44px;
+    padding: 0.2rem 0.6rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .skip-ai.on {
+    background: var(--accent);
+    border-color: var(--accent-dark);
+    color: #fff;
   }
   .stepper {
     display: flex;
