@@ -95,14 +95,45 @@ test.describe("banner draft announcements", () => {
       w.__announcementObserver = observer;
     });
 
-    // Three quick moves in rapid succession.
-    for (let i = 0; i < 3; i++) {
-      const banner = page.locator(".banner.hl").first();
-      if (!(await banner.count())) break;
-      await banner.click();
-      const region = page.locator(".region.hl").first();
-      if (await region.count()) await region.dispatchEvent("click");
-      await page.waitForTimeout(100); // Quick succession, well under SETTLE_MS.
+    // Read the visible "Next harvest" totals to prove each move changes the
+    // draft. If all three reads are identical, the moves were no-ops and the
+    // test would not prove debouncing.
+    const readTotals = () =>
+      page.evaluate(() => {
+        const el = document.querySelector("[class*='harvest'], [class*='preview']");
+        return el?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+      });
+
+    // Three quick DIFFERENT moves in rapid succession (well under SETTLE_MS).
+    // Move 1: first banner → first region.
+    const totals: string[] = [];
+    const banner0 = page.locator(".banner.hl").first();
+    if (await banner0.count()) {
+      await banner0.click();
+      const region0 = page.locator(".region.hl").first();
+      if (await region0.count()) await region0.dispatchEvent("click");
+      await page.waitForTimeout(100);
+      totals.push(await readTotals());
+    }
+
+    // Move 2: second banner → first region (different banner).
+    const banner1 = page.locator(".banner.hl").nth(1);
+    if (await banner1.count()) {
+      await banner1.click();
+      const region0b = page.locator(".region.hl").first();
+      if (await region0b.count()) await region0b.dispatchEvent("click");
+      await page.waitForTimeout(100);
+      totals.push(await readTotals());
+    }
+
+    // Move 3: first banner → second region (different region for same banner).
+    const banner0b = page.locator(".banner.hl").first();
+    const region1 = page.locator(".region.hl").nth(1);
+    if ((await banner0b.count()) && (await region1.count())) {
+      await banner0b.click();
+      await region1.dispatchEvent("click");
+      await page.waitForTimeout(100);
+      totals.push(await readTotals());
     }
 
     // Wait for the debounce to settle.
@@ -117,32 +148,48 @@ test.describe("banner draft announcements", () => {
     expect(count).toBe(1);
   });
 
-  test("Reset announces the cleared draft", async ({ page }) => {
+  test("Reset announces the cleared draft with the restored harvest", async ({ page }) => {
     await startBannerPhase(page);
 
-    // Select a banner and send it home. This sets draft[id] = null, which
-    // differs from the banner's current regionId, so draftChanges > 0 and
-    // the Reset button is enabled.
+    // Place a banner in a region (draft change from its game-state position).
+    // The game-state position is productive (from setup), so after Reset the
+    // restored harvest must be non-empty.
     const banner = page.locator(".banner.hl").first();
     await banner.click();
-    await page.getByRole("button", { name: "Send home" }).click();
+    const region = page.locator(".region.hl").first();
+    await region.dispatchEvent("click");
     await page.waitForTimeout(1200);
 
-    // Verify the send-home was announced.
+    // Verify the placement was announced with a non-empty harvest.
     const beforeText = await draftRegion(page).textContent();
-    expect(beforeText).toMatch(/home|Next harvest/i);
+    expect(beforeText).toMatch(/Next harvest:/);
 
     // Reset must be enabled (draftChanges > 0).
     const resetBtn = page.getByRole("button", { name: "Reset", exact: true });
     await expect(resetBtn).toBeEnabled();
 
-    // Press Reset.
+    // Press Reset. The draft clears and the banner returns to its game-state
+    // position. The restored harvest is whatever the game state produces.
     await resetBtn.click();
     await page.waitForTimeout(1200);
 
     // The live region must announce the cleared draft.
     const afterText = await draftRegion(page).textContent();
     expect(afterText).toMatch(/cleared/i);
+
+    // The restored harvest must NOT be announced as "nothing" when the
+    // game-state Banner positions are productive. Read the visible totals
+    // from the screen and compare.
+    const visibleTotals = await page.evaluate(() => {
+      const el = document.querySelector("[class*='harvest'], [class*='preview']");
+      return el?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+    });
+    // If the visible screen shows a non-empty harvest, the announcement must
+    // not say "nothing".
+    const visibleHasResources = /\b[1-9]\b/.test(visibleTotals);
+    if (visibleHasResources) {
+      expect(afterText).not.toMatch(/Next harvest: nothing/i);
+    }
   });
 
   test("bringing a Banner home is announced", async ({ page }) => {

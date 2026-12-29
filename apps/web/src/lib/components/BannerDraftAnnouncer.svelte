@@ -48,10 +48,14 @@
       const parts: string[] = [];
 
       // When the entire draft was cleared (Reset), say so once instead of
-      // listing every removed Banner individually.
+      // listing every removed Banner individually. The preview is computed
+      // from the empty draft, which falls back to the game-state Banner
+      // positions — so the restored harvest totals are the real ones, not
+      // hardcoded "nothing".
       if (removed.length > 0 && changed.length === 0 && Object.keys(draft).length === 0) {
         parts.push(t("sr.banner_draft_cleared"));
-        parts.push(t("sr.next_harvest_none"));
+        const totalsText = gainsText(preview.totals);
+        parts.push(totalsText ? t("sr.next_harvest", { totals: totalsText }) : t("sr.next_harvest_none"));
         const text = parts.join(" ");
         lines = [...untrack(() => lines), { id: nextLineId++, text }].slice(-KEPT_LINES);
         return;
