@@ -9,6 +9,8 @@
   import { planRematch } from "./lib/game/rematch.js";
   import { GameSession, type NewGameOptions } from "./lib/game/session.svelte.js";
   import { TUTORIAL_SEED, describeSaves, exportFileName, isAutosave, isTutorialSave, latestAutosave, relativeTime, rulesetLabel, saveLabel, type SaveEntry } from "./lib/game/saves.js";
+  import { checkSave } from "./lib/game/saveValidation.js";
+  import { noticeEntry } from "./lib/game/log.js";
   import { PLAYER_THEMES, emblemPath } from "./lib/theme.js";
   import { platform } from "./lib/platform/adapter.js";
   import { resetTool, ui } from "./lib/stores/ui.svelte.js";
@@ -64,9 +66,15 @@
   onMount(initializeAudio);
   $effect(() => configureAudio({ sound: settings.sound, music: settings.music, soundVolume: settings.soundVolume, musicVolume: settings.musicVolume }));
 
+  /** Why a well-formed save still cannot be opened (an i18n key), or null. */
+  function saveCheckReason(save: SaveFile): string | null {
+    const check = checkSave(save);
+    return check.ok ? null : check.reason;
+  }
+
   async function refreshSaves() {
     try {
-      saves = describeSaves(await platform.listSaves());
+      saves = describeSaves(await platform.listSaves(), saveCheckReason);
       savesUnavailable = false;
     } catch {
       saves = [];
@@ -116,13 +124,16 @@
    * coach. `autosaveSlot` is the autosave being resumed, if any; any other
    * save continues in a new autosave row (see saves.ts).
    */
-  function openSave(data: SaveFile, autosaveSlot?: string) {
+  function openSave(data: SaveFile, autosaveSlot?: string, warning?: string | null) {
     showLoad = false;
     loadError = null;
     confirmDelete = null;
     void ensureLazyTexts();
     const isTutorial = isTutorialSave(data);
-    openSession(GameSession.fromSave(data, isTutorial ? { autosave: false } : autosaveSlot ? { autosaveSlot } : {}), isTutorial);
+    const session = GameSession.fromSave(data, isTutorial ? { autosave: false } : autosaveSlot ? { autosaveSlot } : {});
+    // A save from another rules version opens as it was saved; the Chronicle says so.
+    if (warning) session.log = [...session.log, noticeEntry(t(warning, { version: data.rulesetVersion }), null)].slice(-300);
+    openSession(session, isTutorial);
   }
   async function readSave(id: string): Promise<SaveFile | null> {
     try {
@@ -136,7 +147,26 @@
   }
   async function loadSave(id: string) {
     const data = await readSave(id);
-    if (data) openSave(data, isAutosave(id) ? id : undefined);
+    if (!data) return showLoadError();
+    // Stored saves are untrusted: check before opening, so a corrupt row is
+    // reported instead of crashing or opening a stuck game.
+    const check = checkSave(data);
+    if (!check.ok) return showLoadError(t(check.reason));
+    try {
+      openSave(data, isAutosave(id) ? id : undefined, check.warning);
+    } catch {
+      showLoadError(t("ui.save_unreadable"));
+    }
+  }
+  /**
+   * A save that could not be opened: say why where the player is looking. From
+   * the title screen's Continue that means the Load dialog, which lists the
+   * other saves too — an older, undamaged one may still open.
+   */
+  function showLoadError(message?: string) {
+    if (message) loadError = message;
+    showLoad = true;
+    void refreshSaves();
   }
   async function exportSave(id: string) {
     const data = await readSave(id);
@@ -161,14 +191,31 @@
     await refreshSaves();
   }
   async function importFile(e: Event) {
-    const file = (e.target as HTMLInputElement).files?.[0];
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
     if (!file) return;
+    // Re-arm the input, so picking the same file again fires onchange.
+    input.value = "";
+    let data: SaveFile;
     try {
-      const data = JSON.parse(await file.text()) as SaveFile;
-      if (!isSaveFile(data)) throw new Error("not a save");
-      openSave(data);
+      data = JSON.parse(await file.text()) as SaveFile;
     } catch {
       loadError = t("ui.not_a_save_file");
+      return;
+    }
+    if (!isSaveFile(data)) {
+      loadError = t("ui.not_a_save_file");
+      return;
+    }
+    const check = checkSave(data);
+    if (!check.ok) {
+      loadError = t(check.reason);
+      return;
+    }
+    try {
+      openSave(data, undefined, check.warning);
+    } catch {
+      loadError = t("ui.save_unreadable");
     }
   }
   // Notices about online matches that are not on screen (spec §85): heard
@@ -390,6 +437,7 @@
             {/if}
             <span class="facts">
               <span class="kind" class:auto>{auto ? t("ui.autosave") : t("ui.manual_save")}</span>
+              {#if s.check}<span class="error">{t(s.check)}</span>{/if}
               {#if s.meta}
                 <span>{s.meta.winner ? t("ui.won_by", { name: s.meta.winner }) : t("ui.round_n", { n: s.meta.round })}</span>
                 <span>{rulesetLabel(s.meta.rulesetName)}</span>
