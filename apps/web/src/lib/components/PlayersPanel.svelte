@@ -95,6 +95,8 @@
     {@const renown = getRenown(session.ctx, gs, pid)}
     {@const isYou = singleViewer && pid === session.viewerId}
     {#if p}
+      {@const manors = getPlayerHoldings(gs, pid).filter((h) => h.type === "manor").length}
+      {@const strongholds = getPlayerHoldings(gs, pid).filter((h) => h.type === "stronghold").length}
       <article class="player" class:active={actor === pid} class:you={isYou} aria-current={actor === pid ? "true" : undefined} data-player-target={pid} style="--pc: {theme.color}; --pl: {theme.light}">
         <header>
           {#if rival}<RivalPortrait portrait={rival.portrait} {theme} size={46} title={t("ui.rival_portrait", { name: t(rival.nameKey), title: t(rival.titleKey), motto: t(rival.mottoKey) })} />
@@ -157,10 +159,10 @@
           </div>
         {/if}
         <div class="meta">
-          <span>{getPlayerHoldings(gs, pid).filter((h) => h.type === "manor").length} {t("holding.manor")}</span>
-          <span>{getPlayerHoldings(gs, pid).filter((h) => h.type === "stronghold").length} {t("holding.stronghold")}</span>
-          <span>{t("ui.routes_count", { count: p.routeIds.length })}</span>
-          {#if gs.ruleset.enableCards}<span>{t("ui.cards_count", { count: p.hand.length })}</span>{/if}
+          <span>{t(manors === 1 ? "ui.manors_count.one" : "ui.manors_count", { count: manors })}</span>
+          <span>{t(strongholds === 1 ? "ui.strongholds_count.one" : "ui.strongholds_count", { count: strongholds })}</span>
+          <span>{t(p.routeIds.length === 1 ? "ui.routes_count.one" : "ui.routes_count", { count: p.routeIds.length })}</span>
+          {#if gs.ruleset.enableCards}<span>{t(p.hand.length === 1 ? "ui.cards_count.one" : "ui.cards_count", { count: p.hand.length })}</span>{/if}
         </div>
         {#if p.sealedCharge || p.revealedChargeIds?.length}
           <!-- Sealed Charges (§27A): that a Charge is held is public, not which; revealed ones are public. -->
