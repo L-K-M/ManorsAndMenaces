@@ -66,42 +66,63 @@ export function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-function cleanName(name: unknown): string {
-  // Strip control characters, angle brackets, and the zero-width and
-  // bidirectional marks that can make a name render invisibly or reordered.
-  // eslint-disable-next-line no-control-regex
-  const s = typeof name === "string" ? name.replace(/[\u0000-\u001f<>\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").trim().slice(0, 24) : "";
-  return s || "Guest";
-}
+/**
+ * Alphabet for human-typed codes: no 0/o, 1/i/l, so a code read aloud or
+ * copied from a phone comes out right. Shared with the server's own invite
+ * links (invites.ts).
+ */
+export const CODE_ALPHABET = "23456789abcdefghjkmnpqrstuvwxyz";
 
 /**
- * A match invite code: 6 characters from an alphabet without 0/O and 1/I, so
- * a code read aloud or copied by hand still types correctly (the server's own
- * invite links in invites.ts use the same rule). Redrawn while taken, so the
- * UNIQUE index on matches.invite_code is never hit.
+ * `length` characters from `alphabet`, by rejection sampling: 256 is not a
+ * multiple of the 31-character alphabet, so a plain modulo would favour the
+ * first characters.
  */
-const INVITE_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-const INVITE_CODE_LENGTH = 6;
-const INVITE_CODE_DRAWS = 5;
-
-function drawInviteCode(): string {
-  // 32 divides 256, so every byte maps to one character with equal probability.
-  return Array.from(randomBytes(INVITE_CODE_LENGTH), (b) => INVITE_CODE_ALPHABET[b % INVITE_CODE_ALPHABET.length] as string).join("");
+export function randomCode(length: number, alphabet: string = CODE_ALPHABET): string {
+  let out = "";
+  while (out.length < length) {
+    for (const byte of randomBytes(length * 2)) {
+      if (byte < alphabet.length * Math.floor(256 / alphabet.length) && out.length < length) out += alphabet[byte % alphabet.length];
+    }
+  }
+  return out;
 }
+
+function cleanName(name: unknown): string {
+  if (typeof name !== "string") return "Guest";
+  // Strip control characters, angle brackets, DEL and the zero-width and
+  // bidirectional marks that can make a name render invisibly or reordered.
+  // ZWNJ/ZWJ (U+200C/U+200D) are kept between letters — they are legitimate
+  // in Persian and Indic names and in emoji — and stripped only at the
+  // edges, where nothing visible surrounds them.
+  // eslint-disable-next-line no-control-regex
+  const stripped = name.replace(/[\u0000-\u001f<>\u007f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "");
+  // eslint-disable-next-line no-control-regex
+  return stripped.replace(/^[\u200c\u200d]+|[\u200c\u200d]+$/g, "").trim().slice(0, 24) || "Guest";
+}
+
+/** Display names compare equal ignoring ZWNJ/ZWJ, which are legitimate inside names. */
+const comparableName = (n: string): string => n.replace(/[\u200c\u200d]/g, "").toLowerCase();
 
 /**
  * `base` made unique among the seats' current display names: a second
  * "Alice" becomes "Alice (2)", so players can tell same-named seats apart in
- * the lobby, the board and notices.
+ * the lobby, the board and notices. The suffixed name still fits the
+ * display-name limit (`maxLength`).
  */
-function uniqueSeatName(seats: SeatRow[], base: string): string {
-  const taken = new Set(seats.map((s) => s.display_name.toLowerCase()));
-  if (!taken.has(base.toLowerCase())) return base;
+function uniqueSeatName(seats: SeatRow[], base: string, maxLength = 24): string {
+  const taken = new Set(seats.map((s) => comparableName(s.display_name)));
+  if (!taken.has(comparableName(base))) return base;
   for (let n = 2; ; n++) {
-    const candidate = `${base} (${n})`;
-    if (!taken.has(candidate.toLowerCase())) return candidate;
+    const suffix = ` (${n})`;
+    const candidate = base.slice(0, Math.max(1, maxLength - suffix.length)) + suffix;
+    if (!taken.has(comparableName(candidate))) return candidate;
   }
 }
+
+/** A match invite code: 6 unambiguous characters (see randomCode), redrawn while taken, so the UNIQUE index is never hit. */
+const INVITE_CODE_LENGTH = 6;
+const INVITE_CODE_DRAWS = 5;
 
 /** JSON with object keys sorted, so equal commands compare equal whatever their key order. */
 function canonicalJson(x: unknown): string {
@@ -194,7 +215,7 @@ export class MatchService {
     const seed = randomBytes(16).toString("hex");
     let inviteCode: string | null = null;
     for (let attempt = 0; attempt < INVITE_CODE_DRAWS && inviteCode === null; attempt++) {
-      const code = drawInviteCode();
+      const code = randomCode(INVITE_CODE_LENGTH).toUpperCase();
       if (!this.store.matchByInvite(code)) inviteCode = code;
     }
     if (inviteCode === null) throw new HttpError(409, "could not draw a free invite code; try again");
