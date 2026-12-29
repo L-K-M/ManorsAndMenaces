@@ -167,11 +167,26 @@ describe("feedItemsFor: second-wave cards", () => {
     const taken: GameEvent = { type: "resource_transferred", fromPlayerId: "P1", toPlayerId: "P2", resource: "grain", amount: 1, reason: "card_effect" };
 
     expect(feedItemsFor([swap, taken], state, map, "P1")).toMatchObject([
-      { text: "Bertram swapped hands with you: you now hold 2 card(s)", againstViewer: true },
+      { text: "Bertram swapped hands with you: you now hold 2 cards", againstViewer: true },
       { text: "Bertram took 1 Grain from you", againstViewer: true },
     ]);
     expect(feedItemsFor([swap, taken], state, map, "P3").map((i) => i.text)).toEqual(["Bertram swapped hands with Alice"]);
     expect(feedItemsFor([taken], state, map, "P2")).toEqual([]);
+  });
+
+  it("uses the singular for one card or one sick Banner, and the ruleset's receive amount for trades", () => {
+    const swap: GameEvent = { type: "hands_swapped", playerId: "P2", opponentId: "P1", handSize: 3, opponentHandSize: 1 };
+    expect(feedItemsFor([swap], state, map, "P1")).toMatchObject([{ text: "Bertram swapped hands with you: you now hold a card" }]);
+
+    const banner = (id: string, ownerId: string) => ({ id, ownerId, holdingId: "h", regionId: r1.id, settled: true });
+    const sickened: GameState = { ...state, banners: { b1: banner("b1", "P3") } };
+    const plague: GameEvent = { type: "effect_started", effect: "plague", siteId: site.id, bannerIds: ["b1"], playerId: "P2" };
+    expect(feedItemsFor([plague], sickened, map, "P1")).toMatchObject([{ text: `Bertram spread the Plague around ${place}: a Banner fell sick` }]);
+
+    const trade: GameEvent = { type: "market_traded", playerId: "P2", give: "timber", giveAmount: 3, receive: "iron", tradePostSiteId: null };
+    expect(feedItemsFor([trade], state, map, "P1").map((i) => i.text)).toEqual(["Bertram traded 3 Timber for 1 Iron"]);
+    const rich: GameState = { ...state, ruleset: { ...state.ruleset, market: { ...state.ruleset.market, receive: 2 } } };
+    expect(feedItemsFor([trade], rich, map, "P1").map((i) => i.text)).toEqual(["Bertram traded 3 Timber for 2 Iron"]);
   });
 
   it("tells every player of each Favour the Crown's Voice moves, from their side", () => {

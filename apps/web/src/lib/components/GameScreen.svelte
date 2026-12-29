@@ -295,7 +295,7 @@
     <div class="tabs" role="tablist">
       <button role="tab" aria-selected={ui.panel === "players"} onclick={() => (ui.panel = "players")}>{t("ui.players")}</button>
       <button role="tab" aria-selected={ui.panel === "quests"} onclick={() => (ui.panel = "quests")}>
-        {t("ui.quests")}{#if legal?.claimableQuests.length}<span class="badge" title={t("status.claimable_quests", { count: legal.claimableQuests.length })}>{legal.claimableQuests.length}</span>{/if}
+        {t("ui.quests")}{#if legal?.claimableQuests.length}<span class="badge" title={t(legal.claimableQuests.length === 1 ? "status.claimable_quests.one" : "status.claimable_quests", { count: legal.claimableQuests.length })}>{legal.claimableQuests.length}</span>{/if}
       </button>
       <button role="tab" aria-selected={ui.panel === "log"} onclick={() => (ui.panel = "log")}>{t("ui.chronicle")}</button>
     </div>

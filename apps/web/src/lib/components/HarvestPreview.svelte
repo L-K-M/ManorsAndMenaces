@@ -33,7 +33,7 @@
           {b.notes.map((n) => t(`harvest.${n}`)).join("; ")}
         </li>
       {/each}
-      {#if unassigned}<li>{t("harvest.unassigned", { count: unassigned })}</li>{/if}
+      {#if unassigned}<li>{t(unassigned === 1 ? "harvest.unassigned.one" : "harvest.unassigned", { count: unassigned })}</li>{/if}
     </ul>
   {/if}
 </section>

@@ -238,7 +238,13 @@ export function formatEvents(events: GameEvent[], state: GameState, map: MapDefi
         break;
       case "market_traded":
         push(
-          t("log.market", { name: nameOf(state, e.playerId), amount: e.giveAmount, give: t(`resource.${e.give}`), receive: t(`resource.${e.receive}`) }),
+          t("log.market", {
+            name: nameOf(state, e.playerId),
+            amount: e.giveAmount,
+            give: t(`resource.${e.give}`),
+            receiveAmount: state.ruleset.market.receive,
+            receive: t(`resource.${e.receive}`),
+          }),
           e.playerId,
           "info",
           e,
@@ -270,7 +276,8 @@ export function formatEvents(events: GameEvent[], state: GameState, map: MapDefi
       case "effect_started":
         if (e.effect === "fog") push(t("log.fog", { name: nameOf(state, e.playerId) }), e.playerId, "info", e);
         else if (e.effect === "plague") {
-          push(t("log.plague", { name: nameOf(state, e.playerId), place: siteName(map, e.siteId), count: e.bannerIds.length }), e.playerId, "important", e);
+          const key = e.bannerIds.length === 1 ? "log.plague.one" : "log.plague";
+          push(t(key, { name: nameOf(state, e.playerId), place: siteName(map, e.siteId), count: e.bannerIds.length }), e.playerId, "important", e);
         }
         break;
       case "effect_expired":

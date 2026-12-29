@@ -88,12 +88,24 @@ describe("formatEvents: second-wave cards", () => {
       { type: "hands_swapped", playerId: "P2", opponentId: "P1", handSize: 3, opponentHandSize: 1 },
     ];
     expect(lines(events).map(([, text]) => text)).toEqual([
-      `Player 1 brought the Plague to ${place}: 2 Banner(s) fell sick.`,
+      `Player 1 brought the Plague to ${place}: 2 Banners fell sick.`,
       "Player 2's Royal Insurance Policy paid out against The Plague.",
       "Player 2's sick Banners sit out this Harvest, then recover from the Plague.",
       "The Unreliable Bard sang of Player 2's deeds: +1 Renown.",
       "Player 2 swapped hands with Player 1.",
     ]);
+  });
+
+  it("says one sick Banner in the singular, and the trade's receive amount from the ruleset", () => {
+    expect(lines([{ type: "effect_started", effect: "plague", siteId: site.id, bannerIds: ["b1"], playerId: "P1" }]).map(([, text]) => text)).toEqual([
+      `Player 1 brought the Plague to ${place}: a Banner fell sick.`,
+    ]);
+
+    const trade: GameEvent = { type: "market_traded", playerId: "P1", give: "timber", giveAmount: 3, receive: "iron", tradePostSiteId: null };
+    expect(lines([trade]).map(([, text]) => text)).toEqual(["Player 1 traded 3 Timber for 1 Iron."]);
+    const rich = clone(state);
+    rich.ruleset.market.receive = 2;
+    expect(formatEvents([trade], rich, map).map((e) => e.text)).toEqual(["Player 1 traded 3 Timber for 2 Iron."]);
   });
 
   it("says a card took what a Writ's bribe pays", () => {

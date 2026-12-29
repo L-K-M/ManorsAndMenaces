@@ -218,7 +218,7 @@
     {:else if legal.mode === "banner_assignment"}
       <p class="status">
         {t("phase.banner_assignment")} — {hints.hint ? t(hints.hint) : ""}
-        <small class="sub">{draftChanges ? t("status.banners_changed", { count: draftChanges }) : t("status.banners_unchanged")}</small>
+        <small class="sub">{draftChanges ? t(draftChanges === 1 ? "status.banners_changed.one" : "status.banners_changed", { count: draftChanges }) : t("status.banners_unchanged")}</small>
       </p>
       <!-- "Back to actions" takes the spot of "Assign Banners →" and End Turn
            sits apart from it, so re-clicking that spot can never end the turn. -->

@@ -194,7 +194,13 @@ export function feedItemsFor(events: readonly GameEvent[], state: GameState, map
       case "market_traded":
         add(
           e.playerId,
-          t("feed.market", { name: name(e.playerId), amount: e.giveAmount, give: t(`resource.${e.give}`), receive: t(`resource.${e.receive}`) }),
+          t("feed.market", {
+            name: name(e.playerId),
+            amount: e.giveAmount,
+            give: t(`resource.${e.give}`),
+            receiveAmount: state.ruleset.market.receive,
+            receive: t(`resource.${e.receive}`),
+          }),
           e.tradePostSiteId ? sitePoint(map, e.tradePostSiteId) : null,
         );
         break;
@@ -225,7 +231,7 @@ export function feedItemsFor(events: readonly GameEvent[], state: GameState, map
       case "hands_swapped": {
         const mine = e.opponentId === viewerId;
         const text = mine
-          ? t("feed.hands_swapped_you", { name: name(e.playerId), count: e.opponentHandSize })
+          ? t(e.opponentHandSize === 1 ? "feed.hands_swapped_you.one" : "feed.hands_swapped_you", { name: name(e.playerId), count: e.opponentHandSize })
           : t("feed.hands_swapped", { name: name(e.playerId), opponent: name(e.opponentId) });
         add(e.playerId, text, null, mine);
         break;
@@ -281,7 +287,10 @@ export function feedItemsFor(events: readonly GameEvent[], state: GameState, map
         if (e.effect !== "plague") break;
         const yours = e.bannerIds.filter((id) => state.banners[id]?.ownerId === viewerId).length;
         const params = { name: name(e.playerId), place: siteName(map, e.siteId) };
-        const text = yours > 0 ? t("feed.plague_you", { ...params, count: yours }) : t("feed.plague", { ...params, count: e.bannerIds.length });
+        const text =
+          yours > 0
+            ? t("feed.plague_you", { ...params, count: yours })
+            : t(e.bannerIds.length === 1 ? "feed.plague.one" : "feed.plague", { ...params, count: e.bannerIds.length });
         add(e.playerId, text, sitePoint(map, e.siteId), yours > 0);
         break;
       }
