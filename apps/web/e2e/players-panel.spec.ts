@@ -92,6 +92,18 @@ test("single human against a computer: viewer pinned first, You tag, turn number
   await expect(cards(page).first().locator(".renown-bar")).not.toHaveAttribute("role", "progressbar");
 });
 
+test("viewer named You: no redundant You tag below the name", async ({ page }) => {
+  const seed = "test-seed-1";
+  await startGame(page, { players: 2, humans: 1, names: ["You", "Grum"], seed });
+  await openPlayers(page);
+
+  // The card shows the name "You" — the tag would repeat it, so it is left out.
+  await expect(cards(page).first().locator(".name-row strong")).toHaveText("You");
+  await expect(cards(page).first().locator(".you-tag")).toHaveCount(0);
+  // The card still carries the you styling (pinned first, highlighted).
+  await expect(cards(page).first()).toHaveClass(/you/);
+});
+
 test("hot-seat with two humans: turn order kept, no You tag, no turn numbers", async ({ page }) => {
   // Same seed as above: P2 (Bertram) starts, so the turn-order list is
   // [Bertram, Alice], not seat order.
