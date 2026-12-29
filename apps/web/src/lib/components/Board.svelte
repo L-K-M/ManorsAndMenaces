@@ -698,7 +698,13 @@
             <path d={bridgeRails(a, b)} fill="none" stroke="#4a3522" stroke-width="2.4" stroke-linecap="round" />
           {/if}
           {#if fogged.has(route.id)}
-            <ellipse cx={geometry.mid.x} cy={geometry.mid.y} rx="34" ry="16" fill="#f4f4f4" opacity="0.8" />
+            <!-- Fog of Confusion: two translucent bands drifting past each
+                 other, so the Route reads as misted over rather than painted
+                 white. Static when animation is off (--dur 0). -->
+            <g class="fog" transform="translate({geometry.mid.x},{geometry.mid.y})">
+              <ellipse class="fog-band a" rx="34" ry="16" fill="#f4f4f4" opacity="0.55" />
+              <ellipse class="fog-band b" rx="28" ry="13" fill="#e8eef0" opacity="0.45" />
+            </g>
           {/if}
           {#if isHl}
             <path d={geometry.d} fill="none" class="hl-casing" stroke-width={px(8, 16)} />
@@ -801,9 +807,13 @@
           <polygon points="-3.5,-21 14.5,-16 -3.5,-9" fill="#1d160c" opacity="0.2" />
           <line x1="-6" y1="4" x2="-6" y2="-24" stroke="#3a2d1a" stroke-width="2.5" />
           <circle cx="-6" cy="-25.5" r="2" fill="#e0b64a" stroke="#6b4c00" stroke-width="0.8" />
-          <path d="M-6,-24 L12,-19 L-6,-12 Z" fill={theme.color} stroke={theme.dark} stroke-width="1.5" opacity={banner.settled ? 1 : 0.75} />
-          <line x1="-4.8" y1="-22.8" x2="9" y2="-19" stroke={theme.light} stroke-width="1.2" stroke-linecap="round" opacity="0.85" />
-          <path d={emblemPath(theme.shape, 2.4)} transform="translate(0,-18)" fill={theme.light} pointer-events="none" />
+          <!-- The flag cloth flutters while the Banner is unsettled, so a
+               glance tells planted-this-turn flags from settled ones. -->
+          <g class="flag-cloth" class:flutter={!banner.settled && !atHome}>
+            <path d="M-6,-24 L12,-19 L-6,-12 Z" fill={theme.color} stroke={theme.dark} stroke-width="1.5" opacity={banner.settled ? 1 : 0.75} />
+            <line x1="-4.8" y1="-22.8" x2="9" y2="-19" stroke={theme.light} stroke-width="1.2" stroke-linecap="round" opacity="0.85" />
+            <path d={emblemPath(theme.shape, 2.4)} transform="translate(0,-18)" fill={theme.light} pointer-events="none" />
+          </g>
           {#if !banner.settled && !atHome}<circle cx="-6" cy="4" r="2.5" fill="#fffaf0" stroke={theme.dark} />{/if}
           {#if sick.has(banner.id)}
             <!-- The Plague: the flag turns sickly and a queasy face rides its tip -->
@@ -1037,6 +1047,19 @@
     font: 700 9px/1 var(--font-body);
     fill: #7a5a1a;
   }
+  /* An unsettled Banner's flag flutters on its pole; a settled one stands
+     crisp. The pivot is the pole top (-6, -24). Off when --dur is 0. */
+  .flag-cloth.flutter {
+    transform-origin: -6px -24px;
+    animation: flag-flutter calc(var(--dur) * 2.4s) ease-in-out infinite;
+  }
+  /* Fog of Confusion: two bands drift past each other along the Route. */
+  .fog-band.a {
+    animation: fog-drift-a calc(var(--dur) * 7s) ease-in-out infinite alternate;
+  }
+  .fog-band.b {
+    animation: fog-drift-b calc(var(--dur) * 9s) ease-in-out infinite alternate;
+  }
   /* Embers on a burned Route flicker unless animations are off (--dur 0). */
   .embers {
     stroke: #ff9a2e;
@@ -1254,6 +1277,37 @@
   @keyframes veil-in {
     from {
       opacity: 0;
+    }
+  }
+  @keyframes flag-flutter {
+    0%,
+    100% {
+      transform: rotate(0deg) skewY(0deg);
+    }
+    25% {
+      transform: rotate(2.5deg) skewY(-1.5deg);
+    }
+    50% {
+      transform: rotate(-1deg) skewY(1deg);
+    }
+    75% {
+      transform: rotate(1.5deg) skewY(-0.5deg);
+    }
+  }
+  @keyframes fog-drift-a {
+    from {
+      transform: translateX(-10px);
+    }
+    to {
+      transform: translateX(10px);
+    }
+  }
+  @keyframes fog-drift-b {
+    from {
+      transform: translateX(8px);
+    }
+    to {
+      transform: translateX(-8px);
     }
   }
 </style>
