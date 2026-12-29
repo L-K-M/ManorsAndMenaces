@@ -50,6 +50,23 @@ describe("freeRival", () => {
     expect(out).not.toBe("grum");
     expect(rivalName(RIVALS.find((r) => r.id === out)!)).not.toBe(name);
   });
+
+  it("compares avoidName trimmed and case-insensitively, as the duplicate check does", () => {
+    const grumIndex = RIVALS.findIndex((r) => r.id === "grum");
+    const grum = RIVALS[grumIndex]!;
+    const name = rivalName(grum);
+    // A stored name in a different case or with surrounding whitespace must
+    // still keep the matching rival out of the line-up; the duplicate-name
+    // check compares trimmed and lower-cased, so an exact-only comparison
+    // would seat the rival and then block Begin. Use Grum's own roster offset
+    // so the old exact comparison would actually pick him.
+    for (const variant of [name.toLowerCase(), name.toUpperCase(), `  ${name}  `, ` ${name.toLowerCase()} `]) {
+      const out = freeRival([], grumIndex, variant);
+      expect(out, `avoidName=${JSON.stringify(variant)}`).toBeDefined();
+      expect(out, `avoidName=${JSON.stringify(variant)}`).not.toBe("grum");
+      expect(rivalName(RIVALS.find((r) => r.id === out)!).trim().toLowerCase()).not.toBe(name.trim().toLowerCase());
+    }
+  });
 });
 
 describe("assignRivals avoidName", () => {
@@ -62,6 +79,22 @@ describe("assignRivals avoidName", () => {
         if (!id) continue;
         const rival = RIVALS.find((r) => r.id === id)!;
         expect(rivalName(rival), `offset ${offset} seated ${id}`).not.toBe(name);
+      }
+    }
+  });
+
+  it("compares avoidName trimmed and case-insensitively", () => {
+    const grum = RIVALS.find((r) => r.id === "grum")!;
+    const name = rivalName(grum);
+    const normalized = name.trim().toLowerCase();
+    for (const variant of [name.toLowerCase(), `  ${name}  `]) {
+      for (let offset = 0; offset < RIVALS.length; offset++) {
+        const out = assignRivals(["human", "ai", "ai", "ai"], offset, variant);
+        for (const id of out) {
+          if (!id) continue;
+          const rival = RIVALS.find((r) => r.id === id)!;
+          expect(rivalName(rival).trim().toLowerCase(), `offset ${offset} avoidName=${JSON.stringify(variant)}`).not.toBe(normalized);
+        }
       }
     }
   });

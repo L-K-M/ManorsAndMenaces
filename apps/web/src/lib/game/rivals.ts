@@ -12,19 +12,30 @@ export function rivalName(rival: RivalDefinition): string {
 }
 
 /**
+ * Names compare as the duplicate-name check compares them: trimmed and in
+ * lower case. A stored "grum" must still keep the rival Grum out of the
+ * automatic line-up, or the check would block Begin for a clash nobody typed.
+ */
+function normalizeName(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+/**
  * The first rival id, in roster order starting at `from` and wrapping, that
  * is not in `taken` and whose name is not `avoidName`; undefined when every
  * rival is taken or avoided. Avoiding a name keeps the automatic line-up from
  * seating a rival whose name matches the player's own, which the duplicate-
- * name check would reject.
+ * name check would reject. The comparison is trimmed and case-insensitive,
+ * matching how the duplicate-name check compares.
  */
 export function freeRival(taken: Iterable<string | undefined>, from = 0, avoidName = ""): string | undefined {
   const used = new Set(taken);
+  const avoid = normalizeName(avoidName);
   const n = RIVALS.length;
   const start = ((from % n) + n) % n;
   for (let i = 0; i < n; i++) {
     const r = RIVALS[(start + i) % n];
-    if (r && !used.has(r.id) && rivalName(r) !== avoidName) return r.id;
+    if (r && !used.has(r.id) && normalizeName(rivalName(r)) !== avoid) return r.id;
   }
   return undefined;
 }

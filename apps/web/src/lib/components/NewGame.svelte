@@ -160,7 +160,7 @@
           {#if seat.kind === "ai"}
             <!-- On a phone the computer seat collapses to this one line; tap
                  to reach the name, difficulty and rival picker. -->
-            <button type="button" class="seat-toggle" onclick={() => toggleSeat(i)} aria-expanded={expandedSeats.has(i)}>
+            <button type="button" class="seat-toggle" onclick={() => toggleSeat(i)} aria-expanded={expandedSeats.has(i)} aria-label={t("ui.seat_details", { name: seat.name || t("ui.computer") })}>
               <span class="compact">
                 {#if rival}<RivalPortrait portrait={rival.portrait} {theme} size={24} />{/if}
                 <span class="compact-name">{seat.name || t("ui.computer")}</span>
