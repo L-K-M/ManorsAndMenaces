@@ -7,7 +7,6 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { chooseAction, fallbackIntents } from "@manors-menaces/ai";
 import { RIVALS, mapIdForNewGame, rulesContentFor } from "@manors-menaces/content";
 import type {
-  AiLevel,
   ApiErrorCode,
   CreateMatchRequest,
   GuestSessionResponse,

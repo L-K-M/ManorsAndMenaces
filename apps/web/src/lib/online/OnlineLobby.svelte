@@ -62,7 +62,8 @@
     s === "lobby" ? t("ui.match_status_lobby") : s === "playing" ? t("ui.match_status_playing") : t("ui.match_status_finished");
   const seatKindLabel = (k: MatchSeatInfo["kind"]): string => (k === "open" ? t("ui.seat_waiting") : k === "ai" ? t("ui.seat_ai") : t("ui.seat_human"));
   /** The creator (seat 0) may fill a lobby's open seats with computer players. */
-  const isLobbyCreator = $derived(!!lobbyMatch && lobbyMatch.seats.find((s) => s.playerId === lobbyMatch.youAre)?.seat === 0);
+  const lobbyCreatorSeat = $derived(lobbyMatch ? lobbyMatch.seats.find((s) => s.playerId === lobbyMatch.youAre)?.seat : undefined);
+  const isLobbyCreator = $derived(lobbyCreatorSeat === 0);
   const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
 
   // An invite link opened in this tab (#/join/CODE) prefills the join form.
