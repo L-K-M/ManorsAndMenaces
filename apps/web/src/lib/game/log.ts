@@ -43,6 +43,11 @@ export function quipEntry(text: string, playerId: string): LogEntry {
   return { id: nextId++, text, playerId, kind: "quip" };
 }
 
+/** A plain Chronicle line, not from an engine event (e.g. a seat taken over). */
+export function infoEntry(text: string, playerId: string | null = null): LogEntry {
+  return { id: nextId++, text, playerId, kind: "info" };
+}
+
 export function nameOf(state: GameState, playerId: string | null | undefined): string {
   return (playerId && state.players[playerId]?.displayName) || "?";
 }

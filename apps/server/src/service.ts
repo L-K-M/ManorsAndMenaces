@@ -229,6 +229,15 @@ export class MatchService {
       return { ok: true };
     }
     this.store.convertSeatToAi(matchId, mine.seat, "normal");
+    const humansLeft = this.store.seats(matchId).some((s) => s.kind === "human" && s.user_id);
+    if (!humansLeft) {
+      // Nobody is left to play for: the computers would grind the match to
+      // its end for nobody, so it is removed; its command history goes with
+      // it (cascade), meaning it has no replay or result anyone will read.
+      for (const fn of this.deletedListeners) fn(matchId);
+      this.store.deleteMatch(matchId);
+      return { ok: true };
+    }
     this.emit(matchId, []);
     this.scheduleAi(matchId);
     return { ok: true };

@@ -298,7 +298,9 @@ export function onlineTransport(client: OnlineClient, matchId: string, onClose: 
         const res = await client.submit(matchId, expectedRevision, commands);
         if (res.accepted && res.state) return { ok: true, state: res.state, events: res.events };
         return { ok: false, code: res.error?.code ?? "INVALID_COMMAND", ...(res.state ? { state: res.state as GameState } : {}) };
-      } catch {
+      } catch (e) {
+        // A second tab of a player who left gets 403: not a network problem.
+        if (e instanceof ApiError && e.status === 403) return { ok: false, code: "NOT_A_MEMBER" };
         return { ok: false, code: "NETWORK" };
       }
     },

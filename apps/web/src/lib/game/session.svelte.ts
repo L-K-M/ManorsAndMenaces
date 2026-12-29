@@ -25,7 +25,7 @@ import { aiPaceDelayMs, aiStepPace, resolveAiStep, type AiStep } from "./aiStep.
 import { mapIdForNewGame } from "@manors-menaces/content";
 import { engineFor, mapFor } from "./engine.js";
 import { EventBus } from "./eventBus.js";
-import { formatEvents, noticeEntry, openingLog, rebuildLog, type LogEntry } from "./log.js";
+import { formatEvents, infoEntry, noticeEntry, openingLog, rebuildLog, type LogEntry } from "./log.js";
 import type { PlayNotice } from "./plays.js";
 import { initialView, nextView, privacyMode, revealView, type PrivacyMode, type PrivacyView } from "./privacy.js";
 import { autosavesToPrune, describeSave, exportFileName, manualSaveId, newAutosaveId, replayPending, saveLabel } from "./saves.js";
@@ -102,7 +102,8 @@ export class GameSession {
   readonly mapId: string;
   /** How New Game chose this board, for "Play again"; not saved, so absent after a reload. */
   readonly board: BoardChoice | undefined;
-  readonly seats: SeatConfig[];
+  /** Online, updated when the server reports changed seats (a takeover). */
+  seats: SeatConfig[];
   readonly initialState: GameState;
   readonly transport: Transport;
 
@@ -396,6 +397,21 @@ export class GameSession {
       this.busy = false;
       this.inFlight = 0;
     }
+  }
+
+  /**
+   * Online: the match's seats changed (a player left and the computer took
+   * the seat over). Says so once in the Chronicle when a human seat becomes
+   * a computer player.
+   */
+  receiveSeats(seats: SeatConfig[]): void {
+    for (const s of seats) {
+      const before = this.seats.find((x) => x.playerId === s.playerId);
+      if (before && before.kind === "human" && s.kind === "ai") {
+        this.log = [...this.log, infoEntry(t("log.seat_ai_takeover", { name: s.displayName }), s.playerId)].slice(-300);
+      }
+    }
+    this.seats = seats;
   }
 
   /** Online: a server push with new state from another player's action. */

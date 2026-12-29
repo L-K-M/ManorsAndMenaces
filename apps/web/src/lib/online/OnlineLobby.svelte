@@ -329,6 +329,9 @@
       (m, events) => {
         if (!session) return;
         session.presence = Object.fromEntries(m.seats.map((s) => [s.playerId, s.connected]));
+        // Seat kinds can change without a new revision (a player left and the
+        // computer took over), so update them before receiveRemote's early return.
+        session.receiveSeats(m.seats.map((s) => ({ playerId: s.playerId, displayName: s.displayName, kind: s.kind === "ai" ? "ai" : "human", color: s.seat })));
         if (m.state) session.receiveRemote(m.state, events);
       },
       (connected) => (session ? (session.error = connected ? null : "Reconnecting…") : undefined),
