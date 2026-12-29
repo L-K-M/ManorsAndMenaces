@@ -36,12 +36,30 @@
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
       timer = undefined;
+      // Detect both changed/added keys and removed keys (Reset clears the
+      // whole draft; a key present in prevDraft but absent from draft is a
+      // removal that must be announced).
       const changed = Object.keys(draft).filter((b) => prevDraft[b] !== draft[b]);
+      const removed = Object.keys(prevDraft).filter((b) => !(b in draft));
       prevDraft = draft;
-      if (!changed.length) return;
+      if (!changed.length && !removed.length) return;
 
       const preview = getHarvestPreview(session.ctx, session.draft, pid, draft);
       const parts: string[] = [];
+
+      // When the entire draft was cleared (Reset), say so once instead of
+      // listing every removed Banner individually. The preview is computed
+      // from the empty draft, which falls back to the game-state Banner
+      // positions — so the restored harvest totals are the real ones, not
+      // hardcoded "nothing".
+      if (removed.length > 0 && changed.length === 0 && Object.keys(draft).length === 0) {
+        parts.push(t("sr.banner_draft_cleared"));
+        const totalsText = gainsText(preview.totals);
+        parts.push(totalsText ? t("sr.next_harvest", { totals: totalsText }) : t("sr.next_harvest_none"));
+        const text = parts.join(" ");
+        lines = [...untrack(() => lines), { id: nextLineId++, text }].slice(-KEPT_LINES);
+        return;
+      }
 
       for (const bannerId of changed) {
         const regionId = draft[bannerId];
