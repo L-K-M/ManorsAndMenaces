@@ -222,16 +222,28 @@ export class OnlineClient {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const open = () => {
       if (closed || !this.token) return;
+      // A socket that is still connecting or open already serves this
+      // subscription; a CLOSING one does not (its close frame is in flight),
+      // so it is replaced right away.
+      if (ws && (ws.readyState === WS_CONNECTING || ws.readyState === WS_OPEN)) return;
       const url = this.serverUrl.replace(/^http/, "ws").replace(/\/$/, "") + `/api/ws?token=${encodeURIComponent(this.token)}`;
       const socket = new WebSocket(url);
       ws = socket;
       socket.onopen = () => {
+        // A newer socket has replaced this one: its events are not ours.
+        if (ws !== socket) return;
         delay = 500;
         onStatus(true);
         onOpen(socket);
       };
-      socket.onmessage = (e) => onMessage(JSON.parse(String(e.data)) as ServerMessage);
+      socket.onmessage = (e) => {
+        if (ws !== socket) return;
+        onMessage(JSON.parse(String(e.data)) as ServerMessage);
+      };
       socket.onclose = () => {
+        // A late close from a replaced socket must not report "disconnected"
+        // while the current one is connected, nor schedule another reconnect.
+        if (ws !== socket) return;
         onStatus(false);
         if (closed) return;
         timer = setTimeout(open, delay);

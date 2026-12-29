@@ -138,6 +138,29 @@ describe("OnlineClient socket reconnect", () => {
     stop();
   });
 
+  it("a CLOSING socket replaced by wake() neither reports offline nor spawns a third socket", () => {
+    const statuses: boolean[] = [];
+    const updates: string[] = [];
+    const stop = client().subscribe("m_1", (m) => updates.push(m.matchId), (c) => statuses.push(c));
+    const a = FakeWebSocket.instances[0] as FakeWebSocket;
+    a.openNow();
+    expect(statuses).toEqual([true]);
+    a.readyState = 2; // CLOSING: the server's close frame is in flight
+    win.dispatchEvent(new Event("online")); // wake() replaces it at once
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    const b = FakeWebSocket.instances[1] as FakeWebSocket;
+    b.openNow();
+    expect(statuses).toEqual([true, true]);
+    // A's late close event and a late message from it are not ours any more.
+    a.onclose?.();
+    a.onmessage?.({ data: JSON.stringify({ type: "match_update", match: { matchId: "m_1" }, events: [] }) });
+    vi.advanceTimersByTime(60_000);
+    expect(FakeWebSocket.instances).toHaveLength(2); // no third socket from the backoff timer
+    expect(statuses).toEqual([true, true]); // still connected
+    expect(updates).toEqual([]); // the stale socket's message was ignored
+    stop();
+  });
+
   it("stops reconnecting and removes its listeners after close", () => {
     const doc = stubDocument("visible");
     const stop = client().subscribe("m_1", () => {}, () => {});
