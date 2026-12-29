@@ -30,6 +30,8 @@ async function beginHotseat(page: Page, rules: "standard" | "mvp" = "standard") 
   await page.getByText("Advanced").click();
   await page.getByLabel(/Seed/).fill("e2e-seed");
   await page.getByRole("button", { name: "Begin" }).click();
+  // The match view loads as its own chunk now (#165): wait for its action bar.
+  await page.locator(".actions .status").first().waitFor();
 }
 
 /**

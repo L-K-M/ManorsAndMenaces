@@ -66,7 +66,7 @@ test.describe("route owner emblems and patterns", () => {
     await page.waitForTimeout(500);
 
     // There MUST be owned Routes after setup + debug build. Count them first.
-    const ownedRoutes = page.locator('.route[aria-label*="owned by"]');
+    const ownedRoutes = page.locator('.route[data-owned]');
     const ownedCount = await ownedRoutes.count();
     expect(ownedCount, "expected owned Routes after setup").toBeGreaterThan(0);
 
@@ -74,7 +74,7 @@ test.describe("route owner emblems and patterns", () => {
     // <g pointer-events="none"> on an owned Route. Other UI elements also use
     // this fill, so we scope to owned Route groups.
     const emblemCount = await page.evaluate(() => {
-      const routes = document.querySelectorAll('.route[aria-label*="owned by"]');
+      const routes = document.querySelectorAll('.route[data-owned]');
       let count = 0;
       routes.forEach((r) => {
         const circle = r.querySelector('g[pointer-events="none"] circle[fill="#fffaf0"]');
@@ -86,7 +86,7 @@ test.describe("route owner emblems and patterns", () => {
 
     // Measure the rendered size of the first emblem.
     const emblemSize = await page.evaluate(() => {
-      const routes = document.querySelectorAll('.route[aria-label*="owned by"]');
+      const routes = document.querySelectorAll('.route[data-owned]');
       for (const r of routes) {
         const circle = r.querySelector('g[pointer-events="none"] circle[fill="#fffaf0"]');
         if (circle) {
@@ -105,14 +105,14 @@ test.describe("route owner emblems and patterns", () => {
     await startGameAndBuildRoutes(page, "e2e-route-pattern");
 
     // There MUST be owned Routes after setup + debug build.
-    const ownedRoutes = page.locator('.route[aria-label*="owned by"]');
+    const ownedRoutes = page.locator('.route[data-owned]');
     const ownedCount = await ownedRoutes.count();
     expect(ownedCount, "expected owned Routes after setup").toBeGreaterThan(0);
 
     // Count pattern strokes on owned Routes. The pattern is a thin dark stroke
     // with pointer-events="none" and a stroke-dasharray, inside the Route group.
     const patternInfo = await page.evaluate(() => {
-      const routes = document.querySelectorAll('.route[aria-label*="owned by"]');
+      const routes = document.querySelectorAll('.route[data-owned]');
       const result: Array<{ label: string; dasharray: string | null }> = [];
       routes.forEach((r) => {
         const label = r.getAttribute("aria-label") ?? "";

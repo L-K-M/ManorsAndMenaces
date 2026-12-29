@@ -21,6 +21,9 @@ async function start(page: Page, opts: { cards?: boolean; seed?: string } = {}) 
   if (!opts.cards) await page.getByRole("checkbox", { name: "Starting cards and regular draws" }).uncheck();
   if (opts.seed) await page.getByLabel(/Seed/).fill(opts.seed);
   await page.getByRole("button", { name: "Begin", exact: true }).click();
+  // The match view loads as its own chunk now (#165): wait for its action bar
+  // before polling the status.
+  await page.locator(".actions .status").first().waitFor();
   for (let step = 0; step < 20 && !(await page.getByRole("button", { name: /Assign Banners →/ }).count()); step++) {
     const status = await page.locator(".actions .status").evaluateAll((els) => els[0]?.textContent ?? "");
     if (/place a Manor/.test(status)) await pick(page.locator(".site.hl").first());
