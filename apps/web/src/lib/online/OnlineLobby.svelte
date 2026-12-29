@@ -403,12 +403,12 @@
     {#if leavingLobby}
       <p class="hint">{t("ui.leave_lobby_confirm")}</p>
       <div class="row">
-        <button onclick={() => ((lobbyMatch = null), (leavingLobby = false), unsubscribeLobby?.())}>{t("ui.back_to_lobby")}</button>
+        <button onclick={() => ((lobbyMatch = null), (leavingLobby = false), unsubscribeLobby?.(), void refresh())}>{t("ui.back_to_lobby")}</button>
         <button class="danger" disabled={busy} onclick={leaveLobby}>{t("ui.leave_really")}</button>
       </div>
     {:else}
       <div class="row">
-        <button onclick={() => ((lobbyMatch = null), unsubscribeLobby?.())}>{t("ui.back_to_lobby")}</button>
+        <button onclick={() => ((lobbyMatch = null), unsubscribeLobby?.(), void refresh())}>{t("ui.back_to_lobby")}</button>
         <button class="ghost" onclick={() => (leavingLobby = true)}>{t("ui.leave_lobby")}</button>
       </div>
     {/if}
