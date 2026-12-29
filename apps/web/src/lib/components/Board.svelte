@@ -867,25 +867,28 @@
         {#if hoard.length}
           <!-- The Dragon's hoard as resource glyphs with counts, not emoji:
                the same SVG silhouettes as the Region discs, so the hoard
-               reads consistently on every platform. -->
-          {@const hoardY = 24 * PIECE_SCALE + Math.max(12, lod.minor)}
-          {@const glyphPx = Math.max(9, lod.minor * 0.85)}
-          {@const entryW = glyphPx * 1.7}
+               reads consistently on every platform. Counts keep the size
+               the old emoji text used (Math.max(12, lod.minor)); glyphs
+               are sized to match their visual weight. -->
+          {@const countPx = Math.max(12, lod.minor)}
+          {@const glyphPx = countPx * 1.25}
+          {@const entryW = glyphPx + countPx * 1.2}
           {@const totalW = hoard.length * entryW}
+          {@const hoardY = 24 * PIECE_SCALE + countPx}
           <g class="hoard" transform="translate({-totalW / 2},{hoardY})" pointer-events="none">
             {#each hoard as [resource, count], i}
               {@const colors = RESOURCE_COLORS[resource as keyof typeof RESOURCE_COLORS]}
               <g transform="translate({i * entryW},0)">
                 <path
                   d={RESOURCE_GLYPHS[resource as keyof typeof RESOURCE_GLYPHS]}
-                  transform="translate({glyphPx * 0.35},{glyphPx * 0.1}) scale({glyphPx / 22})"
+                  transform="translate({glyphPx * 0.48},{-countPx * 0.32}) scale({glyphPx / 21})"
                   fill={resource === "grain" ? "none" : colors.dark}
                   stroke={colors.dark}
                   stroke-width={resource === "grain" ? 2.5 : 1.5}
                   stroke-linecap="round"
                   stroke-linejoin="round"
                 />
-                <text x={glyphPx * 0.95} y={glyphPx * 0.35} class="hoard-count" style="font-size: {glyphPx * 0.8}px">{count}</text>
+                <text x={glyphPx} y={0} class="hoard-count" style="font-size: {countPx}px">{count}</text>
               </g>
             {/each}
           </g>
