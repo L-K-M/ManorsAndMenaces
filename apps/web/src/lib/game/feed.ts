@@ -6,10 +6,10 @@ import type { MapDefinition } from "@manors-menaces/content";
 import { RESOURCE_TYPES, type GameEvent, type GameState, type MenaceLocation, type PlayerId, type ResourceType } from "@manors-menaces/rules";
 import { t } from "../i18n.js";
 import { regionPoint, type Point } from "./harvestFlights.js";
-import { cardName, nameOf, regionName, routeEnds, routeName, sharedRegionId, siteName, virtueName } from "./log.js";
+import { cardName, listText, nameOf, regionName, routeEnds, routeName, sharedRegionId, siteName, virtueName } from "./log.js";
 
-// Place names now live with the Chronicle's; kept importable from here.
-export { routeName, siteName };
+// Place names and list wording live with the Chronicle's; kept importable from here.
+export { routeName, siteName, listText };
 
 export interface FeedItem {
   /**
@@ -54,11 +54,6 @@ function favourFeedKey(e: Extract<GameEvent, { type: "favour_won" }>, viewerId: 
 /** Fewer than this many unseen actions are left to the live toasts alone. */
 export const DIGEST_MIN_ITEMS = 4;
 
-export function listText(parts: readonly string[]): string {
-  if (parts.length <= 1) return parts[0] ?? "";
-  return `${parts.slice(0, -1).join(", ")} ${t("feed.and")} ${parts[parts.length - 1]}`;
-}
-
 function sitePoint(map: MapDefinition, siteId: string): Point | null {
   const s = map.sites.find((x) => x.id === siteId);
   return s ? { x: s.x, y: s.y } : null;
@@ -78,7 +73,7 @@ function locationPoint(map: MapDefinition, loc: MenaceLocation): Point | null {
 function locationName(map: MapDefinition, loc: MenaceLocation): string {
   if (loc.kind === "region") return regionName(map, loc.regionId);
   if (loc.kind === "site") return siteName(map, loc.siteId);
-  return t("feed.road_by", { place: routeName(map, loc.routeId) });
+  return t("place.route_by", { place: routeName(map, loc.routeId) });
 }
 
 /** Whether a Menace arriving here lands on the viewer's Banners or Holdings. */

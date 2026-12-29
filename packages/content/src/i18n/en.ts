@@ -378,7 +378,10 @@ export const EN: Record<string, string> = {
   "log.route_built": "{name} built a Route.",
   "log.holding_built": "{name} built a Manor.",
   "log.holding_upgraded": "{name} raised a Stronghold.",
-  "log.banner_assigned": "{name} assigned {count} Banner(s).",
+  "log.banner_planted": "{name} planted a Banner in {regions}.",
+  "log.banners_planted": "{name} planted Banners in {regions}.",
+  "log.banner_home": "{name} brought a Banner home.",
+  "log.banners_home": "{name} brought {count} Banners home.",
   "log.writ": "{name} issued a Royal Writ against {owner}'s Banner in {region}.",
   "log.wizard": "{name}'s wizard moved {owner}'s Banner to {region}.",
   "log.menace_moved": "The {menace} moved to {place}.",
@@ -534,8 +537,8 @@ export const EN: Record<string, string> = {
 
   // ---------------------------------------------------------------- action feed (§50)
   "feed.label": "Recent actions",
-  "feed.and": "and",
-  "feed.road_by": "the Route by {place}",
+  "list.and": "and",
+  "place.route_by": "the Route by {place}",
   "feed.manor_placed": "{name} placed a Manor at {place}",
   "feed.manor_built": "{name} built a Manor at {place}",
   "feed.stronghold": "{name} raised a Stronghold at {place}",

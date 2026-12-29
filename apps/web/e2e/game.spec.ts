@@ -144,7 +144,7 @@ test("setup, first turn, build, harvest, warden, save and reload, victory", asyn
   // The Chronicle is rebuilt from the saved history. Debug commands are not
   // recorded, so the replay stops at the first debug-funded build and says so.
   await page.getByRole("tab", { name: "Chronicle" }).click();
-  await expect(page.locator(".log li").filter({ hasText: "Alice assigned" }).first()).toBeVisible();
+  await expect(page.locator(".log li").filter({ hasText: "Alice planted" }).first()).toBeVisible();
   await expect(page.locator(".log li").last()).toHaveText(/could not be restored/);
 
   // Win via debug Renown.

@@ -106,16 +106,20 @@ export function placeName(map: MapDefinition, loc: MenaceLocation): string {
     case "region":
       return regionName(map, loc.regionId);
     case "route":
-      return `${routeKindName(map, loc.routeId)} ${loc.routeId.replace("route_", "#")}`;
-    case "site": {
-      const site = map.sites.find((s) => s.id === loc.siteId);
-      return site?.landmarkId ? t(`landmark.${site.landmarkId}`) : `site ${loc.siteId.replace("site_", "#")}`;
-    }
+      return t("place.route_by", { place: routeName(map, loc.routeId) });
+    case "site":
+      return siteName(map, loc.siteId);
   }
 }
 
 export function cardName(cardId: string): string {
   return t(`card.${cardDefIdOf(cardId)}.name`);
+}
+
+/** A list in words: "A", "A and B", "A, B and C". Shared by the Chronicle and the feed. */
+export function listText(parts: readonly string[]): string {
+  if (parts.length <= 1) return parts[0] ?? "";
+  return `${parts.slice(0, -1).join(", ")} ${t("list.and")} ${parts[parts.length - 1]}`;
 }
 
 function menaceName(state: GameState, menaceId: MenaceId): string {
@@ -150,13 +154,19 @@ export function formatEvents(events: GameEvent[], state: GameState, map: MapDefi
   const out: LogEntry[] = [];
   const push = (text: string, playerId: string | null, kind: LogEntry["kind"] = "info", raw?: GameEvent) =>
     out.push({ id: nextId++, text, playerId, kind, ...(raw ? { raw } : {}) });
-  let assigned: { playerId: string; count: number } | null = null;
-  const flushAssigned = () => {
-    if (assigned) push(t("log.banner_assigned", { name: nameOf(state, assigned.playerId), count: assigned.count }), assigned.playerId);
-    assigned = null;
+  const planted = new Map<string, { regions: string[]; home: number }>();
+  const flushPlanted = () => {
+    for (const [playerId, b] of planted) {
+      if (b.regions.length) {
+        const key = b.regions.length === 1 ? "log.banner_planted" : "log.banners_planted";
+        push(t(key, { name: nameOf(state, playerId), regions: listText(b.regions) }), playerId);
+      }
+      if (b.home) push(t(b.home === 1 ? "log.banner_home" : "log.banners_home", { name: nameOf(state, playerId), count: b.home }), playerId);
+    }
+    planted.clear();
   };
   for (const e of events) {
-    if (e.type !== "banner_assigned") flushAssigned();
+    if (e.type !== "banner_assigned") flushPlanted();
     switch (e.type) {
       case "turn_started":
         push(t("log.turn", { name: nameOf(state, e.playerId) }), e.playerId, "turn", e);
@@ -181,13 +191,13 @@ export function formatEvents(events: GameEvent[], state: GameState, map: MapDefi
       case "holding_upgraded":
         push(t("log.holding_upgraded", { name: nameOf(state, e.playerId) }), e.playerId, "important", e);
         break;
-      case "banner_assigned":
-        if (assigned && assigned.playerId === e.playerId) assigned.count += 1;
-        else {
-          flushAssigned();
-          assigned = { playerId: e.playerId, count: 1 };
-        }
+      case "banner_assigned": {
+        const b = planted.get(e.playerId) ?? { regions: [], home: 0 };
+        if (e.toRegionId) b.regions.push(regionName(map, e.toRegionId));
+        else b.home += 1;
+        planted.set(e.playerId, b);
         break;
+      }
       case "banner_displaced":
         push(
           t(e.cause === "royal_writ" ? "log.writ" : "log.wizard", {
@@ -385,7 +395,7 @@ export function formatEvents(events: GameEvent[], state: GameState, map: MapDefi
         break;
     }
   }
-  flushAssigned();
+  flushPlanted();
   return out;
 }
 

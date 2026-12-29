@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clone, mvpRuleset, type GameEvent } from "@manors-menaces/rules";
+import { clone, mvpRuleset, standardRuleset, type GameEvent } from "@manors-menaces/rules";
 import { mapFor } from "../src/lib/game/engine.js";
 import { crownsVoiceText, endCauseOf, formatEvents, rebuildLog, routeName, siteName } from "../src/lib/game/log.js";
 import { engine, playGame } from "./helpers.js";
@@ -242,5 +242,93 @@ describe("formatEvents: third-wave cards", () => {
       ["important", "Player 2 stole 1 Renown from Player 1 for the rest of the game.", "P2"],
       ["important", "Player 1 burned down Player 2's grain silo: 2 Grain lost.", "P1"],
     ]);
+  });
+});
+
+describe("formatEvents: places and Banner assignments", () => {
+  const map = mapFor("greenvale");
+  const state = playGame(standardRuleset(2), "places", 2, 0).initial;
+  const lines = (events: GameEvent[], s = state) => formatEvents(events, s, map).map((e) => [e.kind, e.text, e.playerId]);
+
+  it("names where a Menace moved by place, never by raw id", () => {
+    const route = map.routes.find((r) => r.kind === "bridge")!;
+    const region = map.regions[0]!;
+    const [line] = lines([
+      {
+        type: "menace_moved",
+        byPlayerId: "P1",
+        menaceId: "menace_highwayman",
+        from: { kind: "route", routeId: route.id },
+        to: { kind: "route", routeId: route.id },
+      },
+    ]);
+    // The Chronicle used to say "The Highwaywoman moved to bridge #17".
+    expect(line?.[1]).toBe(`The Highwaywoman moved to the Route by ${routeName(map, route.id)}.`);
+    expect(line?.[1]).not.toMatch(/#\d+/);
+
+    const [regionLine] = lines([
+      {
+        type: "menace_moved",
+        byPlayerId: null,
+        menaceId: "menace_toll_troll",
+        from: { kind: "region", regionId: region.id },
+        to: { kind: "region", regionId: region.id },
+      },
+    ]);
+    expect(regionLine?.[1]).toBe(`The Toll Troll moved to ${region.name}.`);
+  });
+
+  it("names a Site a Menace moved to by its landmark or Region, never by raw id", () => {
+    // A plain Site (no landmark): the Chronicle used to say "site #5".
+    const site = map.sites.find((s) => !s.landmarkId)!;
+    const s = clone(state);
+    s.menaces["menace_goblin_tinkers"] = {
+      id: "menace_goblin_tinkers",
+      type: "goblin_tinkers",
+      location: { kind: "site", siteId: site.id },
+      state: {},
+    };
+    const [line] = lines(
+      [
+        {
+          type: "menace_moved",
+          byPlayerId: "P1",
+          menaceId: "menace_goblin_tinkers",
+          from: { kind: "site", siteId: site.id },
+          to: { kind: "site", siteId: site.id },
+        },
+      ],
+      s,
+    );
+    expect(line?.[1]).toBe(`The Goblin Tinkers moved to ${siteName(map, site.id)}.`);
+    expect(line?.[1]).not.toMatch(/#\d+/);
+  });
+
+  it("groups Banner assignments by player and names the Regions", () => {
+    const r1 = map.regions[0]!;
+    const r2 = map.regions[1]!;
+    expect(
+      lines([
+        { type: "banner_assigned", playerId: "P1", bannerId: "b1", fromRegionId: null, toRegionId: r1.id },
+        { type: "banner_assigned", playerId: "P1", bannerId: "b2", fromRegionId: null, toRegionId: r2.id },
+      ]),
+    ).toEqual([["info", `Player 1 planted Banners in ${r1.name} and ${r2.name}.`, "P1"]]);
+
+    expect(
+      lines([
+        { type: "banner_assigned", playerId: "P1", bannerId: "b1", fromRegionId: null, toRegionId: r1.id },
+        { type: "banner_assigned", playerId: "P1", bannerId: "b2", fromRegionId: r2.id, toRegionId: null },
+      ]),
+    ).toEqual([
+      ["info", `Player 1 planted a Banner in ${r1.name}.`, "P1"],
+      ["info", "Player 1 brought a Banner home.", "P1"],
+    ]);
+
+    expect(
+      lines([
+        { type: "banner_assigned", playerId: "P1", bannerId: "b1", fromRegionId: r1.id, toRegionId: null },
+        { type: "banner_assigned", playerId: "P1", bannerId: "b2", fromRegionId: r2.id, toRegionId: null },
+      ]),
+    ).toEqual([["info", "Player 1 brought 2 Banners home.", "P1"]]);
   });
 });
