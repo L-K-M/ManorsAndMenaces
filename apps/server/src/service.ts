@@ -413,8 +413,12 @@ export class MatchService {
    * Hands a notice to the transport, remembering durably per match, seat,
    * kind and revision that it was handed over, so a server start sends only
    * the notices that never were (a crash loop must not re-mail them all).
+   * Delivery is AT LEAST ONCE, at most MAX_NOTICE_TRIES times: the try is
+   * counted durably before sending and "sent" is remembered after, so a
+   * crash in between can send the same notice twice — exactly-once is
+   * impossible there, and one notice too many is better than a lost one.
    * A notice no channel took (or that threw) stays unmarked and is retried
-   * on a later trigger, up to MAX_NOTICE_TRIES attempts.
+   * on a later trigger, up to MAX_NOTICE_TRIES attempts, then given up.
    */
   private handOverNotice(userId: string, playerId: PlayerId, notice: MatchNotice): void {
     const row = this.store.sentNotice(notice.matchId, playerId, notice.kind, notice.revision);

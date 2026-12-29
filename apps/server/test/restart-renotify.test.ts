@@ -75,7 +75,7 @@ describe("notices handed over durably across restarts", () => {
     }
     expect(sent.length).toBeLessThanOrEqual(1);
     expect(sent[0]?.notice.kind).toBe("your_turn");
-  });
+  }, 30_000); // ten app restarts
 
   it("sends a notice that was never handed over, and not again after that", async () => {
     const db = tempDb();
@@ -138,6 +138,39 @@ describe("notices handed over durably across restarts", () => {
     expect(sent2).toHaveLength(0);
     await app.close();
   });
+
+  it("a crash between sending and remembering can duplicate a notice, but never past MAX_NOTICE_TRIES (5)", async () => {
+    const db = tempDb();
+    const sent: Sent[] = [];
+    // Every run — including the one that starts the match — "crashes" right
+    // after the transport delivered: the returned promise never resolves, so
+    // markNoticeSent never runs (the process died between send and remember).
+    // Ten such runs must deliver the waiting-turn notice exactly
+    // MAX_NOTICE_TRIES times, then give up.
+    let app: ReturnType<typeof createApp> | null = null;
+    let created = false;
+    for (let run = 0; run < 10; run++) {
+      app = createApp({
+        dbPath: db,
+        webDist: null,
+        aiDelayMs: 5,
+        rateLimitPerSecond: 10_000,
+        notify: (userId, notice) => {
+          sent.push({ userId, notice });
+          return new Promise<boolean>(() => {}); // crash before the mark
+        },
+      });
+      await new Promise<void>((r) => app!.server.listen(0, "127.0.0.1", r));
+      if (!created) {
+        twoPlayerMatch(app); // the match-start notice also goes through the crashing transport
+        created = true;
+      }
+      await flush(); // resumeAll() runs inside createApp
+      await app.close();
+    }
+    expect(sent.length).toBe(5); // MAX_NOTICE_TRIES in service.ts, not 10
+    expect(sent.every((s2) => s2.notice.kind === "your_turn")).toBe(true);
+  }, 30_000); // ten app restarts
 
   it("a later successful hand-over is remembered", async () => {
     const db = tempDb();

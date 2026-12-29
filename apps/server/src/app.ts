@@ -760,7 +760,9 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
   // (the client decides how to show it), else to their browsers by Web Push and,
   // for the kinds email covers, by turn email. Resolves true when at least one
   // channel took it, so the service remembers that durably (a restart does
-  // not re-send handed-over notices).
+  // not re-send handed-over notices). A push counts only once sendPush has
+  // reported "sent": marking before the result would lose a notice whose push
+  // failed (the opposite crash window from the service's send-then-remember).
   service.notify =
     opts.notify ??
     ((userId, notice) => {
@@ -770,19 +772,22 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
         for (const ws of sockets) ws.send(msg);
         return true;
       }
-      let handed = false;
-      for (const sub of store.pushSubscriptions(userId)) {
-        handed = true;
-        // Nothing here may reject unhandled: main.ts exits on that.
+      // Nothing here may reject unhandled: main.ts exits on that.
+      const pushes = store.pushSubscriptions(userId).map((sub) =>
         sendPush(sub, notice, vapid, opts.push?.fetch)
           .then((result) => {
             if (result === "gone" && !closing) store.removePushSubscription(sub.endpoint);
+            return result === "sent";
           })
-          .catch((e: unknown) => console.error(`push to ${new URL(sub.endpoint).host} failed`, e));
-      }
+          .catch((e: unknown) => {
+            console.error(`push to ${new URL(sub.endpoint).host} failed`, e);
+            return false;
+          }),
+      );
       // Turn emails were agreed as turn emails: Quest claims stay on the app and push.
-      if (email && emailableNotice(notice.kind)) handed = email.notify(userId, notice) || handed;
-      return handed;
+      const emailOk = email && emailableNotice(notice.kind) ? email.notify(userId, notice) : false;
+      if (pushes.length === 0) return emailOk;
+      return Promise.all(pushes).then((results) => results.some(Boolean) || emailOk);
     });
   // AI turns run on in-memory timers: restart the ones a restart dropped.
   service.resumeAll();
