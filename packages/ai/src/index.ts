@@ -175,10 +175,11 @@ const TRADING_EFFECTS: ReadonlySet<CardEffectId> = new Set(["transmutation_magic
 /**
  * How many of Hard's candidates get the extra one-step deepening, ranked by
  * their one-ply score. Deepening all candidates cost up to hundreds of
- * milliseconds; a beam of 12 keeps the decisions well under that at the
- * same strength (measured with `pnpm simulate --seats hard,normal --rotate`).
+ * milliseconds; a beam of 20 keeps the decisions well under that at the
+ * same strength (measured with `pnpm simulate --seats hard,normal --rotate`:
+ * 2p max 858ms -> 128ms, win rates within noise).
  */
-const HARD_DEEPEN_BEAM = 20;
+export const HARD_DEEPEN_BEAM = 20;
 
 /** Most substitute draws per Holding when replaying Dragon's Landing (see `outcomes`). */
 const LANDING_TRIES_PER_TARGET = 8;
