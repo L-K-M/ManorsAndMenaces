@@ -38,6 +38,33 @@ describe("freeRival", () => {
   it("returns undefined when all are taken", () => {
     expect(freeRival(ids)).toBeUndefined();
   });
+
+  it("skips a rival whose name matches avoidName", () => {
+    const grum = RIVALS.find((r) => r.id === "grum")!;
+    const name = rivalName(grum);
+    // Without avoidance, grum is the first free rival from offset 0.
+    expect(freeRival([], 0)).toBe(ids[0]);
+    // With avoidance, the rival whose name matches is skipped.
+    const out = freeRival([], 0, name);
+    expect(out).toBeDefined();
+    expect(out).not.toBe("grum");
+    expect(rivalName(RIVALS.find((r) => r.id === out)!)).not.toBe(name);
+  });
+});
+
+describe("assignRivals avoidName", () => {
+  it("never seats a rival whose name matches the player's", () => {
+    const grum = RIVALS.find((r) => r.id === "grum")!;
+    const name = rivalName(grum);
+    for (let offset = 0; offset < RIVALS.length; offset++) {
+      const out = assignRivals(["human", "ai", "ai", "ai"], offset, name);
+      for (const id of out) {
+        if (!id) continue;
+        const rival = RIVALS.find((r) => r.id === id)!;
+        expect(rivalName(rival), `offset ${offset} seated ${id}`).not.toBe(name);
+      }
+    }
+  });
 });
 
 describe("rivalsTakenBy", () => {

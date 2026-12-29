@@ -11,6 +11,7 @@
   import type { BoardChoice, NewGameOptions } from "../game/session.svelte.js";
   import { rememberName, rememberedName } from "../game/playerName.js";
   import { rememberRenownGoal, rememberedRenownGoal, renownGoal, renownGoalHint } from "../game/renownGoal.js";
+  import { rememberedSetup, rememberSetup } from "../game/newGameSetup.js";
   import { listText } from "../game/feed.js";
   import { virtueName } from "../game/log.js";
 
@@ -20,11 +21,14 @@
   // Your seat starts with the name you last played under.
   const yourName = rememberedName().slice(0, 20);
   const defaultName = (i: number): string => (i === 0 && yourName) || (NAMES[i] ?? "");
-  let count = $state(3);
-  let mode: "standard" | "mvp" = $state("standard");
+  // The last setup comes back: player count, island and rules mode. Anything
+  // the content no longer offers falls back to the default (newGameSetup.ts).
+  const lastSetup = rememberedSetup();
+  let count = $state(lastSetup.count);
+  let mode: "standard" | "mvp" = $state(lastSetup.mode);
   let seed = $state("");
   /** An island id, or "" for any island. */
-  let island = $state("");
+  let island = $state(lastSetup.island);
   // Quest expiry (§27.2) is part of the Standard rules; unchecking it keeps
   // every Quest on offer until claimed.
   let questExpiry = $state(true);
@@ -53,13 +57,25 @@
   const seatRules = $derived.by(() => (mode === "mvp" ? mvpRuleset(count) : standardRuleset(count)));
   const KINDS = NAMES.map((_, i) => (i === 0 ? "human" : "ai") as "human" | "ai");
   // Start the line-up at a random rival so new games meet different faces.
-  const initialRivals = assignRivals(KINDS, Math.floor(Math.random() * RIVALS.length));
+  // Rivals whose name matches yours are skipped: the duplicate-name check
+  // would otherwise disable Begin for a clash you never typed.
+  const initialRivals = assignRivals(KINDS, Math.floor(Math.random() * RIVALS.length), yourName);
   let seats = $state(
     NAMES.map((_, i) => {
       const rival = rivalById(initialRivals[i]);
       return { name: rival ? rivalName(rival) : defaultName(i), kind: KINDS[i] ?? "ai", level: "normal" as AiLevel, rivalId: rival?.id };
     }),
   );
+
+  // On a phone each computer seat collapses to one line (rival, level, a way
+  // to change it) so the Begin button stays in reach. Tap to expand.
+  let expandedSeats = $state<ReadonlySet<number>>(new Set());
+  function toggleSeat(i: number) {
+    const next = new Set(expandedSeats);
+    if (next.has(i)) next.delete(i);
+    else next.add(i);
+    expandedSeats = next;
+  }
 
   /** Rivals seated at the other AI seats in play; seats left out do not hold theirs. */
   function rivalsOtherThan(i: number): (string | undefined)[] {
@@ -97,6 +113,7 @@
     const you = seats.slice(0, count).findIndex((s) => s.kind === "human");
     if (you >= 0 && !isAutoName(you)) rememberName(seats[you]?.name ?? "");
     if (pickedGoal !== null && goal.value === pickedGoal) rememberRenownGoal(pickedGoal);
+    rememberSetup({ count, island, mode });
     const chosen: SeatConfig[] = seats.slice(0, count).map((s, i) => ({
       playerId: `P${i + 1}`,
       displayName: s.name.trim() || `Player ${i + 1}`,
@@ -130,7 +147,7 @@
       {#each seats.slice(0, count) as seat, i}
         {@const theme = PLAYER_THEMES[i] ?? PLAYER_THEMES[0]!}
         {@const rival = seat.kind === "ai" ? rivalById(seat.rivalId) : undefined}
-        <fieldset class="player-seat" style:--seat-color={theme.color}>
+        <fieldset class="player-seat" class:ai={seat.kind === "ai"} class:expanded={expandedSeats.has(i)} style:--seat-color={theme.color}>
           <legend>
             <span class="seat-heading">
               <span aria-hidden="true">
@@ -140,6 +157,18 @@
               {t("ui.player_number", { n: i + 1 })}
             </span>
           </legend>
+          {#if seat.kind === "ai"}
+            <!-- On a phone the computer seat collapses to this one line; tap
+                 to reach the name, difficulty and rival picker. -->
+            <button type="button" class="seat-toggle" onclick={() => toggleSeat(i)} aria-expanded={expandedSeats.has(i)}>
+              <span class="compact">
+                {#if rival}<RivalPortrait portrait={rival.portrait} {theme} size={24} />{/if}
+                <span class="compact-name">{seat.name || t("ui.computer")}</span>
+                <span class="compact-level">{t(`ui.${seat.level}`)}</span>
+                <span class="chevron" aria-hidden="true">{expandedSeats.has(i) ? "▾" : "▸"}</span>
+              </span>
+            </button>
+          {/if}
           <div class="seat">
             <input aria-label="Name of player {i + 1}" bind:value={seat.name} maxlength="20" />
             <select aria-label="Player {i + 1} type" bind:value={seat.kind} onchange={() => kindChanged(i)}>
@@ -325,5 +354,69 @@
   .hint {
     margin: 0.5rem 0 0;
     font-size: 0.85rem;
+  }
+
+  /* The collapse toggle is for phones only; wider screens always show the
+     full seat controls. */
+  .seat-toggle {
+    display: none;
+  }
+
+  @media (max-width: 480px) {
+    /* Computer seats collapse to one line: portrait, rival, level, chevron.
+       Tap to expand the full controls. */
+    .player-seat.ai .seat-toggle {
+      display: block;
+      width: 100%;
+      margin: 0;
+      padding: 0.35rem 0.5rem;
+      border: 1px solid #0002;
+      border-radius: 8px;
+      background: #0001;
+      box-shadow: none;
+      text-align: left;
+      cursor: pointer;
+    }
+    .player-seat.ai .seat-toggle .compact {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      min-width: 0;
+    }
+    .player-seat.ai .seat-toggle .compact-name {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 600;
+    }
+    .player-seat.ai .seat-toggle .compact-level {
+      flex-shrink: 0;
+      font-size: 0.78rem;
+      opacity: 0.75;
+    }
+    .player-seat.ai .seat-toggle .chevron {
+      flex-shrink: 0;
+      font-size: 0.9rem;
+      opacity: 0.6;
+    }
+    /* Collapsed: hide the full controls. Expanded: show them below the toggle. */
+    .player-seat.ai:not(.expanded) .seat,
+    .player-seat.ai:not(.expanded) :global(.picker) {
+      display: none;
+    }
+
+    /* Keep Begin in reach: pin the button row to the bottom of the scroll
+       container so it stays visible however long the form grows. */
+    .row {
+      position: sticky;
+      bottom: 0;
+      margin: 0.8rem -1.4rem -1.2rem;
+      padding: 0.6rem 1.4rem;
+      background: var(--paper);
+      border-top: 1px solid #0002;
+      z-index: 1;
+    }
   }
 </style>
