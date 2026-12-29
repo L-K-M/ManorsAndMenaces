@@ -61,6 +61,8 @@ export interface MatchListener {
 const AI_RETRY_MS = 5_000;
 /** Cap on that growing pause, so a match stuck on a bug does not flood the log. */
 const AI_RETRY_MAX_MS = 5 * 60_000;
+/** How stale a match may be and still get its waiting-turn notice re-sent after a restart. */
+const RESTART_RENOTIFY_WINDOW_MS = 30 * 24 * 60 * 60_000;
 
 export function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -260,7 +262,7 @@ export class MatchService {
     for (const match of this.store.matchesForUser(userId)) {
       if (match.status !== "playing" || !match.state) continue;
       const playerId = this.memberPlayerId(match.id, userId);
-      if (playerId && actorOf(match.state) === playerId) notices.push(noticeFor(match.id, "your_turn", playerId, match.state));
+      if (playerId && actorOf(match.state) === playerId) notices.push(noticeFor(match.id, { playerId, kind: "your_turn" }, match.state));
     }
     return notices;
   }
@@ -301,7 +303,7 @@ export class MatchService {
       return { accepted: false, revision: fresh?.revision ?? match.revision, events: [], error: { code: "REVISION_MISMATCH" } };
     }
     this.emit(match.id, r.events);
-    this.announce(match.id, match.state, r.newState);
+    this.announce(match.id, match.state, r.newState, r.events);
     this.scheduleAi(match.id);
     return { accepted: true, revision: r.newState.revision, events: r.events.map((e) => redactEvent(e, playerId)), state: redactState(r.newState, playerId) };
   }
@@ -379,7 +381,26 @@ export class MatchService {
    * timers, so this must run at startup or matches stall after a restart.
    */
   resumeAll(): void {
-    for (const matchId of this.store.playingMatchIds()) this.scheduleAi(matchId);
+    for (const matchId of this.store.playingMatchIds()) {
+      this.scheduleAi(matchId);
+      this.renotifyWaitingTurn(matchId);
+    }
+  }
+
+  /**
+   * After a restart no socket is connected yet, so a player whose turn it is
+   * and whose app is closed would not hear about it again until the next
+   * move. Re-send the waiting notice (Web Push or email) for matches touched
+   * recently; long-stale ones are left alone.
+   */
+  private renotifyWaitingTurn(matchId: string): void {
+    const match = this.store.match(matchId);
+    if (!match?.state || Date.parse(match.updated_at) < Date.now() - RESTART_RENOTIFY_WINDOW_MS) return;
+    const actor = actorOf(match.state);
+    if (!actor) return;
+    const seat = this.store.seats(matchId).find((s) => s.player_id === actor);
+    if (seat?.kind !== "human" || !seat.user_id || this.isConnected(seat.user_id)) return;
+    this.notify(seat.user_id, noticeFor(matchId, { playerId: actor, kind: "your_turn" }, match.state));
   }
 
   private scheduleAi(matchId: string): void {
@@ -427,7 +448,7 @@ export class MatchService {
     if (this.store.commitBatch(matchId, match.revision, r.newState, [command])) {
       this.aiFailures.delete(matchId);
       this.emit(matchId, r.events);
-      this.announce(matchId, match.state, r.newState);
+      this.announce(matchId, match.state, r.newState, r.events);
     }
     this.scheduleAi(matchId);
   }
@@ -463,15 +484,15 @@ export class MatchService {
     );
   }
 
-  /** Tells the humans who must act now, or whose match just ended (spec §85). */
-  private announce(matchId: string, before: GameState | null, after: GameState): void {
-    const due = noticesAfter(before, after);
+  /** Tells the humans who must act now, whose match just ended, or whose rival claimed a major Quest (spec §85). */
+  private announce(matchId: string, before: GameState | null, after: GameState, events: readonly GameEvent[] = []): void {
+    const due = noticesAfter(before, after, events);
     if (due.length === 0) return;
     const seats = this.store.seats(matchId);
-    for (const { playerId, kind } of due) {
-      const seat = seats.find((s) => s.player_id === playerId);
+    for (const d of due) {
+      const seat = seats.find((s) => s.player_id === d.playerId);
       if (seat?.kind !== "human" || !seat.user_id) continue;
-      this.notify(seat.user_id, noticeFor(matchId, kind, playerId, after));
+      this.notify(seat.user_id, noticeFor(matchId, d, after));
     }
   }
 

@@ -208,7 +208,7 @@ export interface ApiErrorBody {
 }
 
 /** Why a player hears about a match they may not have open (spec §85). */
-export type NoticeKind = "your_turn" | "match_over";
+export type NoticeKind = "your_turn" | "match_over" | "quest_claimed";
 
 /**
  * A notice for one player: over their WebSocket while the app is open

@@ -1193,6 +1193,8 @@ export const EN: Record<string, string> = {
   "notify.you_won_body": "You won the match with {names}!",
   "notify.won_body": "{name} won the match.",
   "notify.match_over_body": "The match with {names} is over.",
+  "notify.quest_title": "Royal Quest claimed",
+  "notify.quest_body": "{name} claimed {quest} for {renown} Renown in the match with {names}.",
   "email.notice_subject": "{title} · Manors & Menaces",
   "email.notice_text": "{body}\n\nOpen the match: {link}\n\nYou get these emails because you turned on turn emails in the online lobby. To stop them, open {unsubscribe}",
   "email.confirm_subject": "Confirm turn emails from Manors & Menaces",
