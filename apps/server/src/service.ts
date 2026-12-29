@@ -61,6 +61,12 @@ export interface MatchListener {
 const AI_RETRY_MS = 5_000;
 /** Cap on that growing pause, so a match stuck on a bug does not flood the log. */
 const AI_RETRY_MAX_MS = 5 * 60_000;
+/** How stale a match may be and still get its waiting-turn notice re-sent after a restart. */
+const RESTART_RENOTIFY_WINDOW_MS = 30 * 24 * 60 * 60_000;
+/** Hand-over attempts per notice before giving up (a channel that keeps failing must not retry forever). */
+const MAX_NOTICE_TRIES = 5;
+/** How long after a match ends its "match over" notice is still pending for a reconnecting player. */
+const FINISHED_NOTICE_WINDOW_MS = 24 * 60 * 60_000;
 
 export function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -146,8 +152,12 @@ export class MatchService {
   private closed = false;
   /** Presence callback set by the transport layer (WebSocket connections). */
   isConnected: (userId: string) => boolean = () => false;
-  /** Delivery of a notice to a user, set by the transport layer (WebSocket or Web Push). */
-  notify: (userId: string, notice: MatchNotice) => void = () => {};
+  /**
+   * Delivery of a notice to a user, set by the transport layer (WebSocket,
+   * Web Push, email). Resolves true when at least one channel took it, so the
+   * service can remember that durably and a restart does not re-send it.
+   */
+  notify: (userId: string, notice: MatchNotice) => boolean | Promise<boolean> = () => false;
 
   constructor(
     private readonly store: Store,
@@ -383,13 +393,25 @@ export class MatchService {
     return this.store.matchesForUser(userId).map((m) => m.id);
   }
 
-  /** A "your turn" notice for each of the user's matches that is waiting for them. */
+  /**
+   * A "your turn" notice for each of the user's matches that is waiting for
+   * them, and a "match over" notice for each match that ended recently while
+   * the player was unreachable and the notice was never handed over — a match
+   * that ends during a silent socket must still reach them on reconnect.
+   */
   pendingNotices(userId: string): MatchNotice[] {
     const notices: MatchNotice[] = [];
     for (const match of this.store.matchesForUser(userId)) {
-      if (match.status !== "playing" || !match.state) continue;
+      if (!match.state) continue;
       const playerId = this.memberPlayerId(match.id, userId);
-      if (playerId && actorOf(match.state) === playerId) notices.push(noticeFor(match.id, "your_turn", playerId, match.state));
+      if (!playerId) continue;
+      if (match.status === "playing") {
+        if (actorOf(match.state) === playerId) notices.push(noticeFor(match.id, { playerId, kind: "your_turn" }, match.state));
+      } else if (match.status === "finished" && Date.parse(match.updated_at) > Date.now() - FINISHED_NOTICE_WINDOW_MS) {
+        if (!this.store.sentNotice(match.id, playerId, "match_over", match.state.revision)?.sent_at) {
+          notices.push(noticeFor(match.id, { playerId, kind: "match_over" }, match.state));
+        }
+      }
     }
     return notices;
   }
@@ -430,7 +452,7 @@ export class MatchService {
       return { accepted: false, revision: fresh?.revision ?? match.revision, events: [], error: { code: "REVISION_MISMATCH" } };
     }
     this.emit(match.id, r.events);
-    this.announce(match.id, match.state, r.newState);
+    this.announce(match.id, match.state, r.newState, r.events);
     this.scheduleAi(match.id);
     return { accepted: true, revision: r.newState.revision, events: r.events.map((e) => redactEvent(e, playerId)), state: redactState(r.newState, playerId) };
   }
@@ -508,7 +530,57 @@ export class MatchService {
    * timers, so this must run at startup or matches stall after a restart.
    */
   resumeAll(): void {
-    for (const matchId of this.store.playingMatchIds()) this.scheduleAi(matchId);
+    for (const matchId of this.store.playingMatchIds()) {
+      this.scheduleAi(matchId);
+      this.renotifyWaitingTurn(matchId);
+    }
+  }
+
+  /**
+   * After a restart no socket is connected yet, so a player whose turn it is
+   * and whose app is closed would not hear about it again until the next
+   * move. Re-send the waiting notice (Web Push or email) for matches touched
+   * recently; long-stale ones are left alone.
+   */
+  private renotifyWaitingTurn(matchId: string): void {
+    const match = this.store.match(matchId);
+    if (!match?.state || Date.parse(match.updated_at) < Date.now() - RESTART_RENOTIFY_WINDOW_MS) return;
+    const actor = actorOf(match.state);
+    if (!actor) return;
+    const seat = this.store.seats(matchId).find((s) => s.player_id === actor);
+    if (seat?.kind !== "human" || !seat.user_id || this.isConnected(seat.user_id)) return;
+    this.handOverNotice(seat.user_id, actor, noticeFor(matchId, { playerId: actor, kind: "your_turn" }, match.state));
+  }
+
+  /**
+   * Hands a notice to the transport, remembering durably per match, seat,
+   * kind and revision that it was handed over, so a server start sends only
+   * the notices that never were (a crash loop must not re-mail them all).
+   * Delivery is AT LEAST ONCE, at most MAX_NOTICE_TRIES times: the try is
+   * counted durably before sending and "sent" is remembered after, so a
+   * crash in between can send the same notice twice — exactly-once is
+   * impossible there, and one notice too many is better than a lost one.
+   * A notice no channel took (or that threw) stays unmarked and is retried
+   * on a later trigger, up to MAX_NOTICE_TRIES attempts, then given up.
+   */
+  private handOverNotice(userId: string, playerId: PlayerId, notice: MatchNotice): void {
+    const row = this.store.sentNotice(notice.matchId, playerId, notice.kind, notice.revision);
+    if (row?.sent_at) return;
+    if ((row?.tries ?? 0) >= MAX_NOTICE_TRIES) return;
+    this.store.countNoticeTry(notice.matchId, playerId, notice.kind, notice.revision);
+    let handedOver: boolean | Promise<boolean>;
+    try {
+      handedOver = this.notify(userId, notice);
+    } catch (e) {
+      console.error(`notice ${notice.kind} in ${notice.matchId} to ${userId} failed; retrying while under the limit`, e);
+      return;
+    }
+    void Promise.resolve(handedOver).then(
+      (ok) => {
+        if (ok) this.store.markNoticeSent(notice.matchId, playerId, notice.kind, notice.revision);
+      },
+      (e: unknown) => console.error(`notice ${notice.kind} in ${notice.matchId} to ${userId} failed; retrying while under the limit`, e),
+    );
   }
 
   private scheduleAi(matchId: string): void {
@@ -556,7 +628,7 @@ export class MatchService {
     if (this.store.commitBatch(matchId, match.revision, r.newState, [command])) {
       this.aiFailures.delete(matchId);
       this.emit(matchId, r.events);
-      this.announce(matchId, match.state, r.newState);
+      this.announce(matchId, match.state, r.newState, r.events);
     }
     this.scheduleAi(matchId);
   }
@@ -592,15 +664,15 @@ export class MatchService {
     );
   }
 
-  /** Tells the humans who must act now, or whose match just ended (spec §85). */
-  private announce(matchId: string, before: GameState | null, after: GameState): void {
-    const due = noticesAfter(before, after);
+  /** Tells the humans who must act now, whose match just ended, or whose rival claimed a major Quest (spec §85). */
+  private announce(matchId: string, before: GameState | null, after: GameState, events: readonly GameEvent[] = []): void {
+    const due = noticesAfter(before, after, events);
     if (due.length === 0) return;
     const seats = this.store.seats(matchId);
-    for (const { playerId, kind } of due) {
-      const seat = seats.find((s) => s.player_id === playerId);
+    for (const d of due) {
+      const seat = seats.find((s) => s.player_id === d.playerId);
       if (seat?.kind !== "human" || !seat.user_id) continue;
-      this.notify(seat.user_id, noticeFor(matchId, kind, playerId, after));
+      this.handOverNotice(seat.user_id, d.playerId, noticeFor(matchId, d, after));
     }
   }
 

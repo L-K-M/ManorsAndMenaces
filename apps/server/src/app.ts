@@ -28,6 +28,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import {
+  emailableNotice,
   isSubmitCommandsRequest,
   type ApiErrorBody,
   type ClientMessage,
@@ -35,6 +36,7 @@ import {
   type GiveawayResponse,
   type InviteAcceptResponse,
   type InviteSettings,
+  type MatchNotice,
   type ServerMessage,
   type SocketMode,
 } from "@manors-menaces/protocol";
@@ -78,6 +80,8 @@ export interface AppOptions {
    * invites.ts). Invites are made with the `invites` command.
    */
   inviteOnly?: boolean;
+  /** Replaces the notice transport (tests); resolves true when a channel took the notice. */
+  notify?: (userId: string, notice: MatchNotice) => boolean | Promise<boolean>;
   /**
    * POST /api/giveaway mints a prize invite for a website's winners
    * (GIVEAWAY_INVITE and GIVEAWAY_ORIGIN; giveaway.ts). Only on an invite-only
@@ -597,6 +601,8 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
   interface Subscriber {
     userId: string;
     mode: SocketMode;
+    /** When this socket connected; notices sent after that went into it. */
+    connectedAt: number;
     /** When the last ping went out; background connections are pinged on their own schedule. */
     lastPingAt: number;
     matches: Set<string>;
@@ -615,6 +621,76 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
       for (const m of service.listMatchIdsForUser(userId)) broadcast(m, []);
     } catch (e) {
       console.error(e);
+    }
+  };
+  // Notices sent over a socket that no pong has confirmed yet, per user. A
+  // half-open socket (a phone that lost its network) accepts the send but
+  // never answers a ping, so the notice would be lost with the socket: it is
+  // handed over by push/email when the socket closes instead (the heartbeat
+  // closes a socket that misses its ping).
+  const unconfirmed = new Map<string, Map<string, { notice: MatchNotice; sentAt: number; resolve: (ok: boolean) => void }>>();
+  const lastPongAt = new Map<string, number>();
+  const socketsOf = (userId: string): WebSocket[] => [...subs].filter(([, sub]) => sub.userId === userId).map(([ws]) => ws);
+  /** Web Push to the user's browsers and, for the kinds email covers, the turn email. */
+  const deliverByPushAndEmail = (userId: string, notice: MatchNotice): boolean | Promise<boolean> => {
+    // Nothing here may reject unhandled: main.ts exits on that.
+    const pushes = store.pushSubscriptions(userId).map((sub) =>
+      sendPush(sub, notice, vapid, opts.push?.fetch)
+        .then((result) => {
+          if (result === "gone" && !closing) store.removePushSubscription(sub.endpoint);
+          return result === "sent";
+        })
+        .catch((e: unknown) => {
+          console.error(`push to ${new URL(sub.endpoint).host} failed`, e);
+          return false;
+        }),
+    );
+    // Turn emails were agreed as turn emails: Quest claims stay on the app and push.
+    const emailOk = email && emailableNotice(notice.kind) ? email.notify(userId, notice) : false;
+    if (pushes.length === 0) return emailOk;
+    return Promise.all(pushes).then((results) => results.some(Boolean) || emailOk);
+  };
+  /**
+   * Resolves a user's unconfirmed notices. `goodbye` is the socket that just
+   * closed cleanly (any close code but 1006): the client sent a close frame, so
+   * it was alive after everything sent into that socket and those notices
+   * were delivered — someone who looked at the game and then closed the tab
+   * gets no second notice. 1006 means no close frame arrived (a dead line, or
+   * the heartbeat's terminate after a missed ping), so those notices are
+   * handed over by push/email below, once no socket of the user is open, and
+   * only the ones still due.
+   */
+  const settleUnconfirmed = (userId: string, goodbye: Subscriber | null): void => {
+    if (closing) return;
+    if (goodbye) {
+      const pending = unconfirmed.get(userId);
+      if (pending) {
+        for (const [key, entry] of pending) {
+          // Sent into this socket (it was connected then) and the client said
+          // goodbye afterwards: the frames before the close frame arrived.
+          if (entry.sentAt >= goodbye.connectedAt) {
+            pending.delete(key);
+            entry.resolve(true);
+          }
+        }
+        if (pending.size === 0) unconfirmed.delete(userId);
+      }
+    }
+    if ([...subs.values()].some((s) => s.userId === userId)) return; // another socket may still confirm
+    const pending = unconfirmed.get(userId);
+    if (!pending) return;
+    unconfirmed.delete(userId);
+    const pong = lastPongAt.get(userId) ?? 0;
+    lastPongAt.delete(userId);
+    // Only notices that are still due are pushed now: a turn notice whose turn
+    // has moved on is stale (the match over or the next turn tells the player
+    // what matters), and pending_notices covers the rest on reconnect.
+    const stillDue = new Set(service.pendingNotices(userId).map((n) => `${n.matchId}:${n.kind}:${n.revision}`));
+    for (const entry of pending.values()) {
+      const key = `${entry.notice.matchId}:${entry.notice.kind}:${entry.notice.revision}`;
+      if (pong > entry.sentAt) entry.resolve(true);
+      else if (stillDue.has(key)) void Promise.resolve(deliverByPushAndEmail(userId, entry.notice)).then(entry.resolve, () => entry.resolve(false));
+      else entry.resolve(false);
     }
   };
   // Heartbeat: a half-open connection (say, a phone that lost its network)
@@ -668,7 +744,7 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
     }
     const mode: SocketMode = url.searchParams.get("mode") === "background" ? "background" : "app";
     wss.handleUpgrade(req, socket, head, (ws) => {
-      const sub: Subscriber = { userId: user.id, mode, lastPingAt: Date.now(), matches: new Set(), messages: new TokenBucket(WS_MESSAGES_PER_SECOND, WS_MESSAGE_BURST), alive: true };
+      const sub: Subscriber = { userId: user.id, mode, connectedAt: Date.now(), lastPingAt: Date.now(), matches: new Set(), messages: new TokenBucket(WS_MESSAGES_PER_SECOND, WS_MESSAGE_BURST), alive: true };
       subs.set(ws, sub);
       if (mode === "app") presenceChanged(user.id);
       const hello: ServerMessage = { type: "hello", userId: user.id };
@@ -682,7 +758,16 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
           console.error(e); // main.ts exits on uncaught exceptions
         }
       }
-      ws.on("pong", () => (sub.alive = true));
+      ws.on("pong", () => {
+        sub.alive = true;
+        lastPongAt.set(sub.userId, Math.max(lastPongAt.get(sub.userId) ?? 0, Date.now()));
+        // The client answered a ping after the notice went out: it was delivered.
+        const pending = unconfirmed.get(sub.userId);
+        if (pending) {
+          unconfirmed.delete(sub.userId);
+          for (const entry of pending.values()) entry.resolve(true);
+        }
+      });
       // ws closes the socket itself on protocol errors (1009 for an oversized
       // frame); without a listener the error would also be an uncaught exception.
       ws.on("error", () => {});
@@ -724,9 +809,12 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
         } else if (msg.type === "unsubscribe") sub.matches.delete(msg.matchId);
         else if (msg.type === "ping") ws.send(JSON.stringify({ type: "hello", userId: sub.userId } satisfies ServerMessage));
       });
-      ws.on("close", () => {
+      ws.on("close", (code) => {
         subs.delete(ws);
         if (mode === "app") presenceChanged(user.id);
+        // 1006 means no close frame arrived (a dead line or a terminate);
+        // anything else is the client saying goodbye while alive.
+        settleUnconfirmed(user.id, code === 1006 ? null : sub);
       });
     });
   });
@@ -763,24 +851,36 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
     }
   });
   // A notice goes to every socket of the user while the app is open anywhere
-  // (the client decides how to show it), else to their browsers by Web Push.
-  service.notify = (userId, notice) => {
-    const sockets = [...subs].filter(([, sub]) => sub.userId === userId).map(([ws]) => ws);
-    if (sockets.length > 0) {
-      const msg = JSON.stringify({ type: "notice", notice } satisfies ServerMessage);
-      for (const ws of sockets) ws.send(msg);
-      return;
-    }
-    for (const sub of store.pushSubscriptions(userId)) {
-      // Nothing here may reject unhandled: main.ts exits on that.
-      sendPush(sub, notice, vapid, opts.push?.fetch)
-        .then((result) => {
-          if (result === "gone" && !closing) store.removePushSubscription(sub.endpoint);
-        })
-        .catch((e: unknown) => console.error(`push to ${new URL(sub.endpoint).host} failed`, e));
-    }
-    email?.notify(userId, notice);
-  };
+  // (the client decides how to show it), else to their browsers by Web Push and,
+  // for the kinds email covers, by turn email. Resolves true when at least one
+  // channel took it, so the service remembers that durably (a restart does
+  // not re-send handed-over notices). A push counts only once sendPush has
+  // reported "sent": marking before the result would lose a notice whose push
+  // failed (the opposite crash window from the service's send-then-remember).
+  // A send over a socket is only provisional: a half-open socket (a phone that
+  // lost its network) accepts it but never answers a ping, so it counts only
+  // once a later ping is answered or the socket closes cleanly (a goodbye);
+  // a dead line (close code 1006) hands the notice to push/email instead.
+  // Someone really looking at the game answers pings or says goodbye, so they
+  // get no second notice.
+  service.notify =
+    opts.notify ??
+    ((userId, notice) => {
+      const sockets = socketsOf(userId);
+      if (sockets.length > 0) {
+        const msg = JSON.stringify({ type: "notice", notice } satisfies ServerMessage);
+        for (const ws of sockets) ws.send(msg);
+        return new Promise<boolean>((resolve) => {
+          const key = `${notice.matchId}:${notice.kind}:${notice.revision}`;
+          let pending = unconfirmed.get(userId);
+          if (!pending) unconfirmed.set(userId, (pending = new Map()));
+          const old = pending.get(key);
+          if (old) old.resolve(false); // a re-try replaces the earlier attempt
+          pending.set(key, { notice, sentAt: Date.now(), resolve });
+        });
+      }
+      return deliverByPushAndEmail(userId, notice);
+    });
   // AI turns run on in-memory timers: restart the ones a restart dropped.
   service.resumeAll();
 

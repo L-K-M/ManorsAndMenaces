@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { GameCommand } from "@manors-menaces/rules";
-import { isSubmitCommandsRequest, isWellFormedCommand } from "../src/index.js";
+import { emailableNotice, isSubmitCommandsRequest, isWellFormedCommand } from "../src/index.js";
 
 const envelope = { commandId: "command-1", matchId: "match-1", playerId: "P1" } as const;
 
@@ -100,5 +100,13 @@ describe("protocol command guards", () => {
       }),
       { numRuns: 200 },
     );
+  });
+});
+
+describe("emailableNotice", () => {
+  it("mails turn and match-end notices, but not Quest claims (turn emails were agreed as turn emails)", () => {
+    expect(emailableNotice("your_turn")).toBe(true);
+    expect(emailableNotice("match_over")).toBe(true);
+    expect(emailableNotice("quest_claimed")).toBe(false);
   });
 });
