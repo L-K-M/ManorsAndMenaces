@@ -1,5 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 
+// Window extensions used by the MutationObserver announcement counter.
+interface AnnouncementWindow extends Window {
+  __announcementCount?: number;
+  __announcementObserver?: MutationObserver;
+}
+
 // Banner draft preview announcements (spec §52, §54): a blind player moving
 // a Banner hears what the choice brings, once, after the choice settles.
 
@@ -76,16 +82,17 @@ test.describe("banner draft announcements", () => {
     await page.evaluate(() => {
       const region = document.querySelector("[role='status'][aria-live='polite'][aria-label]");
       if (!region) return;
-      (window as any).__announcementCount = 0;
+      const w = window as unknown as AnnouncementWindow;
+      w.__announcementCount = 0;
       const observer = new MutationObserver((mutations) => {
         for (const m of mutations) {
           if (m.type === "childList" && m.addedNodes.length > 0) {
-            (window as any).__announcementCount++;
+            w.__announcementCount = (w.__announcementCount ?? 0) + 1;
           }
         }
       });
       observer.observe(region, { childList: true, subtree: true });
-      (window as any).__announcementObserver = observer;
+      w.__announcementObserver = observer;
     });
 
     // Three quick moves in rapid succession.
@@ -102,8 +109,9 @@ test.describe("banner draft announcements", () => {
     await page.waitForTimeout(1500);
 
     const count = await page.evaluate(() => {
-      (window as any).__announcementObserver?.disconnect();
-      return (window as any).__announcementCount ?? -1;
+      const w = window as unknown as AnnouncementWindow;
+      w.__announcementObserver?.disconnect();
+      return w.__announcementCount ?? -1;
     });
     // Exactly one announcement for all three moves (debounced).
     expect(count).toBe(1);
