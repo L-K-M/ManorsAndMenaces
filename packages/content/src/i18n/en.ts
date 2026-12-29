@@ -1032,6 +1032,14 @@ export const EN: Record<string, string> = {
   "sr.your_turn": "Your turn.",
   "sr.holding_built": "{name} built a Manor at {place}.",
   "sr.holding_upgraded": "{name} raised a Stronghold at {place}.",
+  // Banner draft preview (spec §54): what a Banner move changes, spoken once
+  // the choice has settled. The main Announcer speaks harvest results; this
+  // speaks the preview diff so a blind player hears what their choice brings.
+  "sr.banner_placed": "{region}: {amount} {resource}.",
+  "sr.banner_placed_noted": "{region}: {note}.",
+  "sr.banner_home": "Banner sent home.",
+  "sr.next_harvest": "Next harvest: {totals}.",
+  "sr.next_harvest_none": "Next harvest: nothing.",
   "ui.details": "details",
   "ui.game_log": "Game log",
   "ui.jump_to_latest": "↓ Jump to latest",

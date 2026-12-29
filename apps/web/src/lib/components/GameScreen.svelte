@@ -17,6 +17,7 @@
   import { nudge, resetView, zoomBy, zoomTo } from "../stores/viewport.svelte.js";
   import ActionBar from "./ActionBar.svelte";
   import Announcer from "./Announcer.svelte";
+  import BannerDraftAnnouncer from "./BannerDraftAnnouncer.svelte";
   import BannerWarningDialog from "./BannerWarningDialog.svelte";
   import BlockedDialog from "./BlockedDialog.svelte";
   import Board from "./Board.svelte";
@@ -346,6 +347,7 @@
 
 <PrivacyCurtain {session} />
 <Announcer {session} />
+<BannerDraftAnnouncer {session} />
 <Dialogs {session} {legal} holdDecisions={playWaiting} />
 {#if playShown && plays.current}
   {#key plays.current}<PlayedCardDialog {session} {plays} notice={plays.current} />{/key}
