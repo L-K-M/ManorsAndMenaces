@@ -11,6 +11,7 @@ import {
   getRenown,
   getRenownSources,
   hashState,
+  holdingAt,
   redactState,
   seedRng,
   HIDDEN_CARD,
@@ -282,6 +283,28 @@ describe("Royal Writ (§14.7)", () => {
     s = act(s, p1, { type: "assign_banners", assignments: { [bannerOf(p1, "s1")]: "R5" } }).state;
     expect(s.banners[bannerOf(p1, "s1")]?.regionId).toBe("R5");
   });
+  it("pays the bribe to the supply, not the owner, when bribeToOwner is off", () => {
+    const base = standardRuleset(2);
+    const rs: RulesetConfig = { ...base, writ: { ...base.writ, bribeToOwner: false } };
+    const { state, p1, p2, bannerOf } = setupGame(rs);
+    const target = bannerOf(p2, "s3"); // on R5, adjacent to p1's s1
+    let s = grant(state, p1, { essence: 2, grain: 2 });
+    s = passTurn(s);
+    s = passTurn(s);
+    s = passTurn(s);
+    s = passTurn(s); // p2's round-2 Harvest settles their Banners
+    expect(s.banners[target]?.settled).toBe(true);
+    const p2Grain = s.players[p2]?.resources.grain ?? 0;
+    const p1Grain = s.players[p1]?.resources.grain ?? 0;
+    const p1Essence = s.players[p1]?.resources.essence ?? 0;
+    const { state: s2, events } = act(s, p1, { type: "issue_royal_writ", targetBannerId: target, bribe: "grain" });
+    s = s2;
+    expect(s.banners[target]).toMatchObject({ regionId: null, settled: false });
+    expect(s.players[p2]?.resources.grain).toBe(p2Grain); // no bribe reaches the owner
+    expect(s.players[p1]?.resources.grain).toBe(p1Grain - 1); // the bribe goes to the supply
+    expect(s.players[p1]?.resources.essence).toBe(p1Essence - 1);
+    expect(events.some((e) => e.type === "resource_transferred")).toBe(false);
+  });
 });
 
 describe("Warden (§26.1)", () => {
@@ -309,13 +332,29 @@ describe("Menace side effects (§22, §25)", () => {
     s = act(s, p1, { type: "build_route", routeId: "r45", tollPayment: "grain" }).state;
     expect(s.routeOwners["r45"]).toBe(p1);
   });
-  it("Goblin Tinkers add a surcharge on their Site", () => {
+  it("Goblin Tinkers add a surcharge of the builder's choice on their Site, for a Manor and for an upgrade", () => {
     const rs = { ...mvpRuleset(), activeMenaces: ["goblin_tinkers" as const] };
     const { state, p1, p2 } = setupGame(rs);
-    let s = passTurn(state);
-    s = grant(s, p2, { timber: 3, stone: 3, grain: 3 });
-    // p2 owns r78; s8 is a route end but is next to s7 (own Manor) → too close anyway.
-    reject(s, p2, { type: "build_manor", siteId: "s8" }, "SITE_TOO_CLOSE");
+    let s = passTurn(state); // p2's turn
+    s = grant(s, p2, { timber: 3, stone: 3, grain: 5, iron: 5 });
+    // p2 owns r36 (s3–s6): build r56 so s5 becomes an open network Site.
+    s = act(s, p2, { type: "build_route", routeId: "r56" }).state;
+    const moved = engine.applyDebugCommand(s, { type: "debug_move_menace", commandId: "d", matchId: s.matchId, playerId: p2, menaceId: "menace_goblin_tinkers", destination: { kind: "site", siteId: "s5" } });
+    expect(moved.accepted).toBe(true);
+    s = moved.newState as GameState;
+    // A Manor on the Tinkers' Site is refused without the surcharge, accepted with it.
+    reject(s, p2, { type: "build_manor", siteId: "s5" }, "INVALID_PAYMENT");
+    const grainBefore = s.players[p2]?.resources.grain ?? 0;
+    s = act(s, p2, { type: "build_manor", siteId: "s5", extraPayment: "grain" }).state;
+    expect(holdingAt(s, "s5")?.ownerId).toBe(p2);
+    expect(s.players[p2]?.resources.grain).toBe(grainBefore - 2); // 1 Manor cost + 1 surcharge
+    // An upgrade on a Tinkers' Site pays the surcharge too.
+    const moved2 = engine.applyDebugCommand(s, { type: "debug_move_menace", commandId: "d", matchId: s.matchId, playerId: p2, menaceId: "menace_goblin_tinkers", destination: { kind: "site", siteId: "s3" } });
+    expect(moved2.accepted).toBe(true);
+    s = moved2.newState as GameState;
+    reject(s, p2, { type: "upgrade_holding", siteId: "s3" }, "INVALID_PAYMENT");
+    s = act(s, p2, { type: "upgrade_holding", siteId: "s3", extraPayment: "iron" }).state;
+    expect(holdingAt(s, "s3")?.type).toBe("stronghold");
     void p1;
   });
 });
@@ -370,6 +409,15 @@ describe("cards (§18–19)", () => {
     s = act(s, p1, { type: "play_card", cardId: wiz, target: { effect: "wizard_interference", bannerId: target, regionId: "R7" } }).state;
     s = act(s, p2, { type: "pass_reaction" }).state;
     expect(s.banners[target]).toMatchObject({ regionId: "R7", settled: false });
+  });
+  it("refuses to buy a card or prophesy with the deck and discard both empty", () => {
+    let { s, p1 } = withCards();
+    s = give(s, p1, "very_minor_prophecy");
+    const card = s.players[p1]?.hand[0] as string;
+    s = { ...s, cardDeck: [], discardPile: [], setAsideCardIds: [] };
+    s = grant(s, p1, { grain: 1, iron: 1, essence: 1 });
+    reject(s, p1, { type: "buy_card" }, "DECK_EMPTY");
+    reject(s, p1, { type: "play_card", cardId: card, target: { effect: "very_minor_prophecy" } }, "DECK_EMPTY");
   });
   it("Very Minor Prophecy reorders the top of the deck", () => {
     let { s, p1 } = withCards();
