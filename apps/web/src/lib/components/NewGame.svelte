@@ -116,13 +116,14 @@
   // (a watchable demo, and the harness for the all-computer e2e tests).
   const humanCount = $derived(seats.slice(0, count).filter((s) => s.kind === "human").length);
 
-  // Duplicate names (after trim and lowercase) make saves, the score strip and
-  // the Chronicle ambiguous: mark them and block Begin until they differ.
+  // Duplicate names make saves, the score strip and the Chronicle ambiguous:
+  // mark them and block Begin until they differ. Names compare as they will
+  // be shown — an empty field displays as "Player N" (start()), so an empty
+  // first seat and a typed "Player 1" are duplicates too.
   const duplicateNames = $derived.by(() => {
     const seen = new Map<string, number[]>();
     seats.slice(0, count).forEach((s, i) => {
-      const key = s.name.trim().toLowerCase();
-      if (!key) return;
+      const key = (s.name.trim() || `Player ${i + 1}`).toLowerCase();
       const list = seen.get(key) ?? [];
       list.push(i);
       seen.set(key, list);
@@ -213,7 +214,7 @@
     </details>
     <div class="row">
       <button type="button" onclick={onback}>{t("ui.back")}</button>
-      <button type="submit" class="primary" disabled={duplicateNames.size > 0} aria-describedby={duplicateNames.size > 0 ? "duplicate-names-note" : humanCount === 0 ? "no-humans-note" : undefined}>{t("ui.begin")}</button>
+      <button type="submit" class="primary" disabled={duplicateNames.size > 0} aria-describedby={[duplicateNames.size > 0 ? "duplicate-names-note" : null, humanCount === 0 ? "no-humans-note" : null].filter(Boolean).join(" ") || undefined}>{t("ui.begin")}</button>
     </div>
     {#if duplicateNames.size > 0}<p class="hint error" id="duplicate-names-note" role="alert">{t("ui.names_must_differ")}</p>{/if}
     {#if humanCount === 0}<p class="hint" id="no-humans-note">{t("ui.no_human_seats")}</p>{/if}

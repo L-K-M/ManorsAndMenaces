@@ -275,3 +275,57 @@ test("duplicate player names block Begin with a visible reason", async ({ page }
   await expect(name1).not.toHaveAttribute("aria-invalid", "true");
   await expect(name2).not.toHaveAttribute("aria-invalid", "true");
 });
+
+test("an empty name and a typed default name are duplicates, as shown", async ({ page }) => {
+  await openTitle(page);
+  await page.getByRole("button", { name: "New game", exact: true }).click();
+  await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
+
+  const begin = page.getByRole("button", { name: "Begin", exact: true });
+  const name1 = page.getByLabel("Name of player 1");
+  const name2 = page.getByLabel("Name of player 2");
+
+  // An empty first name displays as "Player 1" at game start (start():
+  // displayName = name.trim() || `Player ${i+1}`). A typed "Player 1" on the
+  // second seat is therefore a duplicate — the old check skipped empty names
+  // and let this through.
+  await name1.fill("");
+  await name2.fill("Player 1");
+  await expect(begin).toBeDisabled();
+  await expect(name1).toHaveAttribute("aria-invalid", "true");
+  await expect(name2).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByText("Every player needs a different name.")).toBeVisible();
+
+  // Case-insensitive too: "player 1" matches the empty seat's "Player 1".
+  await name2.fill("player 1");
+  await expect(begin).toBeDisabled();
+
+  // A genuinely different name re-enables Begin.
+  await name2.fill("Bertram");
+  await expect(begin).toBeEnabled();
+});
+
+test("Begin names both visible notes in aria-describedby", async ({ page }) => {
+  await openTitle(page);
+  await page.getByRole("button", { name: "New game", exact: true }).click();
+  await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
+
+  const begin = page.getByRole("button", { name: "Begin", exact: true });
+  const name1 = page.getByLabel("Name of player 1");
+  const name2 = page.getByLabel("Name of player 2");
+
+  // Make both seats computers (no humans) AND create a duplicate name.
+  await page.getByLabel("Player 1 type").selectOption("ai");
+  await page.getByLabel("Player 2 type").selectOption("ai");
+  await name1.fill("Same");
+  await name2.fill("Same");
+
+  // Both notes are visible: the duplicate-name error and the no-humans note.
+  await expect(page.locator("#duplicate-names-note")).toBeVisible();
+  await expect(page.locator("#no-humans-note")).toBeVisible();
+
+  // aria-describedby must name BOTH, not just the first.
+  const describedby = await begin.getAttribute("aria-describedby");
+  expect(describedby).toContain("duplicate-names-note");
+  expect(describedby).toContain("no-humans-note");
+});
