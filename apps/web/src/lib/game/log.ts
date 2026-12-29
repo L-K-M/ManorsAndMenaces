@@ -145,6 +145,30 @@ const ATTACK_LOG = {
   siege_engines: "log.besieged",
 } as const;
 
+/** Events deliberately omitted from the Chronicle, with the reason for each omission. */
+export const SILENT_CHRONICLE_EVENT_REASONS = {
+  banner_created: "The holding and Banner assignment lines already describe the new Banner.",
+  banner_harvested: "Per-Banner yields are summarized by harvest_completed.",
+  card_resolved: "The preceding card_played line already names the card and its action.",
+  deck_reshuffled: "Deck contents and order are hidden; reshuffling is internal deck maintenance.",
+  game_started: "The first turn_started entry and the opening screen already mark the start.",
+  phase_changed: "Turn and action lines already communicate the phase change.",
+  prophecy_resolved: "The revealed Prophecy line is enough; the chosen deck order remains private.",
+  reaction_passed: "Reaction choices are private; public play and cancellation lines carry the action.",
+  reaction_requested: "The requested Counterspell identity is private to its holder.",
+  resource_gained: "Harvest and action summaries plus the visible purses already report the gain.",
+  resource_spent: "The action line and visible purses already report the payment.",
+  royal_writ_issued: "The resulting banner_displaced line names the issuer, owner and Region.",
+  setup_step: "Setup drafting is shown by the setup interface, not the in-game Chronicle.",
+  turn_ended: "The next turn_started entry already marks the handoff.",
+} as const satisfies Partial<Record<GameEvent["type"], string>>;
+
+type SilentChronicleEvent = Extract<GameEvent, { type: keyof typeof SILENT_CHRONICLE_EVENT_REASONS }>;
+
+function isSilentChronicleEvent(event: GameEvent): event is SilentChronicleEvent {
+  return Object.hasOwn(SILENT_CHRONICLE_EVENT_REASONS, event.type);
+}
+
 /** Format one batch of events into log entries. Consecutive details are merged. */
 export function formatEvents(events: GameEvent[], state: GameState, map: MapDefinition): LogEntry[] {
   const out: LogEntry[] = [];
@@ -381,8 +405,13 @@ export function formatEvents(events: GameEvent[], state: GameState, map: MapDefi
         else if (e.cause === "last_round") push(t("log.won_last_round", { name: nameOf(state, e.playerId), renown: e.renown }), e.playerId, "important", e);
         else push(t("log.won", { name: nameOf(state, e.playerId), renown: e.renown }), e.playerId, "important", e);
         break;
-      default:
+      default: {
+        if (!isSilentChronicleEvent(e)) {
+          const exhaustive: never = e;
+          void exhaustive;
+        }
         break;
+      }
     }
   }
   flushAssigned();

@@ -1,0 +1,538 @@
+[
+  {
+    "seed": "chronicle-coverage-0",
+    "players": 2,
+    "rules": "mvp",
+    "chronicle": {
+      "hash": "42ae29074192d5c60f9d8b9bdc8361f9f6b543e8d813817fc2d19d53ca68e42e",
+      "count": 86
+    },
+    "feed": {
+      "all": {
+        "hash": "fe0c330f4c02a5b00d9fb0a40465c68875959a81e2c53d8d6e315a7c904dfe8a",
+        "count": 70
+      },
+      "P1": {
+        "hash": "6bf14dc1068525591a3f8a9515593ab592456d09466e4e187334dcf727c2ce52",
+        "count": 40
+      },
+      "P2": {
+        "hash": "095fc6ad6f56652bc13a06defc4a9cddeaeef78e24f14a96b46e7b5611c8b5d2",
+        "count": 49
+      }
+    }
+  },
+  {
+    "seed": "chronicle-coverage-1",
+    "players": 3,
+    "rules": "mvp",
+    "chronicle": {
+      "hash": "0ddadd34f5d5bbe4209565e433c2055da66a7d27d85658c9af51e8cda2fe42dc",
+      "count": 158
+    },
+    "feed": {
+      "all": {
+        "hash": "ea69f95f972038ac5cd4bb999826050f2c9ae2ff654c81c4624b927018e7bfb1",
+        "count": 126
+      },
+      "P3": {
+        "hash": "9b9f9c2c76acd5d6318fe3f7511d6fed2d9d7a60a7484e61bc3863647897da37",
+        "count": 95
+      },
+      "P1": {
+        "hash": "72073a48916ca6f1a952828a0ef311d3601ba466fba8cffcd0476c18354bc34a",
+        "count": 94
+      },
+      "P2": {
+        "hash": "1037bacf51968091cd18adde500ef2988ec8597b0941f2237ca11efc851c16c8",
+        "count": 97
+      }
+    }
+  },
+  {
+    "seed": "chronicle-coverage-2",
+    "players": 4,
+    "rules": "mvp",
+    "chronicle": {
+      "hash": "5e07fe92b3980b9151b1aa69070fdfceb8dd33e4978284c75596aed2b97b9991",
+      "count": 219
+    },
+    "feed": {
+      "all": {
+        "hash": "2efc15e38f70c3700e3ca7743e45628a9449486576cb309ca17e86597439bec6",
+        "count": 171
+      },
+      "P3": {
+        "hash": "630b7e60417e7d92ad6a430f4b6318f7f5f039487ff3394577bae78d61ac2907",
+        "count": 140
+      },
+      "P4": {
+        "hash": "27622abdd6d47f0e4676568589e21fe4d99755f6cbe5fefedd415321e9f5196d",
+        "count": 136
+      },
+      "P1": {
+        "hash": "befbcb82dcbcc62532488df2371a808018381fa44200c8d6fd5a616c9aa447a5",
+        "count": 143
+      },
+      "P2": {
+        "hash": "3446a9968339d87b4e815ceb692d39c23a97b6bddec602916c812821de0c2c77",
+        "count": 146
+      }
+    }
+  },
+  {
+    "seed": "chronicle-coverage-3",
+    "players": 2,
+    "rules": "standard",
+    "chronicle": {
+      "hash": "629cb827937a4ccfe2703d5d1849d4ec0fc95c95a1d41153161ad6a59962593f",
+      "count": 168
+    },
+    "feed": {
+      "all": {
+        "hash": "121cb83715627e8cf3493fb8fcbd1407b288e351458cf1ff7a55b0a9fcf7011a",
+        "count": 123
+      },
+      "P2": {
+        "hash": "78865843d27845326a303966b84729f15d641273be9a1c823a7c571fd0078e9a",
+        "count": 79
+      },
+      "P1": {
+        "hash": "52eab4629ac077c936d142759149e6cfb889dc5dd49ad72636832629e339b4ad",
+        "count": 79
+      }
+    }
+  },
+  {
+    "seed": "chronicle-coverage-4",
+    "players": 3,
+    "rules": "standard",
+    "chronicle": {
+      "hash": "dc6822869d632dd95a1faefe0c58798bc26aec5abd464eb53bbd0e730da879b8",
+      "count": 257
+    },
+    "feed": {
+      "all": {
+        "hash": "650c4c4d25e3bb89c65c0b4e9be08a3e45adb5cf115ea8565da02689ba7fccab",
+        "count": 191
+      },
+      "P1": {
+        "hash": "a46ddfc65768654aa4578c486f2b345022ccf1b0379fd40c3496e15db05de296",
+        "count": 148
+      },
+      "P2": {
+        "hash": "5fb58c6dc59a591b176e09638292feac50d8c8884e7a8f5a941fc8f2018052e4",
+        "count": 140
+      },
+      "P3": {
+        "hash": "7c55b6bb901b781b5d23e818298f6085380fd2033412cfbbec3f2bc7a8160106",
+        "count": 152
+      }
+    }
+  },
+  {
+    "seed": "chronicle-coverage-5",
+    "players": 4,
+    "rules": "standard",
+    "chronicle": {
+      "hash": "d364848e55a51caff9b8710b7dc5a3bcb36a1bb3f99c7a5f4460ec0e5270a1ca",
+      "count": 448
+    },
+    "feed": {
+      "all": {
+        "hash": "2250ccf583a80ec02cb08f58fd56369ad456b8cf33a5bd719c9a09753a094ead",
+        "count": 316
+      },
+      "P4": {
+        "hash": "6faaab4eb3e5b6d069f4885b0517cf037c69f099b41c059916c0267fc79359c4",
+        "count": 260
+      },
+      "P1": {
+        "hash": "e3794ded93c31ecd0e347cd65fe903248bfb57fe36b76e182ca773fdf44d05d2",
+        "count": 262
+      },
+      "P2": {
+        "hash": "666b3c0031cb3d3b886e4a221a2fa2ac63b11e38d3d4396337ebe1bbd9e7a160",
+        "count": 269
+      },
+      "P3": {
+        "hash": "7a884ea8d09f7e3434234695309dd9a0807915158936f60853873fa86299b080",
+        "count": 272
+      }
+    }
+  },
+  {
+    "seed": "chronicle-coverage-6",
+    "players": 2,
+    "rules": "async",
+    "chronicle": {
+      "hash": "6fe765cdb6ce5badf9ecca43c5257eb30793bab22166e8d3cb9a3d41ec3861a9",
+      "count": 178
+    },
+    "feed": {
+      "all": {
+        "hash": "a0fbc0414cf674f0462839cf926707ac9f5a98ba9abab499f55513f0c23dee64",
+        "count": 128
+      },
+      "P1": {
+        "hash": "6557a8228817d9462cd0f24e68f8038c3bc35cc973aa46393f34a4489410ba95",
+        "count": 79
+      },
+      "P2": {
+        "hash": "c6e10a9dbd29577c66e2b98ccdba87a1a4345b8c862d1d46875a176f35c4cb0b",
+        "count": 88
+      }
+    }
+  },
+  {
+    "seed": "chronicle-coverage-7",
+    "players": 3,
+    "rules": "async",
+    "chronicle": {
+      "hash": "e2421995c2538da74ae4ff4518493af4f358e905424646b3c743266de5233b5a",
+      "count": 198
+    },
+    "feed": {
+      "all": {
+        "hash": "ea44da4203f1895ad3c5a84e2d5a631c3aad3688ed0f22e44dfc89bef5f5fd7c",
+        "count": 153
+      },
+      "P2": {
+        "hash": "d311ec3051ac2718eb214acfc7f5b47d64d0c236f3eae812fbfd1e4d27765c6a",
+        "count": 119
+      },
+      "P3": {
+        "hash": "40dbc132fec94f0c3e1e59954ea6e85565131a1fd4315cd4e106d91296a2a2bf",
+        "count": 105
+      },
+      "P1": {
+        "hash": "5efa047c99ff9b5a63e4c7bfd6e8e06526a74664f52d7def07b295f32f953961",
+        "count": 124
+      }
+    }
+  },
+  {
+    "seed": "chronicle-coverage-8",
+    "players": 4,
+    "rules": "async",
+    "chronicle": {
+      "hash": "706b81ee04a23c0ba158f6c55bbba57dc0f888f96e6d5b1a2c2cfe25553a3a75",
+      "count": 525
+    },
+    "feed": {
+      "all": {
+        "hash": "fa1332719b8b79579283dc99c8dcf66c46554a600266b76935f48f437d269250",
+        "count": 369
+      },
+      "P2": {
+        "hash": "d612cbee8a8e13b4dcf9fc4c4d22bb0cae843da3b3f0f62db1ce84836c161c81",
+        "count": 307
+      },
+      "P3": {
+        "hash": "bad86c101eaea86df2fb44feaa24d33807fadbbbba0cca6196b248059c0e93bc",
+        "count": 305
+      },
+      "P4": {
+        "hash": "475b1e91cd60b90c6ce917ef58687228dfff4d7a1f27d12ec8662ae19d28d4ac",
+        "count": 321
+      },
+      "P1": {
+        "hash": "a7aaf2377379c9f74f8e2f862d60dff24097bf9445b8274103ebca1b38070987",
+        "count": 304
+      }
+    }
+  },
+  {
+    "seed": "chronicle-coverage-9",
+    "players": 2,
+    "rules": "mvp",
+    "chronicle": {
+      "hash": "ed3a32bbf1659d0d02d3500e68fc14f1892289e2c472bd7997ebf9eef74a303c",
+      "count": 75
+    },
+    "feed": {
+      "all": {
+        "hash": "b9d47311424f421fd3d3723b759223179de4369fcb9af3e6b1f7a149180f565b",
+        "count": 63
+      },
+      "P1": {
+        "hash": "efc80d94a67d8ef48cd771ed8f7abce021a330e1344ef0eaacfe2a92bfca6b66",
+        "count": 36
+      },
+      "P2": {
+        "hash": "55dbbe643f90d44ddb2f49e5e4e8d6f0c6b0f3bfc1dc152476a20d3e95f5e4c1",
+        "count": 42
+      }
+    }
+  },
+  {
+    "seed": "chronicle-coverage-10",
+    "players": 3,
+    "rules": "mvp",
+    "chronicle": {
+      "hash": "26f6f98445a1885aa79b39d77a68776c68680e9baf23ad030e7b2ae309928e27",
+      "count": 160
+    },
+    "feed": {
+      "all": {
+        "hash": "0bb6b5d92163b1d8757b923c192de403cf24802067012f852697ffd1751bd900",
+        "count": 125
+      },
+      "P2": {
+        "hash": "e78a60478fecd08a5526b6a297eadca361afd56730da98ad2f25e37e4eb4e6c5",
+        "count": 100
+      },
+      "P3": {
+        "hash": "2e2c3196a39082fa9e4001bcb370327b7409d7eaca37ce71f01b523a9686a040",
+        "count": 99
+      },
+      "P1": {
+        "hash": "93828240985d9e1b4a9a43a74c56f830d3068be6e27d007322e2ca2c70c1326a",
+        "count": 87
+      }
+    }
+  },
+  {
+    "seed": "chronicle-coverage-11",
+    "players": 4,
+    "rules": "mvp",
+    "chronicle": {
+      "hash": "3b7de10dfeaea731f58b60ecbc25b9ac4f053dbd0ec2761b0cdf5a59ea9ffef5",
+      "count": 242
+    },
+    "feed": {
+      "all": {
+        "hash": "59a2a5d7f9b915029968224048ebf7419abe2713a113336ab5c576c0da4367a9",
+        "count": 189
+      },
+      "P3": {
+        "hash": "3dd1d69d15f30d8ece18db89e790560583911e41c43bb09e9faec3b9f484bc03",
+        "count": 151
+      },
+      "P4": {
+        "hash": "d466578b875955589ae101cbe4d14d0a959ed9b38284849d4fa543bdedd8922b",
+        "count": 153
+      },
+      "P1": {
+        "hash": "54b73df2a4ef581ecb7a55a936d0d5cfd8de444c3fd3e19c51c87fb468c00b65",
+        "count": 153
+      },
+      "P2": {
+        "hash": "0b6994ced6b709775f93e1432b043eeac5517f63df8296becd55357bc21da6d2",
+        "count": 166
+      }
+    }
+  },
+  {
+    "seed": "chronicle-coverage-12",
+    "players": 2,
+    "rules": "standard",
+    "chronicle": {
+      "hash": "5e601e5d598578858554178da5f9230740c1935edeb094cdff3ead48c7688298",
+      "count": 149
+    },
+    "feed": {
+      "all": {
+        "hash": "b927b21b97d2e0bea198561785ad54f301f113970f94524a194645cd4644eccf",
+        "count": 110
+      },
+      "P2": {
+        "hash": "998243cd4fadb4ffee32fcc9a7c57a6cb1c1a8a72343f8cee3eeb1a10fc84f4b",
+        "count": 67
+      },
+      "P1": {
+        "hash": "eee1f63802f97d101d97492092b139931566f2b8b0ca4b4642bc34686891c556",
+        "count": 72
+      }
+    }
+  },
+  {
+    "seed": "chronicle-coverage-13",
+    "players": 3,
+    "rules": "standard",
+    "chronicle": {
+      "hash": "c7b1d3bbd4b4d678cf4e10c2900b801534cf6acced5161736f1ad2f72609a10e",
+      "count": 244
+    },
+    "feed": {
+      "all": {
+        "hash": "3e52285dbe63e7943bba1cafa2698de9e100fe22bef610e2c83992ae4a5d5c9c",
+        "count": 174
+      },
+      "P1": {
+        "hash": "23d529e16396159f6f1a1f9b6d27ef1f893a2f940f934f86caba40d438c69267",
+        "count": 145
+      },
+      "P2": {
+        "hash": "f32b5113069a9b5de705a316492f64db74d658bab99c17f5fe6a73baf90e7a09",
+        "count": 126
+      },
+      "P3": {
+        "hash": "5e891071aceed4476e372479b7ede54e9b6c7a2c03837cb4c9383b8e7e5ff979",
+        "count": 131
+      }
+    }
+  },
+  {
+    "seed": "chronicle-coverage-14",
+    "players": 4,
+    "rules": "standard",
+    "chronicle": {
+      "hash": "e36fdbc7ede3a3692fd28cae5553b1479c5cc2b7035d3ddd75cbf292cb04fa78",
+      "count": 594
+    },
+    "feed": {
+      "all": {
+        "hash": "8f3d2ab02910a9d14254005712a76487d56e45db2d39e7e20352711872878488",
+        "count": 411
+      },
+      "P3": {
+        "hash": "7a288bd1bba67a24aab999a79e78d1f66785b89200a0e112ee618bf238848f28",
+        "count": 344
+      },
+      "P4": {
+        "hash": "1a785ae9c955efd915e2a0248622974d2a2473b3d9328bee2943b0f460c07d6b",
+        "count": 346
+      },
+      "P1": {
+        "hash": "1a55d4a2c8b62e2c8e05f9d54e00fda7e1b0cbe5c0ea352eb75bb84270644932",
+        "count": 353
+      },
+      "P2": {
+        "hash": "300c581309522f74db24e5bb0f180c718c7b0604694ca8f36b99f5c923695338",
+        "count": 341
+      }
+    }
+  },
+  {
+    "seed": "chronicle-coverage-15",
+    "players": 2,
+    "rules": "async",
+    "chronicle": {
+      "hash": "5fc132cacd1d895167b5983da258cbadb20daea6a9460a1fa3dc5a32874ae2ae",
+      "count": 220
+    },
+    "feed": {
+      "all": {
+        "hash": "fbd52c498b1bfcdaff360090941b5082ebe005df72b3621ca3af01f57c1f0685",
+        "count": 162
+      },
+      "P2": {
+        "hash": "98263d82c0377936cf2d81f5cfb7c029dfce584735e3b6c5bacb6db4f54bcb53",
+        "count": 109
+      },
+      "P1": {
+        "hash": "d802d002327f84cd2dc9f595533fcda13399ba17f3e76e153598cda0984c0edb",
+        "count": 102
+      }
+    }
+  },
+  {
+    "seed": "chronicle-coverage-16",
+    "players": 3,
+    "rules": "async",
+    "chronicle": {
+      "hash": "e6be650a25ab6420d6790eb4a673c80d217968952fea585a00d89c397f37a6fb",
+      "count": 274
+    },
+    "feed": {
+      "all": {
+        "hash": "80952c1a2d85f109fd3804b3d007d7e3d30f4bd1e0e7cefff232b128385fe2f3",
+        "count": 201
+      },
+      "P2": {
+        "hash": "1f48c0d3a69371f9e1176f10311b76ae25de1eeec23fada95842ea66c77eda94",
+        "count": 153
+      },
+      "P3": {
+        "hash": "52b45f7b3e86c3373edd17c62a6f45c9a4704bbb47431bdad08585b95a675a99",
+        "count": 154
+      },
+      "P1": {
+        "hash": "bf92624d06630183053215a5c2282e31c8b5e0b421dd94d317de7e8d40436d36",
+        "count": 158
+      }
+    }
+  },
+  {
+    "seed": "chronicle-coverage-17",
+    "players": 4,
+    "rules": "async",
+    "chronicle": {
+      "hash": "8efe43f0ad5d2f38a2804af056d54f755a4a174afeb53a2a13981ebdceaa7438",
+      "count": 450
+    },
+    "feed": {
+      "all": {
+        "hash": "52af7c8aa98953bf8a2324356b25da39c5a5ce7a672fffd6e81b59eaace602d2",
+        "count": 316
+      },
+      "P4": {
+        "hash": "81462d631245ac83ad1771e2d88bca5e686cdf7f105ebe016402926e89b85290",
+        "count": 263
+      },
+      "P1": {
+        "hash": "bf1a45990d52180dbe3353d9753e923206152bb3a6a04f90b73feb13c54f5676",
+        "count": 268
+      },
+      "P2": {
+        "hash": "c9439287113b77cde67b79644d8b466ab0e94780e0088d7768434ca93cd2d310",
+        "count": 260
+      },
+      "P3": {
+        "hash": "54319bc3faf7d6787695c309fef9b8d224f944165dc2a567f7d2b122e31cb03a",
+        "count": 263
+      }
+    }
+  },
+  {
+    "seed": "chronicle-coverage-18",
+    "players": 2,
+    "rules": "mvp",
+    "chronicle": {
+      "hash": "42ae29074192d5c60f9d8b9bdc8361f9f6b543e8d813817fc2d19d53ca68e42e",
+      "count": 86
+    },
+    "feed": {
+      "all": {
+        "hash": "fe0c330f4c02a5b00d9fb0a40465c68875959a81e2c53d8d6e315a7c904dfe8a",
+        "count": 70
+      },
+      "P1": {
+        "hash": "6bf14dc1068525591a3f8a9515593ab592456d09466e4e187334dcf727c2ce52",
+        "count": 40
+      },
+      "P2": {
+        "hash": "095fc6ad6f56652bc13a06defc4a9cddeaeef78e24f14a96b46e7b5611c8b5d2",
+        "count": 49
+      }
+    }
+  },
+  {
+    "seed": "chronicle-coverage-19",
+    "players": 3,
+    "rules": "mvp",
+    "chronicle": {
+      "hash": "3aaefff2628bee2fb66abb9dea5f2bdc3fb3e419c1698d456b4d4dcaf573a489",
+      "count": 130
+    },
+    "feed": {
+      "all": {
+        "hash": "de375022a17fa6ba7ab1419e9af3dcc12729e42c091fc26cd9a07f3df61c5ae3",
+        "count": 104
+      },
+      "P3": {
+        "hash": "ab96a06031b6f2c275384da0a74095b8a87e8934288b55bc79d154d912cc2dae",
+        "count": 71
+      },
+      "P1": {
+        "hash": "14e52904c02834d7616f4e64a7308729f12252ed3a283403947852342a43123b",
+        "count": 80
+      },
+      "P2": {
+        "hash": "a43376c5ee40053e47dcda4c49212f880742b73476e3aa28f567b7a8d4c2d9bf",
+        "count": 85
+      }
+    }
+  }
+]

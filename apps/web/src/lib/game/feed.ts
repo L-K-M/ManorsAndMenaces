@@ -43,6 +43,44 @@ const ATTACK_FEED = {
   siege_engines: "feed.besieged",
 } as const;
 
+/** Events deliberately omitted from the action feed, with the reason for each omission. */
+export const SILENT_FEED_EVENT_REASONS = {
+  banner_created: "Holding and Banner assignment lines already describe the new Banner.",
+  banner_harvested: "Per-Banner yields are summarized by harvest_completed.",
+  card_discarded: "The face-up discard pile and hand UI already show discards; no toast is needed.",
+  card_resolved: "The preceding card_played line already names the card and its action.",
+  charge_kept: "The kept Charge and its goal are private to its holder.",
+  charges_drawn: "Drawn Charge identities are private; the holder's choice UI shows them.",
+  crowns_voice_turned: "The persistent Crown chip and Favour lines show the new virtue; no toast is needed.",
+  deck_reshuffled: "Deck contents and order are hidden; reshuffling is internal deck maintenance.",
+  effect_expired: "Effect endings are visible in harvests and board state; the Chronicle keeps the detailed line.",
+  game_started: "The opening screen and first turn status already mark the start.",
+  game_won: "The victory screen is the end-of-game announcement.",
+  harvest_skipped: "The harvest curtain and status line already explain a skipped harvest.",
+  hoard_changed: "The Dragon hoard is visible on its card and board token.",
+  phase_changed: "The action status already communicates the phase change.",
+  prophecy_resolved: "The chosen deck order remains private; no feed line is needed.",
+  prophecy_revealed: "Revealed card identities are private to the player studying the Prophecy.",
+  quest_expired: "The Quest panel already shows expiry and returns the Quest to the deck.",
+  quest_revealed: "The Quest panel already shows newly revealed Quests.",
+  reaction_passed: "Reaction choices are private; public play and cancellation lines carry the action.",
+  reaction_requested: "The requested Counterspell identity is private to its holder.",
+  resource_gained: "Harvest and action summaries plus the visible purses already report the gain.",
+  resource_spent: "The action line and visible purses already report the payment.",
+  royal_writ_issued: "The resulting banner_displaced line names the issuer, owner and Region.",
+  setup_step: "Setup drafting is shown by the setup interface, not the action feed.",
+  site_ruined: "The ruined Site remains visible on the board; the attack line describes the action.",
+  turn_ended: "The next turn status already marks the handoff.",
+  turn_started: "The turn status and screen-reader announcer already mark the new turn.",
+  warden_hired: "The Menace movement line and board token show the Warden's effect.",
+} as const satisfies Partial<Record<GameEvent["type"], string>>;
+
+type SilentFeedEvent = Extract<GameEvent, { type: keyof typeof SILENT_FEED_EVENT_REASONS }>;
+
+function isSilentFeedEvent(event: GameEvent): event is SilentFeedEvent {
+  return Object.hasOwn(SILENT_FEED_EVENT_REASONS, event.type);
+}
+
 /** The feed line for a Favour the Crown's Voice moved, told from the viewer's side (§129.10). */
 function favourFeedKey(e: Extract<GameEvent, { type: "favour_won" }>, viewerId: PlayerId | null): string {
   const purse = e.source === "purse";
@@ -335,8 +373,13 @@ export function feedItemsFor(events: readonly GameEvent[], state: GameState, map
         }
         break;
       }
-      default:
+      default: {
+        if (!isSilentFeedEvent(e)) {
+          const exhaustive: never = e;
+          void exhaustive;
+        }
         break;
+      }
     }
   }
   flushBanners();
