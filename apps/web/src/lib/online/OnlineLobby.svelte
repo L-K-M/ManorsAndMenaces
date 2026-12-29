@@ -5,7 +5,7 @@
   import { assignRivals, rivalName } from "../game/rivals.js";
   // Online lobby (spec §86): guest session, private invite links first,
   // your asynchronous matches, and joining by code.
-  import type { AiLevel, MatchHistoryResponse, MatchView, SeatConfig } from "@manors-menaces/protocol";
+  import type { AiLevel, MatchHistoryResponse, MatchSeatInfo, MatchStatus, MatchView, SeatConfig } from "@manors-menaces/protocol";
   import { mapFor } from "../game/engine.js";
   import { historyLog } from "../game/log.js";
   import { missedPlays } from "../game/plays.js";
@@ -52,6 +52,75 @@
   let lobbyMatch: MatchView | null = $state(null);
   /** The HTTP status of the last failed request, if the server answered. */
   let errorStatus: number | null = null;
+  /** Two-step confirms: the id of the match whose Leave button is armed, and the waiting room's. */
+  let leavingMatch: string | null = $state(null);
+  let leavingLobby = $state(false);
+  let copied = $state(false);
+  let copyTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const statusLabel = (s: MatchStatus): string =>
+    s === "lobby" ? t("ui.match_status_lobby") : s === "playing" ? t("ui.match_status_playing") : t("ui.match_status_finished");
+  const seatKindLabel = (k: MatchSeatInfo["kind"]): string => (k === "open" ? t("ui.seat_waiting") : k === "ai" ? t("ui.seat_ai") : t("ui.seat_human"));
+  /** The creator (seat 0) may fill a lobby's open seats with computer players. */
+  const isLobbyCreator = $derived(!!lobbyMatch && lobbyMatch.seats.find((s) => s.playerId === lobbyMatch.youAre)?.seat === 0);
+  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
+
+  // An invite link opened in this tab (#/join/CODE) prefills the join form.
+  $effect(() => {
+    const onHash = () => {
+      const code = /#\/join\/([A-Za-z0-9]+)/.exec(location.hash)?.[1];
+      if (code) joinCode = code;
+    };
+    globalThis.addEventListener("hashchange", onHash);
+    return () => globalThis.removeEventListener("hashchange", onHash);
+  });
+
+  async function copyInvite(link: string) {
+    try {
+      await navigator.clipboard.writeText(link);
+    } catch {
+      return; // no clipboard permission: the field still selects on focus
+    }
+    copied = true;
+    if (copyTimer) clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => (copied = false), 2000);
+  }
+  async function shareInvite(link: string) {
+    try {
+      await navigator.share({ title: document.title, url: link });
+    } catch {
+      // The share sheet was dismissed: nothing to report.
+    }
+  }
+
+  async function leave(matchId: string) {
+    const res = await guard(() => client.leaveMatch(matchId));
+    leavingMatch = null;
+    if (res) await refresh();
+  }
+  async function leaveLobby() {
+    if (!lobbyMatch) return;
+    const res = await guard(() => client.leaveMatch(lobbyMatch!.matchId));
+    if (res) {
+      lobbyMatch = null;
+      unsubscribeLobby?.();
+      await refresh();
+    }
+  }
+  async function fillAi() {
+    if (!lobbyMatch) return;
+    const matchId = lobbyMatch.matchId;
+    const view = await guard(() => client.fillWithAi(matchId));
+    if (!view) return;
+    unsubscribeLobby?.();
+    if (view.state) {
+      lobbyMatch = null;
+      await openMatch(view.matchId);
+    } else {
+      lobbyMatch = view;
+      await refresh();
+    }
+  }
 
   async function guard<T>(fn: () => Promise<T>): Promise<T | undefined> {
     busy = true;
@@ -228,6 +297,12 @@
           }
         },
         () => {},
+        undefined,
+        () => {
+          // The creator left and the lobby was deleted.
+          lobbyMatch = null;
+          void refresh();
+        },
       );
       return;
     }
@@ -313,11 +388,29 @@
   {:else if lobbyMatch}
     <p>{t("ui.waiting_for_players_share_this")}</p>
     <p class="code">{lobbyMatch.inviteCode}</p>
-    <input class="link" readonly value={inviteLink} onfocus={(e) => (e.target as HTMLInputElement).select()} aria-label={t("ui.invite_link")} />
+    <div class="linkrow">
+      <input class="link" readonly value={inviteLink} onfocus={(e) => (e.target as HTMLInputElement).select()} aria-label={t("ui.invite_link")} />
+      <button type="button" class="ghost" disabled={busy} onclick={() => void copyInvite(inviteLink)}>{copied ? t("ui.copied") : t("ui.copy_link")}</button>
+      {#if canShare}<button type="button" class="ghost" disabled={busy} onclick={() => void shareInvite(inviteLink)}>{t("ui.share_link")}</button>{/if}
+    </div>
     <ul>
-      {#each lobbyMatch.seats as s}<li>{s.displayName} — {s.kind === "open" ? t("ui.seat_waiting") : s.kind}</li>{/each}
+      {#each lobbyMatch.seats as s}<li>{s.displayName} — {seatKindLabel(s.kind)}</li>{/each}
     </ul>
-    <button onclick={() => ((lobbyMatch = null), unsubscribeLobby?.())}>{t("ui.back_to_lobby")}</button>
+    {#if isLobbyCreator && lobbyMatch.seats.some((s) => s.kind === "open")}
+      <button class="primary" disabled={busy} onclick={fillAi}>{t("ui.fill_with_ai")}</button>
+    {/if}
+    {#if leavingLobby}
+      <p class="hint">{t("ui.leave_lobby_confirm")}</p>
+      <div class="row">
+        <button onclick={() => ((lobbyMatch = null), (leavingLobby = false), unsubscribeLobby?.())}>{t("ui.back_to_lobby")}</button>
+        <button class="danger" disabled={busy} onclick={leaveLobby}>{t("ui.leave_really")}</button>
+      </div>
+    {:else}
+      <div class="row">
+        <button onclick={() => ((lobbyMatch = null), unsubscribeLobby?.())}>{t("ui.back_to_lobby")}</button>
+        <button class="ghost" onclick={() => (leavingLobby = true)}>{t("ui.leave_lobby")}</button>
+      </div>
+    {/if}
   {:else}
     <div class="cols">
       <form class="wh-controls" onsubmit={(e) => (e.preventDefault(), create())}>
@@ -379,12 +472,22 @@
     <ul class="matches">
       {#each matches as m (m.matchId)}
         {@const yourTurn = m.state && m.state.status === "playing" && m.state.activePlayerId === m.youAre}
-        <li>
-          <button onclick={() => openMatch(m.matchId)}>
+        <li class="matchrow">
+          <button class="match" onclick={() => openMatch(m.matchId)}>
             {m.seats.map((s) => s.displayName).join(" · ")}
-            <small>{m.status}{yourTurn ? t("ui.your_turn_suffix") : ""} · {t("ui.match_code", { code: m.inviteCode })}</small>
+            <small>{statusLabel(m.status)}{yourTurn ? t("ui.your_turn_suffix") : ""} · {t("ui.match_code", { code: m.inviteCode })}</small>
           </button>
+          {#if m.status !== "finished"}
+            {#if leavingMatch === m.matchId}
+              <button class="danger small" disabled={busy} onclick={() => void leave(m.matchId)}>{t("ui.leave_really")}</button>
+            {:else}
+              <button class="ghost small" onclick={() => (leavingMatch = m.matchId)} aria-label={t("ui.leave_match")} title={t("ui.leave_match")}>
+                <ToolIcon name="close" size={18} />
+              </button>
+            {/if}
+          {/if}
         </li>
+        {#if leavingMatch === m.matchId && m.status === "playing"}<li class="hint">{t("ui.leave_playing_hint")}</li>{/if}
       {/each}
     </ul>
     {#key guestKey}<FriendInvites {client} {guard} {busy} />{/key}
@@ -430,17 +533,48 @@
   .link {
     width: 100%;
   }
+  .linkrow {
+    display: flex;
+    gap: 0.4rem;
+  }
+  .linkrow .link {
+    flex: 1;
+    min-width: 0;
+  }
+  .linkrow .ghost {
+    flex-shrink: 0;
+  }
   .matches {
     list-style: none;
     padding: 0;
     display: grid;
     gap: 0.3rem;
   }
-  .matches button {
-    width: 100%;
+  .matchrow {
+    display: flex;
+    gap: 0.4rem;
+    align-items: stretch;
+  }
+  .matchrow .match {
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
+  }
+  .small {
+    min-height: 36px;
+    padding: 0 0.6rem;
+  }
+  .danger {
+    background: #a3190c;
+    border-color: #a3190c;
+    color: #fff;
+  }
+  .matches .hint {
+    margin: -0.2rem 0 0.2rem;
+    font-size: 0.85rem;
+    opacity: 0.8;
   }
   .error {
     color: #a3190c;

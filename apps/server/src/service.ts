@@ -5,8 +5,9 @@
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { chooseAction, fallbackIntents } from "@manors-menaces/ai";
-import { mapIdForNewGame, rulesContentFor } from "@manors-menaces/content";
+import { RIVALS, mapIdForNewGame, rulesContentFor } from "@manors-menaces/content";
 import type {
+  AiLevel,
   ApiErrorCode,
   CreateMatchRequest,
   GuestSessionResponse,
@@ -40,7 +41,7 @@ import {
   type RulesEngine,
   type RulesetName,
 } from "@manors-menaces/rules";
-import { actorOf, noticeFor, noticesAfter } from "./notices.js";
+import { actorOf, noticeFor, noticesAfter, text } from "./notices.js";
 import type { MatchRow, SeatRow, Store, UserRow } from "./store.js";
 
 export class HttpError extends Error {
@@ -193,6 +194,68 @@ export class MatchService {
     this.store.claimSeat(match.id, open.seat, user.id, cleanName(displayName ?? user.display_name));
     this.maybeStart(match.id);
     return { matchId: match.id, seat: open.seat };
+  }
+
+  // ------------------------------------------------------------------ leaving and filling seats
+
+  private readonly deletedListeners = new Set<(matchId: string) => void>();
+
+  /** Like onMatchUpdate, for a match deleted under its members (its lobby's creator left). */
+  onMatchDeleted(fn: (matchId: string) => void): () => void {
+    this.deletedListeners.add(fn);
+    return () => this.deletedListeners.delete(fn);
+  }
+
+  /**
+   * POST /api/matches/:id/leave. In the lobby a joiner frees their seat, and the
+   * creator's leaving deletes the match (its other members are told). During
+   * play the seat becomes a Normal computer player, so one absent human no
+   * longer blocks the match.
+   */
+  leaveMatch(user: UserRow, matchId: string): { ok: true } {
+    const match = this.store.match(matchId);
+    if (!match) throw new HttpError(404, "no such match");
+    const seats = this.store.seats(matchId);
+    const mine = seats.find((s) => s.user_id === user.id);
+    if (!mine) throw new HttpError(403, "not a member of this match");
+    if (match.status === "finished") throw new HttpError(409, "the match is already over");
+    if (match.status === "lobby") {
+      if (mine.seat === 0) {
+        for (const fn of this.deletedListeners) fn(matchId);
+        this.store.deleteMatch(matchId);
+      } else {
+        this.store.releaseSeat(matchId, mine.seat);
+        this.emit(matchId, []);
+      }
+      return { ok: true };
+    }
+    this.store.convertSeatToAi(matchId, mine.seat, "normal");
+    this.emit(matchId, []);
+    this.scheduleAi(matchId);
+    return { ok: true };
+  }
+
+  /**
+   * POST /api/matches/:id/fill-ai: the creator fills every open seat of a lobby
+   * with a named computer player, and the match starts.
+   */
+  fillWithAi(user: UserRow, matchId: string): MatchView {
+    const match = this.store.match(matchId);
+    if (!match) throw new HttpError(404, "no such match");
+    if (match.status !== "lobby") throw new HttpError(409, "the match has already started");
+    const seats = this.store.seats(matchId);
+    const mine = seats.find((s) => s.user_id === user.id);
+    if (!mine || mine.seat !== 0) throw new HttpError(403, "only the match's creator can fill its seats");
+    const open = seats.filter((s) => s.kind === "human" && !s.user_id);
+    if (open.length === 0) throw new HttpError(409, "no open seats to fill");
+    const rng = createRng(seedRng(`${match.seed}:fill`));
+    const rivals = rng.shuffle(RIVALS);
+    open.forEach((seat, i) => {
+      const rival = rivals[i % rivals.length] as (typeof RIVALS)[number];
+      this.store.convertSeatToAi(matchId, seat.seat, "normal", text(rival.nameKey));
+    });
+    this.maybeStart(matchId);
+    return this.view(matchId, user);
   }
 
   /** Starts the game once every human seat is filled. */

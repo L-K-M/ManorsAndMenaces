@@ -471,6 +471,26 @@ export class Store {
     this.db.prepare("UPDATE match_players SET user_id = ?, display_name = ? WHERE match_id = ? AND seat = ?").run(userId, displayName, matchId, seat);
   }
 
+  /** Frees a lobby seat: it is open again. */
+  releaseSeat(matchId: string, seat: number): void {
+    this.db.prepare("UPDATE match_players SET user_id = NULL, display_name = 'Open seat' WHERE match_id = ? AND seat = ?").run(matchId, seat);
+  }
+
+  /**
+   * Turns a seat into a computer player, keeping its display name unless
+   * `displayName` is given: how a player who left mid-match is taken over.
+   */
+  convertSeatToAi(matchId: string, seat: number, level: AiLevel, displayName?: string): void {
+    this.db
+      .prepare("UPDATE match_players SET user_id = NULL, kind = 'ai', ai_level = ?, display_name = COALESCE(?, display_name) WHERE match_id = ? AND seat = ?")
+      .run(level, displayName ?? null, matchId, seat);
+  }
+
+  /** Deletes a match and, by cascade, its seats and command history. */
+  deleteMatch(matchId: string): void {
+    this.db.prepare("DELETE FROM matches WHERE id = ?").run(matchId);
+  }
+
   seats(matchId: string): SeatRow[] {
     return this.db.prepare("SELECT * FROM match_players WHERE match_id = ? ORDER BY seat").all(matchId) as unknown as SeatRow[];
   }

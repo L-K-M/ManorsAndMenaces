@@ -152,6 +152,14 @@ export class OnlineClient {
   joinMatch(inviteCode: string, displayName: string): Promise<JoinMatchResponse> {
     return this.call("/api/matches/join", { inviteCode, displayName });
   }
+  /** Leaves a match: in the lobby frees the seat (the creator deletes it); during play the seat becomes a computer player. */
+  leaveMatch(matchId: string): Promise<{ ok: true }> {
+    return this.call(`/api/matches/${encodeURIComponent(matchId)}/leave`, {});
+  }
+  /** The creator fills a lobby's open seats with computer players, starting the match. */
+  fillWithAi(matchId: string): Promise<MatchView> {
+    return this.call(`/api/matches/${encodeURIComponent(matchId)}/fill-ai`, {});
+  }
   getMatch(matchId: string): Promise<MatchView> {
     return this.call(`/api/matches/${encodeURIComponent(matchId)}`);
   }
@@ -173,18 +181,21 @@ export class OnlineClient {
   /**
    * Subscribe to a match; reconnects with backoff until `close()`. With
    * `since` (the revision on screen), each (re)connection's first update
-   * carries the events missed meanwhile.
+   * carries the events missed meanwhile. `onGone` fires when the server
+   * deletes the match (its lobby's creator left).
    */
   subscribe(
     matchId: string,
     onUpdate: (match: MatchView, events: GameEvent[]) => void,
     onStatus: (connected: boolean) => void,
     since?: () => number,
+    onGone?: () => void,
   ): () => void {
     return this.socket(
       (ws) => ws.send(JSON.stringify({ type: "subscribe", matchId, ...(since ? { since: since() } : {}) } satisfies ClientMessage)),
       (msg) => {
         if (msg.type === "match_update" && msg.match.matchId === matchId) onUpdate(msg.match, msg.events);
+        else if (msg.type === "match_deleted" && msg.matchId === matchId) onGone?.();
       },
       onStatus,
     );
