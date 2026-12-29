@@ -124,3 +124,24 @@ test("a debug command while a computer is thinking does not stall the game", asy
   await expect(page.locator(".round")).toHaveText(/Round [2-9]/, { timeout: 30_000 });
   expect(errors).toEqual([]);
 });
+
+test("Skip to my turn appears while a computer acts and hides once pressed", async ({ page }) => {
+  // Hold every AI reply for 2 s so the button is reliably on screen.
+  await wrapAiWorker(
+    page,
+    `const reply = self.postMessage.bind(self);
+    self.postMessage = (m) => setTimeout(() => reply(m), 2000);`,
+  );
+  await startTwoComputerGame(page);
+
+  // While a computer acts, the skip button is visible in the turn line.
+  const skip = page.getByRole("button", { name: /Skip to my turn/ });
+  await expect(skip).toBeVisible({ timeout: 15_000 });
+
+  // Pressing it hides the button (fast-forward is now on).
+  await skip.click();
+  await expect(skip).toHaveCount(0);
+
+  // The game keeps playing.
+  await expect(page.locator(".round")).toHaveText(/Round [1-9]/, { timeout: 30_000 });
+});

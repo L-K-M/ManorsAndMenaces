@@ -182,6 +182,9 @@
           {/each}
         </ol>
       {/if}
+      {#if session.transport.kind === "local" && actor && !session.isHuman(actor) && !session.fastForwardAi}
+        <button class="ghost skip-ai" onclick={() => session.skipAiPacing()}><ToolIcon name="fast-forward" size={14} /> {t("status.skip_to_my_turn")}</button>
+      {/if}
     </div>
   {/if}
 
@@ -366,6 +369,17 @@
     letter-spacing: 0.06em;
     text-transform: uppercase;
     opacity: 0.75;
+  }
+  .skip-ai {
+    flex: none;
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: 28px;
+    padding: 0.1rem 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 600;
   }
   .stepper {
     display: flex;

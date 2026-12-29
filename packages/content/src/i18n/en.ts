@@ -239,6 +239,7 @@ export const EN: Record<string, string> = {
   "status.waiting_device": "Waiting for {name} to take the device…",
   "status.thinking": "{name} is thinking…",
   "status.waiting_remote": "Waiting for {name}…",
+  "status.skip_to_my_turn": "Skip to my turn",
   "status.trades_left": "{count} left",
   "status.decision": "A decision is needed…",
   "status.no_banners": "You have no Banners.",

@@ -129,6 +129,8 @@ export class GameSession {
   readonly missedPlays: readonly PlayNotice[];
   /** The last autosave failed (e.g. storage blocked); the UI offers Export instead. */
   autosaveFailed = $state(false);
+  /** Skip the pacing beat before AI moves ("Skip to my turn"). Cleared when a human turn starts. */
+  fastForwardAi = $state(false);
 
   private commandHistory: GameCommand[] = [];
   private readonly audioPlayerIds: readonly PlayerId[];
@@ -453,6 +455,8 @@ export class GameSession {
       // Hot-seat privacy curtain between different humans (§56.1).
       const view = { viewerId: this.viewerId, curtainFor: this.curtainFor };
       this.setView(nextView(this.privacyMode(), view, actor, this.isHuman(actor), state.activePlayerId));
+      // "Skip to my turn" lasts until a human seat acts.
+      if (actor && this.isHuman(actor)) this.fastForwardAi = false;
       if (actor && !this.isHuman(actor)) this.scheduleAi();
       else if (actor) this.expireAiNotice();
     } else if (events.some((e) => e.type === "turn_started" && e.playerId === this.onlinePlayerId)) {
@@ -462,6 +466,17 @@ export class GameSession {
 
   revealForCurtain(): void {
     this.setView(revealView({ viewerId: this.viewerId, curtainFor: this.curtainFor }));
+  }
+
+  /** "Skip to my turn": drop the pacing beat before AI moves until a human turn starts. */
+  skipAiPacing(): void {
+    this.fastForwardAi = true;
+    // Wake a step that is already waiting out its beat.
+    if (this.aiWake) {
+      const wake = this.aiWake;
+      this.aiWake = null;
+      wake();
+    }
   }
 
   private scheduleAi(delayMs = 0): void {
@@ -522,7 +537,7 @@ export class GameSession {
     if (!step) return null;
     devlog("ai", `${seat?.displayName ?? actor} (${level}) chose ${step.command.type}`, step.command);
 
-    const wait = aiPaceDelayMs(aiStepPace(step), animationScale()) - (performance.now() - started);
+    const wait = this.fastForwardAi ? 0 : aiPaceDelayMs(aiStepPace(step), animationScale()) - (performance.now() - started);
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     // Checked last, right before the move is shown: a card played a moment
     // ago may still be waiting for the viewer's OK.
