@@ -30,6 +30,8 @@ import { BASE_NEED, planExpansion } from "./expansion.js";
 export const WEIGHTS = {
   renown: 8,
   nextHarvest: 1.2,
+  /** The player's hand (its best few cards), so a personality can value cards more or less. */
+  hand: 1,
   questProgress: 1.5,
   /** Per Renown of the player's own Sealed Charge, times their progress toward it (§27A). */
   chargeProgress: 2,
@@ -330,8 +332,11 @@ export function handValue(ctx: RulesContext, state: GameState, playerId: PlayerI
   return worths.slice(0, VALUED_CARDS).reduce((a, b) => a + b, 0);
 }
 
+/** The evaluator's weights; personalities override individual entries (see `personalities.ts`). */
+export type AiWeights = typeof WEIGHTS;
+
 /** Value of the state for `playerId` (higher is better). */
-export function evaluate(ctx: RulesContext, state: GameState, playerId: PlayerId): number {
+export function evaluate(ctx: RulesContext, state: GameState, playerId: PlayerId, weights: AiWeights = WEIGHTS): number {
   const p = state.players[playerId];
   if (!p) return -Infinity;
   if (state.status === "finished") return state.winnerId === playerId ? WEIGHTS.win : -WEIGHTS.win;
@@ -399,25 +404,25 @@ export function evaluate(ctx: RulesContext, state: GameState, playerId: PlayerId
   const insured = insurancePolicyOf(ctx, state, playerId) ? 1 : 0;
 
   return (
-    WEIGHTS.renown * renown +
-    WEIGHTS.nextHarvest * harvestValue -
-    WEIGHTS.denial * opponentHarvest +
-    WEIGHTS.stock * stock +
-    WEIGHTS.questProgress * quest +
-    WEIGHTS.chargeProgress * charge +
-    WEIGHTS.networkReach * 0.25 * reach +
-    WEIGHTS.buildOptions * Math.min(buildOptions, 2) +
-    WEIGHTS.expansion * expansion +
-    WEIGHTS.diversity * 0.5 * diversity +
-    handValue(ctx, state, playerId) +
-    WEIGHTS.insurance * insured +
-    WEIGHTS.menacePressureOnOpponents * opponents -
-    WEIGHTS.rivalRoutes * rivalRoutes -
-    WEIGHTS.rivalCards * rivalCards -
-    WEIGHTS.rivalRenown * rivalRenown -
-    WEIGHTS.rivalStock * rivalStock -
-    WEIGHTS.menacePressureOnSelf * menacePressure(ctx, state, playerId) -
-    WEIGHTS.wasted * 0.3 * wasted -
+    weights.renown * renown +
+    weights.nextHarvest * harvestValue -
+    weights.denial * opponentHarvest +
+    weights.stock * stock +
+    weights.questProgress * quest +
+    weights.chargeProgress * charge +
+    weights.networkReach * 0.25 * reach +
+    weights.buildOptions * Math.min(buildOptions, 2) +
+    weights.expansion * expansion +
+    weights.diversity * 0.5 * diversity +
+    weights.hand * handValue(ctx, state, playerId) +
+    weights.insurance * insured +
+    weights.menacePressureOnOpponents * opponents -
+    weights.rivalRoutes * rivalRoutes -
+    weights.rivalCards * rivalCards -
+    weights.rivalRenown * rivalRenown -
+    weights.rivalStock * rivalStock -
+    weights.menacePressureOnSelf * menacePressure(ctx, state, playerId) -
+    weights.wasted * 0.3 * wasted -
     0.5 * opponentRenown
   );
 }

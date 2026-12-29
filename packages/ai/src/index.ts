@@ -36,13 +36,15 @@ import {
 } from "@manors-menaces/rules";
 import { mainPhaseCandidates } from "./candidates.js";
 import { chargeBannerBonus, pickCharge, wantsRecommission } from "./charges.js";
-import { CARD_GOAL_HAND, cardWorth, evaluate, foresightWorth, resourceNeeds } from "./evaluate.js";
+import { CARD_GOAL_HAND, cardWorth, evaluate, foresightWorth, resourceNeeds, WEIGHTS, type AiWeights } from "./evaluate.js";
 import { counterChance, counteredOutcome } from "./hidden.js";
 import { regionOccupancy, siteValue } from "./expansion.js";
+import { personalityWeights } from "./personalities.js";
 
-export { evaluate, resourceNeeds, WEIGHTS } from "./evaluate.js";
+export { evaluate, resourceNeeds, WEIGHTS, type AiWeights } from "./evaluate.js";
 export { planExpansion, type ExpansionPlan } from "./expansion.js";
 export { mainPhaseCandidates, spareResource } from "./candidates.js";
+export { personalityWeights, RIVAL_PLAYSTYLES, type WeightOverrides } from "./personalities.js";
 
 export type AiLevel = "easy" | "normal" | "hard";
 
@@ -51,6 +53,18 @@ export interface AiOptions {
   rng: GameRng;
   /** Safety cap on main-phase actions per turn. */
   maxActionsPerTurn?: number;
+  /**
+   * Named rival (content `RIVALS` id) whose play style overrides some
+   * evaluator weights, so rivals at the same level do not all play alike.
+   * Unknown or absent ids mean the default weights.
+   */
+  rivalId?: string | undefined;
+}
+
+/** The evaluator weights for these options: the defaults plus the rival's overrides. */
+function resolveWeights(opts: AiOptions): AiWeights {
+  const overrides = personalityWeights(opts.rivalId);
+  return overrides ? { ...WEIGHTS, ...overrides } : WEIGHTS;
 }
 
 let seq = 0;
@@ -101,13 +115,13 @@ export function chooseAction(engine: RulesEngine, state: GameState, playerId: Pl
       return chargeId ? { type: "choose_charge", chargeId } : null;
     }
     case "main":
-      return chooseMainAction(engine, state, playerId, opts);
+      return chooseMainAction(engine, state, playerId, opts, resolveWeights(opts));
   }
 }
 
 // ------------------------------------------------------------------ main phase
 
-function chooseMainAction(engine: RulesEngine, fullState: GameState, playerId: PlayerId, opts: AiOptions): CommandIntent {
+function chooseMainAction(engine: RulesEngine, fullState: GameState, playerId: PlayerId, opts: AiOptions, weights: AiWeights): CommandIntent {
   const ctx = engine.ctx;
   // Plan only on what this player may know (§105): rivals' hands, the draw
   // pile and the RNG state are hidden, so no choice can depend on them.
@@ -122,7 +136,7 @@ function chooseMainAction(engine: RulesEngine, fullState: GameState, playerId: P
   // its turn (it falls back to ending the phase).
   if (opts.level !== "easy" && wantsRecommission(ctx, fullState, playerId)) return { type: "recommission_charge" };
 
-  const baseline = evaluate(ctx, state, playerId);
+  const baseline = evaluate(ctx, state, playerId, weights);
   const candidates = mainPhaseCandidates(ctx, state, playerId, { menaces: opts.level !== "easy" || opts.rng.nextInt(3) === 0, cards: true });
   const scored: { intent: CommandIntent; score: number }[] = [];
   for (const intent of candidates) {
@@ -133,8 +147,8 @@ function chooseMainAction(engine: RulesEngine, fullState: GameState, playerId: P
     const tradeLike = intent.type === "trade" || (intent.type === "play_card" && TRADING_EFFECTS.has(intent.target.effect));
     const lookAhead = opts.level !== "easy" && (tradeLike || (opts.level === "hard" && intent.type !== "claim_quest"));
     const judge = (result: GameState): number => {
-      const score = evaluate(ctx, result, playerId);
-      return lookAhead ? Math.max(score, bestFollowUp(engine, result, playerId)) : score;
+      const score = evaluate(ctx, result, playerId, weights);
+      return lookAhead ? Math.max(score, bestFollowUp(engine, result, playerId, weights)) : score;
     };
     // Every outcome is equally likely (see `outcomes`).
     let score = results.reduce((sum, result) => sum + judge(result), 0) / results.length;
@@ -194,7 +208,7 @@ function outcomes(engine: RulesEngine, state: GameState, playerId: PlayerId, int
   return [...struck.values()];
 }
 
-function bestFollowUp(engine: RulesEngine, state: GameState, playerId: PlayerId): number {
+function bestFollowUp(engine: RulesEngine, state: GameState, playerId: PlayerId, weights: AiWeights): number {
   let best = -Infinity;
   // Follow-ups never play cards, and finding the playable ones is the costliest
   // part of getLegalActions (Transmutation Magic alone has 110 targets to
@@ -206,7 +220,7 @@ function bestFollowUp(engine: RulesEngine, state: GameState, playerId: PlayerId)
   );
   for (const intent of candidates) {
     const r = engine.applyCommand(state, asCommand(state, playerId, intent));
-    if (r.accepted && r.newState) best = Math.max(best, evaluate(engine.ctx, r.newState, playerId));
+    if (r.accepted && r.newState) best = Math.max(best, evaluate(engine.ctx, r.newState, playerId, weights));
   }
   return best;
 }

@@ -507,7 +507,7 @@ export class GameSession {
     let intent: CommandIntent | null = null;
     let failure: unknown = null;
     try {
-      const decision = await this.ai.choose({ mapId: this.mapId, state, playerId: actor, level, rngState: this.aiRngState });
+      const decision = await this.ai.choose({ mapId: this.mapId, state, playerId: actor, level, rivalId: seat?.rivalId, rngState: this.aiRngState });
       this.aiRngState = decision.rngState;
       intent = decision.intent;
     } catch (err) {
