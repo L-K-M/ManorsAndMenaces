@@ -599,6 +599,8 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
   interface Subscriber {
     userId: string;
     mode: SocketMode;
+    /** When this socket connected; notices sent after that went into it. */
+    connectedAt: number;
     /** When the last ping went out; background connections are pinged on their own schedule. */
     lastPingAt: number;
     matches: Set<string>;
@@ -647,13 +649,31 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
     return Promise.all(pushes).then((results) => results.some(Boolean) || emailOk);
   };
   /**
-   * Resolves a user's unconfirmed notices once no socket of theirs is open:
-   * confirmed when a later ping was answered, else handed over by push/email
-   * now — the socket is gone (closed, or dropped by the heartbeat after
-   * missing its ping), so the send into it reached nobody.
+   * Resolves a user's unconfirmed notices. `goodbye` is the socket that just
+   * closed cleanly (any close code but 1006): the client sent a close frame, so
+   * it was alive after everything sent into that socket and those notices
+   * were delivered — someone who looked at the game and then closed the tab
+   * gets no second notice. 1006 means no close frame arrived (a dead line, or
+   * the heartbeat's terminate after a missed ping), so those notices are
+   * handed over by push/email below, once no socket of the user is open, and
+   * only the ones still due.
    */
-  const settleUnconfirmed = (userId: string): void => {
+  const settleUnconfirmed = (userId: string, goodbye: Subscriber | null): void => {
     if (closing) return;
+    if (goodbye) {
+      const pending = unconfirmed.get(userId);
+      if (pending) {
+        for (const [key, entry] of pending) {
+          // Sent into this socket (it was connected then) and the client said
+          // goodbye afterwards: the frames before the close frame arrived.
+          if (entry.sentAt >= goodbye.connectedAt) {
+            pending.delete(key);
+            entry.resolve(true);
+          }
+        }
+        if (pending.size === 0) unconfirmed.delete(userId);
+      }
+    }
     if ([...subs.values()].some((s) => s.userId === userId)) return; // another socket may still confirm
     const pending = unconfirmed.get(userId);
     if (!pending) return;
@@ -722,7 +742,7 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
     }
     const mode: SocketMode = url.searchParams.get("mode") === "background" ? "background" : "app";
     wss.handleUpgrade(req, socket, head, (ws) => {
-      const sub: Subscriber = { userId: user.id, mode, lastPingAt: Date.now(), matches: new Set(), messages: new TokenBucket(WS_MESSAGES_PER_SECOND, WS_MESSAGE_BURST), alive: true };
+      const sub: Subscriber = { userId: user.id, mode, connectedAt: Date.now(), lastPingAt: Date.now(), matches: new Set(), messages: new TokenBucket(WS_MESSAGES_PER_SECOND, WS_MESSAGE_BURST), alive: true };
       subs.set(ws, sub);
       if (mode === "app") presenceChanged(user.id);
       const hello: ServerMessage = { type: "hello", userId: user.id };
@@ -787,10 +807,12 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
         } else if (msg.type === "unsubscribe") sub.matches.delete(msg.matchId);
         else if (msg.type === "ping") ws.send(JSON.stringify({ type: "hello", userId: sub.userId } satisfies ServerMessage));
       });
-      ws.on("close", () => {
+      ws.on("close", (code) => {
         subs.delete(ws);
         if (mode === "app") presenceChanged(user.id);
-        settleUnconfirmed(user.id);
+        // 1006 means no close frame arrived (a dead line or a terminate);
+        // anything else is the client saying goodbye while alive.
+        settleUnconfirmed(user.id, code === 1006 ? null : sub);
       });
     });
   });
@@ -827,9 +849,10 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
   // failed (the opposite crash window from the service's send-then-remember).
   // A send over a socket is only provisional: a half-open socket (a phone that
   // lost its network) accepts it but never answers a ping, so it counts only
-  // once a later ping is answered; the socket's close hands the notice to
-  // push/email instead. Someone really looking at the game answers pings, so
-  // they get no second notice.
+  // once a later ping is answered or the socket closes cleanly (a goodbye);
+  // a dead line (close code 1006) hands the notice to push/email instead.
+  // Someone really looking at the game answers pings or says goodbye, so they
+  // get no second notice.
   service.notify =
     opts.notify ??
     ((userId, notice) => {

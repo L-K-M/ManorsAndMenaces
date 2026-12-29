@@ -231,8 +231,7 @@ export class EmailNotices {
     return given.length === expected.length && timingSafeEqual(given, expected);
   }
 
-  /** Emails a notice to the guest, if they confirmed an address. Never throws. */
-  /** Queues the turn email; true when a confirmed address took it. */
+  /** Queues the turn email; true when a confirmed address took it. Never throws. */
   notify(userId: string, notice: MatchNotice): boolean {
     const row = this.store.emailAddress(userId);
     if (!row?.confirmed_at) return false;

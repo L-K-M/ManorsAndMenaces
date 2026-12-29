@@ -149,6 +149,37 @@ async function playUntil(matchId: string, byPlayer: Record<string, GuestSessionR
   throw new Error("playUntil: the condition was never reached");
 }
 
+/** Two guests, Bob's push subscription at `endpoint`. */
+async function guestsWithPush(endpoint: string): Promise<{ alice: GuestSessionResponse; bob: GuestSessionResponse }> {
+  const alice = await guest("Alice");
+  const bob = await guest("Bob");
+  expect((await api(`/api/push/subscribe`, bob.token, { endpoint, keys: browserKeys().keys })).status).toBe(200);
+  return { alice, bob };
+}
+
+/** A two-player match between the two guests. */
+async function createMatch(alice: GuestSessionResponse, bob: GuestSessionResponse): Promise<{ matchId: string; byPlayer: Record<string, GuestSessionResponse>; bobPlayer: string }> {
+  const created = await api<{ matchId: string; inviteCode: string }>(`/api/matches`, alice.token, { displayName: "Alice", seatCount: 2, rulesetName: "standard" });
+  await api(`/api/matches/join`, bob.token, { inviteCode: created.data.inviteCode, displayName: "Bob" });
+  const matchId = created.data.matchId;
+  const alicePlayer = (await api<MatchView>(`/api/matches/${matchId}`, alice.token)).data.youAre as string;
+  const bobPlayer = (await api<MatchView>(`/api/matches/${matchId}`, bob.token)).data.youAre as string;
+  const byPlayer: Record<string, GuestSessionResponse> = { [alicePlayer]: alice, [bobPlayer]: bob };
+  return { matchId, byPlayer, bobPlayer };
+}
+
+/** A normal WebSocket client (its library answers pings and can say goodbye). */
+async function liveSocket(token: string): Promise<{ ws: WebSocket; notices: MatchNotice[] }> {
+  const ws = new WebSocket(`${base.replace("http", "ws")}/api/ws?token=${encodeURIComponent(token)}`);
+  await new Promise<void>((r) => ws.on("open", () => r()));
+  const notices: MatchNotice[] = [];
+  ws.on("message", (raw) => {
+    const msg = JSON.parse(String(raw)) as ServerMessage;
+    if (msg.type === "notice") notices.push(msg.notice);
+  });
+  return { ws, notices };
+}
+
 /** For "nothing more arrives": give stragglers time to show up. */
 const settle = (ms = 200) => new Promise((r) => setTimeout(r, ms));
 /** For "this arrives": poll instead of guessing how long delivery takes. */
@@ -274,5 +305,52 @@ describe("notices during a silent socket (a phone that lost its network)", () =>
     expect(pushes.filter((p) => p.url === endpoint)).toHaveLength(0);
     await waitFor(() => app.store.sentNotice(matchId, bobPlayer, "your_turn", view.revision)?.sent_at != null);
     ws.close();
+  }, 30_000);
+});
+
+describe("goodbye versus dead line (the close code says which)", () => {
+  it("a clean close (1000) before any ping counts as delivered: no push, sent remembered", async () => {
+    await start(10_000); // no ping goes out during this test
+    const endpoint = "https://fcm.googleapis.com/fcm/send/goodbye-1000";
+    const { alice, bob } = await guestsWithPush(endpoint);
+    const live = await liveSocket(bob.token);
+    const { matchId, byPlayer, bobPlayer } = await createMatch(alice, bob);
+    const view = await playUntil(matchId, byPlayer, (v) => actorOf(v.state as GameState) === bobPlayer);
+    await waitFor(() => live.notices.some((n) => n.kind === "your_turn"));
+    live.ws.close(1000); // looked at the game, thought "later", closed the tab
+    await waitFor(() => app.store.sentNotice(matchId, bobPlayer, "your_turn", view.revision)?.sent_at != null);
+    await settle(500);
+    expect(pushes.filter((p) => p.url === endpoint)).toHaveLength(0);
+  }, 30_000);
+
+  it("a destroyed TCP connection (1006, no close frame) still hands the notice over by push", async () => {
+    await start(10_000);
+    const endpoint = "https://fcm.googleapis.com/fcm/send/dead-line";
+    const { alice, bob } = await guestsWithPush(endpoint);
+    const raw = await silentSocket(bob.token);
+    const { matchId, byPlayer, bobPlayer } = await createMatch(alice, bob);
+    const view = await playUntil(matchId, byPlayer, (v) => actorOf(v.state as GameState) === bobPlayer);
+    raw.destroy(); // no close frame: the server sees 1006
+    await waitFor(() => pushes.some((p) => p.url === endpoint), 5_000);
+    await waitFor(() => app.store.sentNotice(matchId, bobPlayer, "your_turn", view.revision)?.sent_at != null);
+    expect(pushes.filter((p) => p.url === endpoint)).toHaveLength(1);
+  }, 30_000);
+
+  it("two sockets of one user: the dead one drops first, the living one's goodbye still counts as delivered", async () => {
+    await start(10_000);
+    const endpoint = "https://fcm.googleapis.com/fcm/send/two-sockets";
+    const { alice, bob } = await guestsWithPush(endpoint);
+    const live = await liveSocket(bob.token);
+    const raw = await silentSocket(bob.token); // a second connection that never pongs
+    const { matchId, byPlayer, bobPlayer } = await createMatch(alice, bob);
+    const view = await playUntil(matchId, byPlayer, (v) => actorOf(v.state as GameState) === bobPlayer);
+    await waitFor(() => live.notices.some((n) => n.kind === "your_turn"));
+    raw.destroy(); // 1006, but the living socket is still open: nothing is pushed yet
+    await settle(300);
+    expect(pushes.filter((p) => p.url === endpoint)).toHaveLength(0);
+    live.ws.close(1001); // going away, cleanly
+    await waitFor(() => app.store.sentNotice(matchId, bobPlayer, "your_turn", view.revision)?.sent_at != null);
+    await settle(500);
+    expect(pushes.filter((p) => p.url === endpoint)).toHaveLength(0);
   }, 30_000);
 });
