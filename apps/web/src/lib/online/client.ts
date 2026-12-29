@@ -25,6 +25,10 @@ import type { Transport } from "../game/session.svelte.js";
 
 const KEY = "mm.online.v1";
 
+// WebSocket readyState values, as named constants because tests stub the class.
+const WS_CONNECTING = 0;
+const WS_OPEN = 1;
+
 interface Saved {
   serverUrl: string;
   token: string | null;
@@ -234,9 +238,27 @@ export class OnlineClient {
         delay = Math.min(delay * 2, 10_000);
       };
     };
+    const doc = typeof document === "undefined" ? undefined : document;
+    // Backoff alone can leave a phone waiting up to 10 s after its network
+    // comes back, or a hidden tab after it is shown again: reconnect at once
+    // then, unless a socket is already connecting or open.
+    const wake = (): void => {
+      if (closed) return;
+      if (ws && (ws.readyState === WS_CONNECTING || ws.readyState === WS_OPEN)) return;
+      if (timer) clearTimeout(timer);
+      delay = 500;
+      open();
+    };
+    const onVisible = (): void => {
+      if (doc?.visibilityState === "visible") wake();
+    };
+    globalThis.addEventListener("online", wake);
+    doc?.addEventListener("visibilitychange", onVisible);
     open();
     return () => {
       closed = true;
+      globalThis.removeEventListener("online", wake);
+      doc?.removeEventListener("visibilitychange", onVisible);
       if (timer) clearTimeout(timer);
       ws?.close();
     };
