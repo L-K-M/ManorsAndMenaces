@@ -279,14 +279,20 @@ export class OnlineClient {
   }
 }
 
-/** Statuses that mean "try again later" (proxy or server down), not a verdict. */
-const RETRYABLE_STATUS = new Set([502, 503, 504]);
+/**
+ * Statuses that mean "try again later", not a verdict: the request may have
+ * been committed before the server died (500) or a proxy refused it (502-504).
+ * Retrying the same command ids is safe — the server treats them
+ * idempotently (§60).
+ */
+const RETRYABLE_STATUS = new Set([500, 502, 503, 504]);
 
 /**
  * The session's transport for an online match. A definitive HTTP answer is
  * reported as itself (so the UI can say what happened and the session does not
  * retry it); only a lost connection or a retryable status becomes NETWORK,
- * which the session retries idempotently (§60).
+ * which the session retries idempotently (§60). A 429 becomes RATE_LIMITED,
+ * which the session retries with a longer pause.
  */
 export function onlineTransport(client: OnlineClient, matchId: string, onClose: () => void): Transport {
   return {
@@ -299,6 +305,17 @@ export function onlineTransport(client: OnlineClient, matchId: string, onClose: 
       } catch (e) {
         if (e instanceof ApiError) {
           if (RETRYABLE_STATUS.has(e.status)) return { ok: false, code: "NETWORK" };
+          if (e.status === 429) return { ok: false, code: "RATE_LIMITED" };
+          if (e.code === "COMMAND_ID_CONFLICT") {
+            // §60: a rejected batch reloads the authoritative state, but the
+            // 409 carries none — fetch the match so the reload really happens.
+            try {
+              const m = await client.getMatch(matchId);
+              if (m.state) return { ok: false, code: e.code, state: m.state };
+            } catch {
+              // Report the conflict without a state; the socket still delivers one.
+            }
+          }
           return { ok: false, code: e.code ?? (e.status === 401 ? "INVALID_SESSION" : `HTTP_${e.status}`) };
         }
         // fetch itself failed: no connection, DNS, CORS, aborted.

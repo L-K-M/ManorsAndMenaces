@@ -256,9 +256,10 @@
         if (m.state) session.receiveRemote(m.state, events);
       },
       // A lost socket is a status of its own, not an error: it must not
-      // overwrite (or be cleared with) a real rejection shown meanwhile.
+      // overwrite (or be cleared with) a real rejection shown meanwhile. Only
+      // the "check your connection" message comes down when the socket is back.
       (connected) => {
-        if (session) session.reconnecting = !connected;
+        if (session) session.onSocketStatus(connected);
       },
       // Each (re)connection asks for the moves made since what is on screen.
       revision,

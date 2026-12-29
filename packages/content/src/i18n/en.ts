@@ -369,6 +369,7 @@ export const EN: Record<string, string> = {
   "error.INVALID_COMMAND": "Invalid action.",
   "error.REVISION_MISMATCH": "The game moved on — reloading.",
   "error.NETWORK": "Could not reach the server. Check your connection.",
+  "error.RATE_LIMITED": "The server is busy right now; that move was not saved.",
   "error.INVALID_SESSION": "Your session on the server expired. Reopen the match from the lobby.",
   "error.COMMAND_ID_CONFLICT": "That move was already recorded differently; the match has been reloaded.",
   "error.DUPLICATE_COMMAND_ID": "That batch repeats a move id.",

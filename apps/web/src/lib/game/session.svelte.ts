@@ -371,10 +371,14 @@ export class GameSession {
     const base = this.authoritative.revision;
     try {
       let res = await this.transport.submit(batch, base);
-      // A network failure may hide a committed batch: retry the same command
-      // ids, which the server treats idempotently (§60), before giving up.
-      for (let attempt = 1; !res.ok && res.code === "NETWORK" && attempt <= 3 && !this.destroyed; attempt++) {
-        await new Promise((r) => setTimeout(r, 800 * attempt));
+      // A network failure (or a 500 from a server that died mid-commit) may
+      // hide a committed batch: retry the same command ids, which the server
+      // treats idempotently (§60), before giving up. A 429 asks for a longer
+      // pause. Only then is the failure shown.
+      for (let attempt = 1; attempt <= 3 && !this.destroyed; attempt++) {
+        if (res.ok || (res.code !== "NETWORK" && res.code !== "RATE_LIMITED")) break;
+        const pause = res.code === "RATE_LIMITED" ? 3_000 * attempt : 800 * attempt;
+        await new Promise((r) => setTimeout(r, pause));
         res = await this.transport.submit(batch, base);
       }
       devlog("network", `submitted ${batch.length} command(s) via ${this.transport.kind}`, res.ok ? { revision: res.state.revision } : res);
@@ -405,6 +409,16 @@ export class GameSession {
       this.busy = false;
       this.inFlight = 0;
     }
+  }
+
+  /**
+   * Online: the match socket's status. A lost connection is a status, not a
+   * verdict — once the socket is back, its "check your connection" message
+   * comes down; a real refusal stays.
+   */
+  onSocketStatus(connected: boolean): void {
+    this.reconnecting = !connected;
+    if (connected && this.error === t("error.NETWORK")) this.error = null;
   }
 
   /** Online: a server push with new state from another player's action. */

@@ -45,13 +45,36 @@ describe("onlineTransport error mapping", () => {
   });
 
   it("keeps NETWORK only for a lost connection or a retryable status", async () => {
-    const retryable = await onlineTransport(submitThat(() => Promise.reject(new ApiError(503, "down"))), "m", () => {}).submit([], 1);
-    expect(retryable).toEqual({ ok: false, code: "NETWORK" });
+    for (const status of [500, 502, 503, 504]) {
+      const retryable = await onlineTransport(submitThat(() => Promise.reject(new ApiError(status, "down"))), "m", () => {}).submit([], 1);
+      expect(retryable).toEqual({ ok: false, code: "NETWORK" });
+    }
     const lost = await onlineTransport(submitThat(() => Promise.reject(new TypeError("fetch failed"))), "m", () => {}).submit([], 1);
     expect(lost).toEqual({ ok: false, code: "NETWORK" });
-    // A 429 is a verdict ("slow down"), not "try again": it must not be retried.
+  });
+
+  it("maps a 429 to RATE_LIMITED, which the session retries with a longer pause", async () => {
     const limited = await onlineTransport(submitThat(() => Promise.reject(new ApiError(429, "slow down"))), "m", () => {}).submit([], 1);
-    expect(limited).toEqual({ ok: false, code: "HTTP_429" });
+    expect(limited).toEqual({ ok: false, code: "RATE_LIMITED" });
+  });
+
+  it("reloads the match on a COMMAND_ID_CONFLICT 409, so 'reloaded' is true", async () => {
+    const state = { revision: 9 } as never;
+    const client = {
+      submit: () => Promise.reject(new ApiError(409, "conflict", "COMMAND_ID_CONFLICT")),
+      getMatch: async () => ({ state, revision: 9 }),
+    } as unknown as OnlineClient;
+    const res = await onlineTransport(client, "m", () => {}).submit([], 1);
+    expect(res).toEqual({ ok: false, code: "COMMAND_ID_CONFLICT", state });
+  });
+
+  it("still reports COMMAND_ID_CONFLICT when the reload fetch fails", async () => {
+    const client = {
+      submit: () => Promise.reject(new ApiError(409, "conflict", "COMMAND_ID_CONFLICT")),
+      getMatch: () => Promise.reject(new TypeError("fetch failed")),
+    } as unknown as OnlineClient;
+    const res = await onlineTransport(client, "m", () => {}).submit([], 1);
+    expect(res).toEqual({ ok: false, code: "COMMAND_ID_CONFLICT" });
   });
 });
 
@@ -128,6 +151,57 @@ describe("GameSession online submit feedback", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("really reloads the match state a COMMAND_ID_CONFLICT carries", async () => {
+    const probe = onlineSession(async () => ({ ok: false, code: "NETWORK" }));
+    const fresh = { ...probe.authoritative, revision: probe.authoritative.revision + 2 };
+    let calls = 0;
+    const session = onlineSession(async () => {
+      calls += 1;
+      return { ok: false, code: "COMMAND_ID_CONFLICT", state: fresh };
+    });
+    const ok = await session.perform({ type: "end_turn" });
+    expect(ok).toBe(false);
+    expect(calls).toBe(1); // a conflict is a verdict: not retried
+    expect(session.authoritative.revision).toBe(fresh.revision);
+    expect(session.error).toBe(t("error.COMMAND_ID_CONFLICT"));
+  });
+
+  it("retries RATE_LIMITED with a longer pause, then shows it", async () => {
+    vi.useFakeTimers();
+    try {
+      let calls = 0;
+      const session = onlineSession(async () => {
+        calls += 1;
+        return { ok: false, code: "RATE_LIMITED" };
+      });
+      const pending = session.perform({ type: "end_turn" });
+      // 3s + 6s + 9s of pauses between the four attempts.
+      await vi.advanceTimersByTimeAsync(20_000);
+      const ok = await pending;
+      expect(ok).toBe(false);
+      expect(calls).toBe(4);
+      expect(session.error).toBe(t("error.RATE_LIMITED"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("takes down only the network message when the socket is back", async () => {
+    const session = onlineSession(async () => ({ ok: false, code: "NETWORK" }));
+    session.error = t("error.NETWORK");
+    session.onSocketStatus(false);
+    expect(session.reconnecting).toBe(true);
+    expect(session.error).toBe(t("error.NETWORK")); // a real refusal is not clobbered
+    session.onSocketStatus(true);
+    expect(session.reconnecting).toBe(false);
+    expect(session.error).toBeNull();
+
+    session.error = t("error.SERVER_REJECTED", { code: "HTTP_403" });
+    session.onSocketStatus(false);
+    session.onSocketStatus(true);
+    expect(session.error).toBe(t("error.SERVER_REJECTED", { code: "HTTP_403" })); // stays
   });
 
   it("shows the sending indicator while its own batch is in flight", async () => {
