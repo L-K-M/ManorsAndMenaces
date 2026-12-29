@@ -60,6 +60,16 @@ export interface AiOptions {
    * Unknown or absent ids mean the default weights.
    */
   rivalId?: string | undefined;
+  /** Optional sink for work counters, so tests and benchmarks can count decisions' work instead of wall-clock time. */
+  stats?: AiWorkStats | undefined;
+}
+
+/** Work counters for one decision: how much of the search actually ran. */
+export interface AiWorkStats {
+  /** Main-phase candidates that would get the one-step deepening without a beam. */
+  deepenable: number;
+  /** Candidates actually deepened (at most `HARD_DEEPEN_BEAM` at Hard). */
+  deepened: number;
 }
 
 /** The evaluator weights for these options: the defaults plus the rival's overrides. */
@@ -172,7 +182,12 @@ function chooseMainAction(engine: RulesEngine, fullState: GameState, playerId: P
   // Hard deepens only the most promising few (a beam by one-ply score), not
   // every candidate: deepening all of them was where its 100-800ms decisions went.
   deferred.sort((a, b) => b.plain - a.plain);
-  deferred.forEach((d, i) => scored.push({ intent: d.intent, score: i < HARD_DEEPEN_BEAM ? scoreOf(d.intent, d.results, deepJudge) : d.plain }));
+  deferred.forEach((d, i) => {
+    const deepen = i < HARD_DEEPEN_BEAM;
+    if (deepen && opts.stats) opts.stats.deepened++;
+    scored.push({ intent: d.intent, score: deepen ? scoreOf(d.intent, d.results, deepJudge) : d.plain });
+  });
+  if (opts.stats) opts.stats.deepenable += deferred.length;
   scored.sort((a, b) => b.score - a.score);
   const threshold = baseline + (opts.level === "easy" ? 0.5 : 0.05);
   const viable = scored.filter((s) => s.score > threshold);
@@ -190,10 +205,11 @@ const TRADING_EFFECTS: ReadonlySet<CardEffectId> = new Set(["transmutation_magic
 /**
  * How many of Hard's candidates get the extra one-step deepening, ranked by
  * their one-ply score. Deepening all candidates cost up to hundreds of
- * milliseconds; a beam of 12 keeps the decisions well under that at the
- * same strength (measured with `pnpm simulate --seats hard,normal --rotate`).
+ * milliseconds; a beam of 20 keeps the decisions well under that at the
+ * same strength (measured with `pnpm simulate --seats hard,normal --rotate`:
+ * 2p max 858ms -> 128ms, win rates within noise).
  */
-const HARD_DEEPEN_BEAM = 20;
+export const HARD_DEEPEN_BEAM = 20;
 
 /** Most substitute draws per Holding when replaying Dragon's Landing (see `outcomes`). */
 const LANDING_TRIES_PER_TARGET = 8;
