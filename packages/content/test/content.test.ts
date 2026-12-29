@@ -63,6 +63,18 @@ describe("card definitions (§19, §39)", () => {
     }
     expect(content.cards.filter((c) => c.setAside).map((c) => c.id)).toEqual(["ragnarok"]);
   });
+  it("tell what happens to a burned Holding's Banners, as the engine does", () => {
+    // The engine destroys a burned Manor's Banners with it (burnManor ->
+    // removeHolding -> removeBanner; a rebuilt Manor gets a fresh Banner at
+    // home) and removes one Banner when a Stronghold is knocked back to a
+    // Manor (reduceStronghold). packages/rules/test/new-cards.test.ts proves
+    // both, and spec §19.15/§19.24/§19.26 say "burns down with its Banner".
+    // Every card that burns or reduces a Holding must say so in its rules
+    // text, or players learn the loss only after it happens.
+    for (const id of ["dragons_landing", "raiders", "siege_fireball"] as const) {
+      expect(EN[`card.${id}.rules`], `${id} rules text never mentions the Banner loss`).toMatch(/banner/i);
+    }
+  });
 });
 
 describe("standard decks by player count", () => {
