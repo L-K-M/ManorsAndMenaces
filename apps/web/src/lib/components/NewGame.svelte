@@ -234,7 +234,7 @@
         </fieldset>
       {/each}
     </fieldset>
-    <fieldset>
+    <fieldset class="island">
       <legend>{t("ui.island")}</legend>
       <select aria-label={t("ui.island")} bind:value={island}>
         <option value="">{t("ui.any_island")}</option>
@@ -242,7 +242,7 @@
       </select>
       <p class="hint">{t("ui.island_hint")}</p>
     </fieldset>
-    <fieldset>
+    <fieldset class="rules">
       <legend>{t("ui.rules")}</legend>
       <label class="rule"><input type="radio" name="mode" value="standard" bind:group={mode} /> <b>{t("ui.standard")}</b> {t("ui.cards_royal_quests_renown", { target: renownGoal("standard", count, pickedGoal).value })}</label>
       <label class="rule"><input type="radio" name="mode" value="mvp" bind:group={mode} /> <b>{t("ui.core")}</b> {t("ui.banners_building_and_the_toll", { target: renownGoal("mvp", count, pickedGoal).value })}</label>
