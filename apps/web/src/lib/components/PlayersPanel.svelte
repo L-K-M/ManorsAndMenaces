@@ -51,6 +51,17 @@
   // Cards on the table are public: any of them opens in the card viewer,
   // which touch screens can reach where a tooltip cannot.
   let viewing: CardDefId | null = $state(null);
+
+  // The viewer's own card first, so "you" is always at the top of the panel.
+  const orderedPlayers = $derived.by(() => {
+    const order = [...gs.turnOrder];
+    const viewer = session.viewerId;
+    if (viewer && order.includes(viewer)) {
+      order.splice(order.indexOf(viewer), 1);
+      order.unshift(viewer);
+    }
+    return order;
+  });
 </script>
 
 <section class="players" aria-label={t("ui.players")}>
@@ -68,19 +79,21 @@
       {text}
     </button>
   {/each}
-  {#each gs.turnOrder as pid (pid)}
+  {#each orderedPlayers as pid (pid)}
     {@const p = gs.players[pid]}
     {@const seat = session.seat(pid)}
     {@const theme = PLAYER_THEMES[seat?.color ?? 0] ?? PLAYER_THEMES[0]!}
     {@const rival = seatRival(seat)}
     {@const quip = quipFor(pid)}
     {@const renown = getRenown(session.ctx, gs, pid)}
+    {@const isYou = pid === session.viewerId}
     {#if p}
-      <article class="player" class:active={actor === pid} data-player-target={pid} style="--pc: {theme.color}; --pl: {theme.light}">
+      <article class="player" class:active={actor === pid} class:you={isYou} data-player-target={pid} style="--pc: {theme.color}; --pl: {theme.light}">
         <header>
           {#if rival}<RivalPortrait portrait={rival.portrait} {theme} size={46} title={t("ui.rival_portrait", { name: t(rival.nameKey), title: t(rival.titleKey), motto: t(rival.mottoKey) })} />
           {:else}<svg width="22" height="22" viewBox="-11 -11 22 22" aria-hidden="true"><path d={emblemPath(theme.shape, 8)} fill={theme.color} stroke={theme.dark} stroke-width="1.5" /></svg>{/if}
           <strong>{p.displayName}</strong>
+          {#if isYou}<span class="tag you-tag">{t("ui.you")}</span>{/if}
           {#if seat?.kind === "ai"}<span class="tag">{t("ui.ai_seat", { level: t(`ui.${seat.aiLevel ?? "normal"}`) })}</span>{/if}
           {#if session.transport.kind === "online" && seat?.kind === "human"}
             <span class="presence" class:on={session.presence[pid]} title={session.presence[pid] ? t("ui.online") : t("ui.offline")}>
@@ -97,6 +110,9 @@
             <span class="crown" aria-hidden="true"><ToolIcon name="crown" size={15} /></span>{renown}<small>/{gs.ruleset.targetRenown}</small>
           </button>
         </header>
+        <div class="renown-bar" role="progressbar" aria-label={t("ui.renown_of_details", { name: p.displayName, renown, target: gs.ruleset.targetRenown })} aria-valuemin="0" aria-valuemax={gs.ruleset.targetRenown} aria-valuenow={renown}>
+          <span style="width: {Math.min(100, (100 * renown) / gs.ruleset.targetRenown)}%"></span>
+        </div>
         {#if quip}<div class="quip"><QuipBubble text={quip.text} {theme} /></div>{/if}
         <div class="res" aria-label={t("ui.resources")}>
           <ResourcePurse {session} playerId={pid} />
@@ -211,6 +227,26 @@
     background: #0001;
     border-radius: 4px;
     padding: 0 0.3rem;
+  }
+  .you-tag {
+    background: var(--accent);
+    color: #fff;
+    font-weight: 700;
+  }
+  .renown-bar {
+    height: 6px;
+    margin-top: 0.35rem;
+    background: #0001;
+    border-radius: 3px;
+    overflow: hidden;
+    border: 1px solid #8a765044;
+  }
+  .renown-bar span {
+    display: block;
+    height: 100%;
+    background: var(--pc);
+    border-radius: 3px;
+    transition: width 0.3s;
   }
   .presence {
     grid-column: 2;
