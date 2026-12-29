@@ -736,6 +736,16 @@ export const EN: Record<string, string> = {
   "tutorial.8": "Royal Quests are public goals worth Renown. Claim them before anyone else does.",
   "tutorial.9": "Manors are worth 1 Renown and Strongholds 2. Reach the target Renown (shown next to each player) to win!",
 
+  // ---------------------------------------------------------------- rules in brief
+  // "How to play" (RulesReference.svelte), on the title screen and in the game menu.
+  "rules.turn_title": "The turn in order",
+  "rules.phase.harvest": "Automatic. Every Banner you placed yields its Region's resource, unless a Menace or a card changes that; the Next Harvest box shows what is coming.",
+  "rules.phase.main": "As many actions as you can pay for, in any order: build, trade, buy and play a card, issue a Royal Writ, hire a Warden, and claim the Quests you have completed.",
+  "rules.phase.banner_assignment": "Move your Banners, for free, to choose what you will harvest next turn, then confirm.",
+  "rules.phase.end": "Discard down to {limit} cards if you hold more. Then the turn passes on.",
+  "rules.menaces_title": "Menaces",
+  "rules.once_a_turn": "Once a turn each: a Royal Writ, a Warden and one card. A Counterspell does not count as that card.",
+
   // ---------------------------------------------------------------- rivals
   // Named computer opponents (packages/content/src/rivals.ts). Quips are
   // numbered from 1 per trigger; keep 3 to 8 lines for each.

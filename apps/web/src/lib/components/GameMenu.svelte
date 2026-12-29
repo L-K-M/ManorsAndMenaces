@@ -10,8 +10,9 @@
     tutorial = false,
     onexit,
     onsettings,
+    onrules,
     onclose,
-  }: { session: GameSession; tutorial?: boolean; onexit: () => void; onsettings: () => void; onclose: () => void } = $props();
+  }: { session: GameSession; tutorial?: boolean; onexit: () => void; onsettings: () => void; onrules: () => void; onclose: () => void } = $props();
 
   const local = $derived(session.transport.kind === "local");
   let confirmingExit = $state(false);
@@ -90,6 +91,7 @@
         <button onclick={exportSave} disabled={busy}>{t("ui.export_save")}</button>
       {/if}
       <button onclick={onsettings}>{t("ui.settings")}</button>
+      <button onclick={onrules}>{t("ui.how_to_play")}</button>
       <button class="exit" onclick={() => (confirmingExit = true)}>{t("ui.exit_to_title")}</button>
     </nav>
     {#if note}<p class="note" class:bad={!note.ok} role="status">{note.text}</p>{/if}

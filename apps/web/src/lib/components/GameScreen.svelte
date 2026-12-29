@@ -37,6 +37,7 @@
   import QuestPanel from "./QuestPanel.svelte";
   import ResourcePurse from "./ResourcePurse.svelte";
   import RivalQuips from "./RivalQuips.svelte";
+  import RulesReference from "./RulesReference.svelte";
   import ScoreStrip from "./ScoreStrip.svelte";
   import CrownsVoiceChip from "./CrownsVoiceChip.svelte";
   import CrownsVoiceDialog from "./CrownsVoiceDialog.svelte";
@@ -73,8 +74,9 @@
   const roundEndings = $derived(lastRound > 0 ? t("ui.round_endings", { target: gs.ruleset.targetRenown, last: lastRound }) : null);
   let panelOpen = $state(false);
   let savedNote: string | null = $state(null);
-  /** Settings opened from the game menu return to it when closed. */
+  /** Settings or the rules opened from the game menu return to it when closed. */
   let settingsFromMenu = false;
+  let rulesFromMenu = false;
 
   // Cards other players played wait for the viewer's OK (plays.svelte.ts).
   const plays = untrack(() => new PlayQueue(session));
@@ -350,12 +352,13 @@
 {#if playShown && plays.current}
   {#key plays.current}<PlayedCardDialog {session} {plays} notice={plays.current} />{/key}
 {/if}
-{#if ui.dialog === "menu"}<GameMenu {session} {tutorial} {onexit} onsettings={() => ((settingsFromMenu = true), (ui.dialog = "settings"))} onclose={() => (ui.dialog = null)} />{/if}
+{#if ui.dialog === "menu"}<GameMenu {session} {tutorial} {onexit} onsettings={() => ((settingsFromMenu = true), (ui.dialog = "settings"))} onrules={() => ((rulesFromMenu = true), (ui.dialog = "rules"))} onclose={() => (ui.dialog = null)} />{/if}
 {#if ui.dialog === "banner_warning"}<BannerWarningDialog {session} {legal} />{/if}
 {#if ui.dialog === "round_endings" && roundEndings}
   <Modal title={t("ui.round_endings_title")} onclose={() => (ui.dialog = null)}><p class="endings">{roundEndings}</p></Modal>
 {/if}
 {#if ui.dialog === "settings"}<SettingsDialog onclose={() => ((ui.dialog = settingsFromMenu ? "menu" : null), (settingsFromMenu = false))} />{/if}
+{#if ui.dialog === "rules"}<Modal title={t("ui.how_to_play")} onclose={() => ((ui.dialog = rulesFromMenu ? "menu" : null), (rulesFromMenu = false))} wide><RulesReference {session} /></Modal>{/if}
 {#if ui.renownOf}<RenownDialog {session} playerId={ui.renownOf} onclose={() => (ui.renownOf = null)} />{/if}
 {#if ui.dialog === "crowns_voice"}<CrownsVoiceDialog {session} onclose={() => (ui.dialog = null)} />{/if}
 <BlockedDialog />

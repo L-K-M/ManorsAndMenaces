@@ -2,7 +2,7 @@
   import { onMount, untrack } from "svelte";
   import { configureAudio, initializeAudio } from "./lib/audio/sfx.js";
   import { isSaveFile, type SaveFile } from "@manors-menaces/protocol";
-  import { BALANCE, mvpRuleset } from "@manors-menaces/rules";
+  import { mvpRuleset } from "@manors-menaces/rules";
   import { t } from "./lib/i18n.js";
   import { planRematch } from "./lib/game/rematch.js";
   import { GameSession, type NewGameOptions } from "./lib/game/session.svelte.js";
@@ -23,6 +23,7 @@
   import UpdatePrompt from "./lib/components/UpdatePrompt.svelte";
   import TitleVignette from "./lib/components/TitleVignette.svelte";
   import ToolIcon from "./lib/components/ToolIcon.svelte";
+  import RulesReference from "./lib/components/RulesReference.svelte";
 
   type Screen = "title" | "new" | "game" | "online";
   // Invite links (#/join/CODE) open the online lobby directly (spec §86), and
@@ -341,21 +342,7 @@
 
 {#if showRules}
   <Modal title={t("ui.how_to_play")} onclose={() => (showRules = false)} wide>
-    <ol class="rules">
-      {#each [1, 2, 3, 4, 5, 6, 7, 8, 9] as n}<li>{t(`tutorial.${n}`)}</li>{/each}
-    </ol>
-    <p>{t("ui.card_income_hint", { count: BALANCE.initialCards, rounds: BALANCE.cardDrawEveryRounds })}</p>
-    <p>{t("ui.levy_rules", { round: BALANCE.crownLevy.proclaimByRound + 1, price: BALANCE.crownLevy.price, renown: BALANCE.crownLevy.renown, more: BALANCE.crownLevy.highGoalRenown, goal: BALANCE.crownLevy.highGoal })}</p>
-    <h3>{t("ui.costs")}</h3>
-    <ul>
-      <li>{t("action.build_route")}: {t("cost.route")}</li>
-      <li>{t("action.build_manor")}: {t("cost.manor")}</li>
-      <li>{t("action.upgrade")}: {t("cost.stronghold")}</li>
-      <li>{t("action.buy_card")}: {t("cost.card")}</li>
-      <li>{t("action.royal_writ")}: {t("cost.writ")}</li>
-      <li>{t("action.warden")}: {t("cost.warden")}</li>
-      <li>{t("action.trade")}: {t("help.market", { give: BALANCE.market.give, receive: BALANCE.market.receive, limit: BALANCE.market.maxTradesPerTurn })}</li>
-    </ul>
+    <RulesReference />
   </Modal>
 {/if}
 
@@ -671,8 +658,5 @@
   }
   .error {
     color: #a3190c;
-  }
-  .rules li {
-    margin-bottom: 0.4rem;
   }
 </style>
