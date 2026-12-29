@@ -25,6 +25,10 @@ import type { Transport } from "../game/session.svelte.js";
 
 const KEY = "mm.online.v1";
 
+// WebSocket readyState values, as named constants because tests stub the class.
+const WS_CONNECTING = 0;
+const WS_OPEN = 1;
+
 interface Saved {
   serverUrl: string;
   token: string | null;
@@ -229,25 +233,56 @@ export class OnlineClient {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const open = () => {
       if (closed || !this.token) return;
+      // A socket that is still connecting or open already serves this
+      // subscription; a CLOSING one does not (its close frame is in flight),
+      // so it is replaced right away.
+      if (ws && (ws.readyState === WS_CONNECTING || ws.readyState === WS_OPEN)) return;
       const url = this.serverUrl.replace(/^http/, "ws").replace(/\/$/, "") + `/api/ws?token=${encodeURIComponent(this.token)}`;
       const socket = new WebSocket(url);
       ws = socket;
       socket.onopen = () => {
+        // A newer socket has replaced this one: its events are not ours.
+        if (ws !== socket) return;
         delay = 500;
         onStatus(true);
         onOpen(socket);
       };
-      socket.onmessage = (e) => onMessage(JSON.parse(String(e.data)) as ServerMessage);
+      socket.onmessage = (e) => {
+        if (ws !== socket) return;
+        onMessage(JSON.parse(String(e.data)) as ServerMessage);
+      };
       socket.onclose = () => {
+        // A late close from a replaced socket must not report "disconnected"
+        // while the current one is connected, nor schedule another reconnect.
+        if (ws !== socket) return;
         onStatus(false);
         if (closed) return;
         timer = setTimeout(open, delay);
         delay = Math.min(delay * 2, 10_000);
       };
     };
+    const win = typeof window === "undefined" ? undefined : window;
+    const doc = typeof document === "undefined" ? undefined : document;
+    // Backoff alone can leave a phone waiting up to 10 s after its network
+    // comes back, or a hidden tab after it is shown again: reconnect at once
+    // then, unless a socket is already connecting or open.
+    const wake = (): void => {
+      if (closed) return;
+      if (ws && (ws.readyState === WS_CONNECTING || ws.readyState === WS_OPEN)) return;
+      if (timer) clearTimeout(timer);
+      delay = 500;
+      open();
+    };
+    const onVisible = (): void => {
+      if (doc?.visibilityState === "visible") wake();
+    };
+    win?.addEventListener("online", wake);
+    doc?.addEventListener("visibilitychange", onVisible);
     open();
     return () => {
       closed = true;
+      win?.removeEventListener("online", wake);
+      doc?.removeEventListener("visibilitychange", onVisible);
       if (timer) clearTimeout(timer);
       ws?.close();
     };
