@@ -121,3 +121,56 @@ test("a quip said just before the privacy curtain waits for the reveal", async (
   await curtain.getByRole("button", { name: "Tap to begin turn" }).click();
   await expect(page.locator(".players .player .quip")).toHaveCount(1);
 });
+
+test("folded computer seat names stay readable at 360px and 150% text", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/");
+  await page.evaluate(() => {
+    localStorage.setItem("mm.settings.v1", JSON.stringify({ animationSpeed: "off", sound: false, privacyCurtain: false }));
+    indexedDB.deleteDatabase("manors-menaces");
+    document.documentElement.style.fontSize = "24px"; // 150% of the 16px default
+  });
+  await page.reload();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "24px";
+  });
+  await page.getByRole("button", { name: "New game" }).click();
+  await page.getByRole("radio", { name: "3", exact: true }).check({ force: true });
+
+  // The folded AI seats show the rival name. At 150% text the name must not
+  // be truncated to a single letter — the level wraps below instead.
+  const toggles = page.locator(".seat-toggle");
+  await expect(toggles.first()).toBeVisible();
+
+  for (let i = 0; i < 2; i++) {
+    const name = await toggles.nth(i).locator(".compact-name").textContent();
+    const box = await toggles.nth(i).locator(".compact-name").boundingBox();
+    // More than a single letter, and enough width to read a name.
+    expect(name!.length, `seat ${i + 2} name "${name}"`).toBeGreaterThan(3);
+    expect(box!.width, `seat ${i + 2} name width`).toBeGreaterThan(60);
+  }
+});
+
+test("Advanced disclosure scrolls clear of the sticky button row on phones", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/");
+  await page.evaluate(() => {
+    localStorage.setItem("mm.settings.v1", JSON.stringify({ animationSpeed: "off", sound: false, privacyCurtain: false }));
+    indexedDB.deleteDatabase("manors-menaces");
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "New game" }).click();
+
+  // Scroll to the very bottom of the page.
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.waitForTimeout(300);
+
+  // The Advanced summary must sit above the sticky row, not behind it.
+  const advanced = page.getByText("Advanced", { exact: true });
+  await expect(advanced).toBeVisible();
+  const advBox = await advanced.boundingBox();
+  const rowBox = await page.locator(".row").boundingBox();
+  expect(advBox).not.toBeNull();
+  expect(rowBox).not.toBeNull();
+  expect(advBox!.y + advBox!.height).toBeLessThanOrEqual(rowBox!.y + 5);
+});

@@ -379,12 +379,17 @@
     }
     .player-seat.ai .seat-toggle .compact {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 0.45rem;
+      gap: 0.1rem 0.45rem;
       min-width: 0;
     }
+    /* The name matters most: it must not shrink to an ellipsis while the
+       level keeps its place. At large text sizes the level and chevron wrap
+       below the name instead, so "Lady Fennick" stays readable in full. */
     .player-seat.ai .seat-toggle .compact-name {
-      flex: 1 1 auto;
+      flex: 0 0 auto;
+      max-width: 100%;
       min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -392,12 +397,12 @@
       font-weight: 600;
     }
     .player-seat.ai .seat-toggle .compact-level {
-      flex-shrink: 0;
+      flex: 0 0 auto;
       font-size: 0.78rem;
       opacity: 0.75;
     }
     .player-seat.ai .seat-toggle .chevron {
-      flex-shrink: 0;
+      flex: 0 0 auto;
       font-size: 0.9rem;
       opacity: 0.6;
     }
@@ -417,6 +422,14 @@
       background: var(--paper);
       border-top: 1px solid #0002;
       z-index: 1;
+    }
+    /* The sticky row overlays the scrollport bottom; without extra space
+       after it, the last content (the Advanced disclosure) can never scroll
+       clear of the buttons. This spacer provides that room. */
+    form::after {
+      content: "";
+      display: block;
+      height: 3.5rem;
     }
   }
 </style>
