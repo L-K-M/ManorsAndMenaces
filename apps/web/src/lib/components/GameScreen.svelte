@@ -319,7 +319,7 @@
         id="tab-players"
         data-panel="players"
         aria-selected={ui.panel === "players"}
-        aria-controls="panel-players"
+        aria-controls={ui.panel === "players" ? "panel-players" : undefined}
         tabindex={ui.panel === "players" ? 0 : -1}
         onclick={() => (ui.panel = "players")}
       >{t("ui.players")}</button>
@@ -328,7 +328,7 @@
         id="tab-quests"
         data-panel="quests"
         aria-selected={ui.panel === "quests"}
-        aria-controls="panel-quests"
+        aria-controls={ui.panel === "quests" ? "panel-quests" : undefined}
         tabindex={ui.panel === "quests" ? 0 : -1}
         onclick={() => (ui.panel = "quests")}
       >
@@ -339,7 +339,7 @@
         id="tab-log"
         data-panel="log"
         aria-selected={ui.panel === "log"}
-        aria-controls="panel-log"
+        aria-controls={ui.panel === "log" ? "panel-log" : undefined}
         tabindex={ui.panel === "log" ? 0 : -1}
         onclick={() => (ui.panel = "log")}
       >{t("ui.chronicle")}</button>

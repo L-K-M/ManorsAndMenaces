@@ -30,11 +30,23 @@ test.describe("side panel tabs", () => {
     const tabs = page.getByRole("tab");
     await expect(tabs).toHaveCount(3);
 
-    // Each tab has an id, aria-controls, and roving tabindex.
+    // Each tab has an id and roving tabindex. Only the selected tab has
+    // aria-controls, and its target must exist in the DOM.
     for (const name of ["Players", "Quests", "Chronicle"]) {
       const tab = page.getByRole("tab", { name });
       await expect(tab).toHaveAttribute("id");
-      await expect(tab).toHaveAttribute("aria-controls");
+      const selected = await tab.getAttribute("aria-selected");
+      if (selected === "true") {
+        // Selected tab: aria-controls must point to an existing tabpanel.
+        const controls = await tab.getAttribute("aria-controls");
+        expect(controls).toBeTruthy();
+        const target = page.locator(`#${controls}`);
+        await expect(target).toHaveCount(1);
+        await expect(target).toHaveAttribute("role", "tabpanel");
+      } else {
+        // Unselected tab: aria-controls must be absent (the panel doesn't exist).
+        await expect(tab).not.toHaveAttribute("aria-controls");
+      }
     }
 
     // Only the selected tab is in the tab order.
