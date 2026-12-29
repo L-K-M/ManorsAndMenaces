@@ -123,10 +123,30 @@
     }
   });
 
+  const PANEL_TABS = ["players", "quests", "log"] as const;
+  type PanelTab = (typeof PANEL_TABS)[number];
+
   async function openPanel() {
     panelOpen = true;
     await tick();
     sidePanel?.querySelector<HTMLElement>("[role='tab'][aria-selected='true']")?.focus();
+  }
+
+  /** Arrow keys move between tabs (WAI-ARIA tabs pattern); Home/End jump. */
+  function tabKeydown(e: KeyboardEvent) {
+    const idx = PANEL_TABS.indexOf(ui.panel as PanelTab);
+    let next: PanelTab | undefined;
+    if (e.key === "ArrowLeft") next = PANEL_TABS[(idx - 1 + PANEL_TABS.length) % PANEL_TABS.length];
+    else if (e.key === "ArrowRight") next = PANEL_TABS[(idx + 1) % PANEL_TABS.length];
+    else if (e.key === "Home") next = PANEL_TABS[0];
+    else if (e.key === "End") next = PANEL_TABS[PANEL_TABS.length - 1];
+    if (next === undefined) return;
+    e.preventDefault();
+    e.stopPropagation();
+    ui.panel = next;
+    tick().then(() => {
+      sidePanel?.querySelector<HTMLElement>(`[role='tab'][data-panel='${next}']`)?.focus();
+    });
   }
   function closePanel() {
     panelOpen = false;
@@ -292,14 +312,44 @@
   </main>
 
   <aside id="side-panel" class="side" class:open={panelOpen} inert={slideOver && !panelOpen} bind:this={sidePanel}>
-    <div class="tabs" role="tablist">
-      <button role="tab" aria-selected={ui.panel === "players"} onclick={() => (ui.panel = "players")}>{t("ui.players")}</button>
-      <button role="tab" aria-selected={ui.panel === "quests"} onclick={() => (ui.panel = "quests")}>
+    <!-- svelte-ignore a11y_interactive_supports_focus (the tablist container is not focusable; the tabs inside it are) -->
+    <div class="tabs" role="tablist" aria-label={t("ui.panels")} onkeydown={tabKeydown}>
+      <button
+        role="tab"
+        id="tab-players"
+        data-panel="players"
+        aria-selected={ui.panel === "players"}
+        aria-controls="panel-players"
+        tabindex={ui.panel === "players" ? 0 : -1}
+        onclick={() => (ui.panel = "players")}
+      >{t("ui.players")}</button>
+      <button
+        role="tab"
+        id="tab-quests"
+        data-panel="quests"
+        aria-selected={ui.panel === "quests"}
+        aria-controls="panel-quests"
+        tabindex={ui.panel === "quests" ? 0 : -1}
+        onclick={() => (ui.panel = "quests")}
+      >
         {t("ui.quests")}{#if legal?.claimableQuests.length}<span class="badge" title={t("status.claimable_quests", { count: legal.claimableQuests.length })}>{legal.claimableQuests.length}</span>{/if}
       </button>
-      <button role="tab" aria-selected={ui.panel === "log"} onclick={() => (ui.panel = "log")}>{t("ui.chronicle")}</button>
+      <button
+        role="tab"
+        id="tab-log"
+        data-panel="log"
+        aria-selected={ui.panel === "log"}
+        aria-controls="panel-log"
+        tabindex={ui.panel === "log" ? 0 : -1}
+        onclick={() => (ui.panel = "log")}
+      >{t("ui.chronicle")}</button>
     </div>
-    <div class="tabpanel">
+    <div
+      class="tabpanel"
+      role="tabpanel"
+      id="panel-{ui.panel}"
+      aria-labelledby="tab-{ui.panel}"
+    >
       {#if ui.panel === "players"}
         <PlayersPanel {session} />
       {:else if ui.panel === "quests"}
