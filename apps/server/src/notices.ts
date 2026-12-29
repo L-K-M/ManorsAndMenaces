@@ -4,7 +4,7 @@
 // same player acting, so a turn of many actions is one notice.
 
 import { EN } from "@manors-menaces/content";
-import type { MatchNotice, NoticeKind } from "@manors-menaces/protocol";
+import type { MatchNotice } from "@manors-menaces/protocol";
 import type { GameEvent, GameState, PlayerId } from "@manors-menaces/rules";
 
 /** Who must act next: reaction, prophecy and Charge (§27A) decisions come before the active player. */
