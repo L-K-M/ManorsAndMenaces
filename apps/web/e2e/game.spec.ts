@@ -428,7 +428,11 @@ test("tutorial starts and coaches the first placement", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Tutorial" }).click();
   await expect(page.getByRole("complementary", { name: "Tutorial" })).toBeVisible();
-  await expect(page.getByText(/Place your first Manor/)).toBeVisible();
+  // The match RNG gives the AI seat the first setup placement, so the coach
+  // waits instead of ordering taps that would do nothing…
+  await expect(page.getByText(/Not your turn yet/)).toBeVisible();
+  // …and shows the task once the human's placement turn comes.
+  await expect(page.getByText(/Place your first Manor/)).toBeVisible({ timeout: 30_000 });
 });
 
 test("an all-computer game can begin, with a note that you will watch", async ({ page }) => {

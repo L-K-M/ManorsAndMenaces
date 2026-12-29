@@ -718,9 +718,10 @@ export const EN: Record<string, string> = {
   // ---------------------------------------------------------------- tutorial (§55)
   "tutorial.1": "Holdings (Manors and Strongholds) each raise Banners — flags you plant in neighbouring Regions.",
   "tutorial.title": "Tutorial · {current}/{total}",
+  "tutorial.wait": "Not your turn yet — the task stays here until you can act.",
   "tutorial.task.1": "Place your first Manor on a highlighted Site, then a free Route.",
   "tutorial.task.2": "Place your second Manor and its Route. You'll receive a resource from each Region it touches.",
-  "tutorial.task.3": "Select one of your flags, then pick a highlighted Region. Confirm your Banners.",
+  "tutorial.task.3": "Select each of your flags, pick a highlighted Region for it, then confirm your Banners.",
   "tutorial.task.4": "Look at the Next Harvest box — that's exactly what you'll get next turn. End your first turn: click “Assign Banners”, then “End Turn”.",
   "tutorial.task.5": "Regions show capacity pips. When the AI has Banners next to your Holdings, the Royal Writ lets you send them home (1 Essence + a bribe).",
   "tutorial.task.6": "The Toll Troll blocks its Region. Use “Hire a Warden” (1 Essence + 1 Grain) to move it onto someone else's Banner.",
