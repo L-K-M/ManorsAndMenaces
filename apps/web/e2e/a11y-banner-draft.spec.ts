@@ -42,9 +42,9 @@ async function startBannerPhase(page: Page) {
   await expect(page.locator(".banner.hl").first()).toBeVisible({ timeout: 5_000 });
 }
 
-/** The banner draft live region (the second sr-only status region). */
+/** The banner draft live region (the sr-only status region from BannerDraftAnnouncer). */
 function draftRegion(page: Page) {
-  return page.locator("[role='status'][aria-live='polite']").last();
+  return page.locator("[role='status'][aria-live='polite'][aria-label]").last();
 }
 
 test.describe("banner draft announcements", () => {
@@ -129,9 +129,20 @@ test.describe("banner draft announcements", () => {
     // The draft region speaks the preview ("Next harvest:"), never the result ("harvested").
     expect(draftText).not.toMatch(/harvested/i);
 
-    // Confirm banners to trigger the actual harvest.
-    await page.getByRole("button", { name: /Confirm Banners|Assign Banners →/ }).click();
+    // End the turn to trigger the actual harvest. In the Banner Assignment
+    // phase the button is "Confirm & End Turn" (banners changed) or
+    // "End Turn" (unchanged) — not "Confirm Banners".
+    const endBtn = page.getByRole("button", { name: /Confirm & End Turn|^End Turn$/ });
+    await endBtn.click();
     await page.waitForTimeout(2000);
+
+    // A warning dialog may appear (idle Banners): dismiss it.
+    const warning = page.getByRole("dialog");
+    if (await warning.count()) {
+      const btn = warning.getByRole("button", { name: /End turn anyway|OK|Close/ }).first();
+      if (await btn.count()) await btn.click().catch(() => undefined);
+    }
+    await page.waitForTimeout(1000);
 
     // After the harvest, the main Announcer speaks the result.
     // The draft region must NOT repeat it.
