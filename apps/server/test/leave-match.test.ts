@@ -225,7 +225,10 @@ describe("takeover visibility and edge cases", () => {
     const matchId = created.data.matchId;
     await api("/api/matches/join", bob.token, { inviteCode: created.data.inviteCode, displayName: "Bob" });
     const notices: { userId: string; kind: string }[] = [];
-    app.service.notify = (userId, notice) => void notices.push({ userId, kind: notice.kind });
+    app.service.notify = (userId, notice) => {
+      notices.push({ userId, kind: notice.kind });
+      return true;
+    };
     await api(`/api/matches/${matchId}/leave`, bob.token, {});
     // Drive Alice with the local AI until the match (against the takeover AI) ends.
     const rng = createRng(seedRng("final-notice"));
