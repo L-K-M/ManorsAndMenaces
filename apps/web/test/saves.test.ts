@@ -145,6 +145,22 @@ describe("save descriptions", () => {
     expect(entries[2]?.meta).toBeNull();
   });
 
+  it("marks rows the checker refuses, and survives a throwing checker", () => {
+    const good = saveOf(newGame());
+    const rows = [
+      { id: "a", savedAt: good.savedAt, label: "A", data: good },
+      { id: "b", savedAt: good.savedAt, label: "B", data: { ...good, mapId: "no-such-island@layout" } },
+    ];
+    const entries = describeSaves(rows, (s) => (s.mapId === "greenvale" ? null : "ui.save_unknown_map"));
+    expect(entries[0]?.check).toBeNull();
+    expect(entries[1]?.check).toBe("ui.save_unknown_map");
+    const thrown = describeSaves(rows, () => {
+      throw new Error("boom");
+    });
+    expect(thrown[0]?.check).toBe("ui.save_corrupt");
+    expect(thrown[0]?.meta?.players).toHaveLength(2);
+  });
+
   it("recognises tutorial saves and builds a safe export file name", () => {
     expect(isTutorialSave(saveOf(newGame(TUTORIAL_SEED)))).toBe(true);
     expect(isTutorialSave(saveOf(newGame()))).toBe(false);

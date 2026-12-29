@@ -48,9 +48,15 @@
   onMount(initializeAudio);
   $effect(() => configureAudio({ sound: settings.sound, music: settings.music, soundVolume: settings.soundVolume, musicVolume: settings.musicVolume }));
 
+  /** Why a well-formed save still cannot be opened (an i18n key), or null. */
+  function saveCheckReason(save: SaveFile): string | null {
+    const check = checkSave(save);
+    return check.ok ? null : check.reason;
+  }
+
   async function refreshSaves() {
     try {
-      saves = describeSaves(await platform.listSaves());
+      saves = describeSaves(await platform.listSaves(), saveCheckReason);
       savesUnavailable = false;
     } catch {
       saves = [];
@@ -120,19 +126,26 @@
   }
   async function loadSave(id: string) {
     const data = await readSave(id);
-    if (!data) return;
+    if (!data) return showLoadError();
     // Stored saves are untrusted: check before opening, so a corrupt row is
     // reported instead of crashing or opening a stuck game.
     const check = checkSave(data);
-    if (!check.ok) {
-      loadError = t(check.reason);
-      return;
-    }
+    if (!check.ok) return showLoadError(t(check.reason));
     try {
       openSave(data, isAutosave(id) ? id : undefined, check.warning);
     } catch {
-      loadError = t("ui.save_unreadable");
+      showLoadError(t("ui.save_unreadable"));
     }
+  }
+  /**
+   * A save that could not be opened: say why where the player is looking. From
+   * the title screen's Continue that means the Load dialog, which lists the
+   * other saves too — an older, undamaged one may still open.
+   */
+  function showLoadError(message?: string) {
+    if (message) loadError = message;
+    showLoad = true;
+    void refreshSaves();
   }
   async function exportSave(id: string) {
     const data = await readSave(id);
@@ -341,6 +354,7 @@
             {/if}
             <span class="facts">
               <span class="kind" class:auto>{auto ? t("ui.autosave") : t("ui.manual_save")}</span>
+              {#if s.check}<span class="error">{t(s.check)}</span>{/if}
               {#if s.meta}
                 <span>{s.meta.winner ? t("ui.won_by", { name: s.meta.winner }) : t("ui.round_n", { n: s.meta.round })}</span>
                 <span>{rulesetLabel(s.meta.rulesetName)}</span>

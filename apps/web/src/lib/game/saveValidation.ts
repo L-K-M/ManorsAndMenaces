@@ -23,21 +23,23 @@ export type SaveCheck =
  * players, a live actor the engine accepts, and a readable opening Chronicle.
  */
 export function checkSave(save: SaveFile): SaveCheck {
-  if (!mapById(save.mapId)) return { ok: false, reason: "ui.save_unknown_map" };
-  const turnOrder = save.state.turnOrder;
-  const seatIds = save.seats.map((s) => s.playerId);
-  const oneToOne = save.seats.length === turnOrder.length && turnOrder.every((id) => seatIds.includes(id)) && new Set(seatIds).size === seatIds.length;
-  if (!oneToOne) return { ok: false, reason: "ui.save_bad_seats" };
-  if (turnOrder.some((id) => !save.state.players[id])) return { ok: false, reason: "ui.save_corrupt" };
-  const actor = currentActor(save.state);
-  if (save.state.status !== "finished" && (!actor || !save.state.players[actor])) return { ok: false, reason: "ui.save_corrupt" };
+  // A save is untrusted input: anything unexpected inside it is "corrupt",
+  // never an exception the caller has to catch.
   try {
+    if (!mapById(save.mapId)) return { ok: false, reason: "ui.save_unknown_map" };
+    const turnOrder = save.state.turnOrder ?? [];
+    const seatIds = (save.seats ?? []).map((s) => s.playerId);
+    const oneToOne = save.seats.length === turnOrder.length && turnOrder.every((id) => seatIds.includes(id)) && new Set(seatIds).size === seatIds.length;
+    if (!oneToOne) return { ok: false, reason: "ui.save_bad_seats" };
+    if (turnOrder.some((id) => !save.state.players[id])) return { ok: false, reason: "ui.save_corrupt" };
+    const actor = currentActor(save.state);
+    if (save.state.status !== "finished" && (!actor || !save.state.players[actor])) return { ok: false, reason: "ui.save_corrupt" };
     if (actor) getLegalActions(engineFor(save.mapId).ctx, save.state, actor);
     // fromSave derives the opening Chronicle from this; a malformed pending
     // decision would throw there.
     openingLog(save.initialState, mapFor(save.mapId));
+    return { ok: true, warning: save.rulesetVersion === RULESET_VERSION ? null : "ui.save_other_ruleset" };
   } catch {
     return { ok: false, reason: "ui.save_corrupt" };
   }
-  return { ok: true, warning: save.rulesetVersion === RULESET_VERSION ? null : "ui.save_other_ruleset" };
 }
