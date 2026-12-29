@@ -1053,13 +1053,21 @@
   }
   /* An unsettled Banner's flag flutters on its pole a few times after it is
      planted, then stands still; a settled one stands crisp throughout. The
-     pivot is the pole top (-6, -24). The class only exists while dur > 0, so
+     pivot is the pole top (-6, -24): fill-box resolves the origin against the
+     cloth's own bounding box, whose top-left corner is exactly that vertex in
+     the banner's local coordinates, so the pivot no longer depends on how the
+     engine resolves view-box origins. (Measured in Chromium the previous
+     absolute-length origin already landed on the same vertex — pole-top
+     wander 0.00 px before and after — so this is explicitness and
+     portability, not a visible change there.) The class only exists while
+     dur > 0, so
      with motion off there is no animation at all — not even a 0s one. A fixed
      iteration count rather than infinite: the animation runs inside the
      board's <svg>, so every frame repaints the board, and a flag that
      fluttered forever would keep the whole board painting forever. */
   .flag-cloth.flutter {
-    transform-origin: -6px -24px;
+    transform-box: fill-box;
+    transform-origin: left top;
     animation: flag-flutter calc(var(--dur) * 2.4s) ease-in-out 5;
   }
   /* Fog of Confusion: two bands drift past each other along the Route. The
