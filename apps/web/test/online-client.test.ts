@@ -59,11 +59,14 @@ function client(): OnlineClient {
 }
 
 describe("OnlineClient socket reconnect", () => {
+  let win: EventTarget;
   beforeEach(() => {
     vi.useFakeTimers();
     FakeWebSocket.instances = [];
     vi.stubGlobal("WebSocket", FakeWebSocket);
     vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
+    win = new EventTarget();
+    vi.stubGlobal("window", win);
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -80,7 +83,7 @@ describe("OnlineClient socket reconnect", () => {
     expect(statuses).toEqual([true, false]);
     vi.advanceTimersByTime(499); // the backoff timer (500 ms) has not fired
     expect(FakeWebSocket.instances).toHaveLength(1);
-    globalThis.dispatchEvent(new Event("online"));
+    win.dispatchEvent(new Event("online"));
     expect(FakeWebSocket.instances).toHaveLength(2); // immediate reconnect
     FakeWebSocket.instances[1]?.openNow();
     expect(FakeWebSocket.instances[1]?.sent).toContain(JSON.stringify({ type: "subscribe", matchId: "m_1", since: 1 }));
@@ -111,10 +114,10 @@ describe("OnlineClient socket reconnect", () => {
 
   it("does not open a second socket while one is connecting or open", () => {
     const stop = client().subscribe("m_1", () => {}, () => {});
-    globalThis.dispatchEvent(new Event("online"));
+    win.dispatchEvent(new Event("online"));
     expect(FakeWebSocket.instances).toHaveLength(1); // still CONNECTING
     FakeWebSocket.instances[0]?.openNow();
-    globalThis.dispatchEvent(new Event("online"));
+    win.dispatchEvent(new Event("online"));
     expect(FakeWebSocket.instances).toHaveLength(1); // OPEN
     stop();
   });
@@ -142,7 +145,7 @@ describe("OnlineClient socket reconnect", () => {
     first?.openNow();
     first?.drop();
     stop();
-    globalThis.dispatchEvent(new Event("online"));
+    win.dispatchEvent(new Event("online"));
     doc.fire("visibilitychange");
     vi.advanceTimersByTime(60_000);
     expect(FakeWebSocket.instances).toHaveLength(1);

@@ -238,6 +238,7 @@ export class OnlineClient {
         delay = Math.min(delay * 2, 10_000);
       };
     };
+    const win = typeof window === "undefined" ? undefined : window;
     const doc = typeof document === "undefined" ? undefined : document;
     // Backoff alone can leave a phone waiting up to 10 s after its network
     // comes back, or a hidden tab after it is shown again: reconnect at once
@@ -252,12 +253,12 @@ export class OnlineClient {
     const onVisible = (): void => {
       if (doc?.visibilityState === "visible") wake();
     };
-    globalThis.addEventListener("online", wake);
+    win?.addEventListener("online", wake);
     doc?.addEventListener("visibilitychange", onVisible);
     open();
     return () => {
       closed = true;
-      globalThis.removeEventListener("online", wake);
+      win?.removeEventListener("online", wake);
       doc?.removeEventListener("visibilitychange", onVisible);
       if (timer) clearTimeout(timer);
       ws?.close();
