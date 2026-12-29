@@ -26,7 +26,14 @@
   type Screen = "title" | "new" | "game" | "online";
   // Parts a first view does not need, fetched when they are opened. The
   // service worker precaches every chunk, so they also work offline once loaded.
-  const gameScreen = lazyPart(() => import("./lib/components/GameScreen.svelte").then((m) => m.default));
+  const gameScreen = lazyPart(async () => {
+    // The tutorial coach (in the match view's chunk) reads tutorial.* texts:
+    // wait for them here, so the coach never shows raw keys and a texts
+    // failure surfaces as this part's error instead of an unhandled rejection.
+    await ensureLazyTexts();
+    const m = await import("./lib/components/GameScreen.svelte");
+    return m.default;
+  });
   const lobby = lazyPart(() => import("./lib/online/OnlineLobby.svelte").then((m) => m.default));
   const rulesContent = lazyPart(async () => {
     // The dialog's texts (tutorial.*) come with it, in their own chunk.
@@ -77,8 +84,6 @@
     session?.destroy();
     resetTool();
     ui.bannerDraft = {};
-    // The tutorial coach (in the match view's chunk) reads tutorial.* texts.
-    void ensureLazyTexts();
     // The tutorial is never autosaved, so it cannot displace a real game's Continue.
     session = GameSession.create(isTutorial ? { ...opts, autosave: false } : opts);
     tutorial = isTutorial;
@@ -115,7 +120,6 @@
     showLoad = false;
     loadError = null;
     confirmDelete = null;
-    void ensureLazyTexts();
     const isTutorial = isTutorialSave(data);
     openSession(GameSession.fromSave(data, isTutorial ? { autosave: false } : autosaveSlot ? { autosaveSlot } : {}), isTutorial);
   }
@@ -259,7 +263,12 @@
       <section class="hero">
         <p class="version" role="status">{gameScreen.status === "error" ? t("ui.part_failed") : t("ui.part_loading")}</p>
         {#if gameScreen.status === "error"}
-          <button class="primary" onclick={() => void gameScreen.load().catch(() => {})}>{t("ui.retry")}</button>
+          <!-- A failed module stays failed in this page's module map, so
+               re-importing cannot recover; reload instead. Nothing is lost:
+               a new game autosaves at once, a save stays in the Load list,
+               an online match reopens from #/match/ID (only the unsaved
+               tutorial restarts from the title). -->
+          <button class="primary" onclick={() => location.reload()}>{t("ui.reload_page")}</button>
         {/if}
       </section>
     </div>
@@ -312,7 +321,7 @@
         <section class="panel" aria-busy={lobby.status === "loading"}>
           <p role="status">{lobby.status === "error" ? t("ui.part_failed") : t("ui.part_loading")}</p>
           {#if lobby.status === "error"}
-            <button class="primary" onclick={() => void lobby.load().catch(() => {})}>{t("ui.retry")}</button>
+            <button class="primary" onclick={() => location.reload()}>{t("ui.reload_page")}</button>
           {/if}
         </section>
       {/if}
@@ -388,7 +397,7 @@
       <Rules />
     {:else if rulesContent.status === "error"}
       <p class="error" role="alert">{t("ui.part_failed")}</p>
-      <button class="primary" onclick={() => void rulesContent.load().catch(() => {})}>{t("ui.retry")}</button>
+      <button class="primary" onclick={() => location.reload()}>{t("ui.reload_page")}</button>
     {:else}
       <p role="status">{t("ui.part_loading")}</p>
     {/if}

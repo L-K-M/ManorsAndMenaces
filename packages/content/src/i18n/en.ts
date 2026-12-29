@@ -1091,7 +1091,7 @@ export const EN: Record<string, string> = {
   "ui.license_loading": "Loading…",
   "ui.part_loading": "Loading…",
   "ui.part_failed": "That part of the app could not be loaded. Check your connection.",
-  "ui.retry": "Try again",
+  "ui.reload_page": "Reload the page",
   "ui.license_unavailable": "This build does not include this file.",
   "ui.music": "Music",
   "ui.privacy_curtain_between_hot_seat": "Privacy curtain between hot-seat players",
