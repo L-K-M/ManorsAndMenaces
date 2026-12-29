@@ -3,8 +3,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MatchNotice } from "@manors-menaces/protocol";
-import type { Mail } from "../src/mail.js";
 import { createApp } from "../src/app.js";
+import type { Mail } from "../src/mail.js";
+import { actorOf } from "../src/notices.js";
 
 // After a restart, a waiting player's turn notice is sent only if it was
 // never handed over before (durably remembered per match, seat, kind and
@@ -81,16 +82,18 @@ describe("notices handed over durably across restarts", () => {
     const failed: Sent[] = [];
     // First "run": no channel takes the notice (server crashed before sending).
     let app = await makeApp(db, failed, false);
-    const { aliceId } = twoPlayerMatch(app);
+    const { matchId, aliceId, bobId } = twoPlayerMatch(app);
     await flush();
     await app.close();
 
     const sent: Sent[] = [];
     app = await makeApp(db, sent); // restart with a working channel
     await flush();
+    const state = app.store.match(matchId)?.state;
+    const actor = state ? actorOf(state) : null;
     await app.close();
     expect(sent).toHaveLength(1);
-    expect(sent[0]?.userId).toBe(aliceId);
+    expect(sent[0]?.userId).toBe(actor === "P2" ? bobId : aliceId);
     expect(sent[0]?.notice.kind).toBe("your_turn");
 
     const sent2: Sent[] = [];
@@ -106,6 +109,7 @@ describe("notices handed over durably across restarts", () => {
     const app = await makeApp(db, sent, false);
     const { matchId } = twoPlayerMatch(app);
     await flush();
+    const actor = actorOf(app.store.match(matchId)?.state!) as string;
     // The match-start notice used one try; further restarts retry it while
     // under the limit (5 tries total), then stop calling the transport.
     let calls = 0;
@@ -118,7 +122,7 @@ describe("notices handed over durably across restarts", () => {
       await flush();
     }
     expect(calls).toBe(4); // tries 2..5 after the match-start try
-    const row = app.store.sentNotice(matchId, "P1", "your_turn", 0);
+    const row = app.store.sentNotice(matchId, actor, "your_turn", 0);
     expect(row?.tries).toBe(5);
     expect(row?.sent_at).toBeNull();
     // A working channel afterwards is not bothered either: given up.
