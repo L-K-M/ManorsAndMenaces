@@ -80,6 +80,8 @@ export interface AppOptions {
    * invites.ts). Invites are made with the `invites` command.
    */
   inviteOnly?: boolean;
+  /** Replaces the notice transport (tests); resolves true when a channel took the notice. */
+  notify?: (userId: string, notice: MatchNotice) => boolean | Promise<boolean>;
   /**
    * POST /api/giveaway mints a prize invite for a website's winners
    * (GIVEAWAY_INVITE and GIVEAWAY_ORIGIN; giveaway.ts). Only on an invite-only
