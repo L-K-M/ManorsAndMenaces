@@ -85,7 +85,11 @@ describe("generated service worker", () => {
     focused: boolean;
   }
 
-  function boot(options: { online: boolean; windows?: FakeWindow[] }) {
+  function boot(options: {
+    online: boolean;
+    windows?: FakeWindow[];
+    fetchImpl?: (request: Request) => Promise<Response>;
+  }) {
     const listeners = new Map<string, Listener>();
     const stores = new Map<string, Map<string, Response>>([
       [`${CACHE_PREFIX}v1`, new Map()],
@@ -106,10 +110,10 @@ describe("generated service worker", () => {
       keys: async () => [...stores.keys()],
       delete: async (name: string) => stores.delete(name),
     };
-    const fetch = async (request: Request) => {
+    const fetch = options.fetchImpl ?? (async (request: Request) => {
       if (!options.online) throw new TypeError("Failed to fetch");
       return new Response(`network ${new URL(request.url).pathname}`);
-    };
+    });
     const shown: { title: string; options: NotificationOptions }[] = [];
     const opened: string[] = [];
     const windows = options.windows ?? [];
@@ -125,7 +129,23 @@ describe("generated service worker", () => {
       registration: { showNotification: async (title: string, options: NotificationOptions) => void shown.push({ title, options }) },
       skipWaiting: async () => undefined,
     };
-    runInNewContext(renderServiceWorker(TEMPLATE, manifest), { self, caches, fetch, URL, Request, Response, Set, Promise });
+    let nextTimer = 0;
+    const timers = new Map<number, () => void>();
+    const setTimeout = (callback: () => void, _delay = 0) => {
+      const id = ++nextTimer;
+      timers.set(id, callback);
+      return id;
+    };
+    const clearTimeout = (id?: number) => {
+      if (id !== undefined) timers.delete(id);
+    };
+    const advanceTimers = async () => {
+      const pending = [...timers.values()];
+      timers.clear();
+      for (const callback of pending) callback();
+      await Promise.resolve();
+    };
+    runInNewContext(renderServiceWorker(TEMPLATE, manifest), { self, caches, fetch, URL, Request, Response, Set, Promise, setTimeout, clearTimeout });
 
     /** Dispatches an extendable event and waits for everything it extended its lifetime with. */
     async function dispatch(type: string, fields: Record<string, unknown> = {}) {
@@ -139,7 +159,7 @@ describe("generated service worker", () => {
     const get = (path: string, mode: RequestMode = "cors", origin = ORIGIN) => dispatch("fetch", { request: { url: `${origin}${path}`, method: "GET", mode } });
     // dispatch() resolves to the response the worker answered with, if any.
     const text = async (answer: Promise<Response | undefined>) => (await answer)?.text() ?? "not intercepted";
-    return { stores, dispatch, get, text, shown, opened };
+    return { stores, dispatch, get, text, shown, opened, advanceTimers };
   }
 
   it("precaches the release on install and deletes only this app's older caches on activate", async () => {
@@ -164,6 +184,22 @@ describe("generated service worker", () => {
     const sw = boot({ online: true });
     await sw.dispatch("install");
     expect(await sw.text(sw.get("/", "navigate"))).toBe("network /");
+  });
+
+  it("falls back to the cached shell when a navigation exceeds the timeout", async () => {
+    const sw = boot({ online: true, fetchImpl: () => new Promise<Response>(() => undefined) });
+    await sw.dispatch("install");
+    const answer = sw.get("/", "navigate");
+    await sw.advanceTimers();
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<string>((resolve) => {
+      watchdog = setTimeout(() => resolve("test timeout"), 1000);
+    });
+    try {
+      await expect(Promise.race([sw.text(answer), timeout])).resolves.toBe("precached /index.html");
+    } finally {
+      if (watchdog) clearTimeout(watchdog);
+    }
   });
 
   it("leaves the online API, other origins, other methods and unknown files alone", async () => {
