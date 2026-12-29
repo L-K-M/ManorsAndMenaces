@@ -1099,6 +1099,7 @@ export const EN: Record<string, string> = {
   "ui.begin": "Begin",
   "ui.finish_tutorial": "Finish tutorial and keep playing",
   "ui.no_human_seats": "Every seat is a computer, so you will watch them play.",
+  "ui.names_must_differ": "Every player needs a different name.",
   "ui.number_of_players": "Number of players",
   "ui.player_number": "Player {n}",
   "ui.random": "random",

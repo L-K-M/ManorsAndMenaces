@@ -115,6 +115,21 @@
   // With no human seat the computers play the whole game; say so, but allow it
   // (a watchable demo, and the harness for the all-computer e2e tests).
   const humanCount = $derived(seats.slice(0, count).filter((s) => s.kind === "human").length);
+
+  // Duplicate names make saves, the score strip and the Chronicle ambiguous:
+  // mark them and block Begin until they differ. Names compare as they will
+  // be shown — an empty field displays as "Player N" (start()), so an empty
+  // first seat and a typed "Player 1" are duplicates too.
+  const duplicateNames = $derived.by(() => {
+    const seen = new Map<string, number[]>();
+    seats.slice(0, count).forEach((s, i) => {
+      const key = (s.name.trim() || `Player ${i + 1}`).toLowerCase();
+      const list = seen.get(key) ?? [];
+      list.push(i);
+      seen.set(key, list);
+    });
+    return new Set([...seen.values()].filter((list) => list.length > 1).flat());
+  });
 </script>
 
 <section class="panel">
@@ -141,7 +156,7 @@
             </span>
           </legend>
           <div class="seat">
-            <input aria-label="Name of player {i + 1}" bind:value={seat.name} maxlength="20" />
+            <input aria-label="Name of player {i + 1}" bind:value={seat.name} maxlength="20" aria-invalid={duplicateNames.has(i) || undefined} />
             <select aria-label="Player {i + 1} type" bind:value={seat.kind} onchange={() => kindChanged(i)}>
               <option value="human">{t("ui.human")}</option>
               <option value="ai">{t("ui.computer")}</option>
@@ -199,8 +214,9 @@
     </details>
     <div class="row">
       <button type="button" onclick={onback}>{t("ui.back")}</button>
-      <button type="submit" class="primary" aria-describedby={humanCount === 0 ? "no-humans-note" : undefined}>{t("ui.begin")}</button>
+      <button type="submit" class="primary" disabled={duplicateNames.size > 0} aria-describedby={[duplicateNames.size > 0 ? "duplicate-names-note" : null, humanCount === 0 ? "no-humans-note" : null].filter(Boolean).join(" ") || undefined}>{t("ui.begin")}</button>
     </div>
+    {#if duplicateNames.size > 0}<p class="hint error" id="duplicate-names-note" role="alert">{t("ui.names_must_differ")}</p>{/if}
     {#if humanCount === 0}<p class="hint" id="no-humans-note">{t("ui.no_human_seats")}</p>{/if}
   </form>
 </section>
@@ -325,5 +341,13 @@
   .hint {
     margin: 0.5rem 0 0;
     font-size: 0.85rem;
+  }
+  .hint.error {
+    color: #a3190c;
+    font-weight: 600;
+  }
+  .seat input[aria-invalid="true"] {
+    border-color: #a3190c;
+    box-shadow: 0 0 0 2px #a3190c33;
   }
 </style>
