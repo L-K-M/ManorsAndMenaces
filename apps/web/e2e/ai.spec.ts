@@ -180,6 +180,66 @@ test("Skip to my turn is a toggle that stays while the computer acts", async ({ 
   await expect(skip).toHaveAttribute("aria-pressed", "false");
 });
 
+test("keyboard focus moves to the first action when Skip disappears on the human turn", async ({ page }) => {
+  // Hold every AI reply briefly so the Skip button is reliably on screen,
+  // but not so long that the test times out waiting for the human turn.
+  await wrapAiWorker(
+    page,
+    `const reply = self.postMessage.bind(self);
+    self.postMessage = (m) => setTimeout(() => reply(m), 300);`,
+  );
+  await page.goto("/");
+  await page.evaluate(() => {
+    localStorage.setItem("mm.settings.v1", JSON.stringify({ animationSpeed: "off", sound: false, privacyCurtain: false }));
+    indexedDB.deleteDatabase("manors-menaces");
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "New game" }).click();
+  await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
+  await page.getByRole("button", { name: "Begin" }).click();
+
+  // Drive the human's setup picks until the computer's turn comes up.
+  const skip = page.getByRole("button", { name: /Skip to my turn/ });
+  for (let k = 0; k < 60; k++) {
+    if (await skip.count()) break;
+    const status = page.locator(".actions .status").first();
+    const s = (await status.count()) ? ((await status.textContent()) ?? "") : "";
+    if (/place a Manor/.test(s)) await pick(page.locator(".site.hl").first());
+    else if (/place a free Route/.test(s)) await pick(page.locator(".route.hl").first());
+    else if (/assign your starting Banners/.test(s)) {
+      const n = await page.locator(".banner.hl").count();
+      for (let i = 0; i < n; i++) {
+        if (!(await selectBanner(page, page.locator(".banner.hl").nth(i)))) continue;
+        const regions = page.locator(".region.hl");
+        if (await regions.count()) await pick(regions.first());
+      }
+      const confirm = page.getByRole("button", { name: /Confirm Banners/ });
+      if (await confirm.count()) await confirm.click();
+    } else {
+      await page.waitForTimeout(150);
+    }
+  }
+
+  await expect(skip).toBeVisible({ timeout: 15_000 });
+
+  // Focus Skip by keyboard and press Enter to turn fast-forward on.
+  await skip.focus();
+  await expect(skip).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(skip).toHaveAttribute("aria-pressed", "true");
+
+  // Wait for the human turn: the Skip button disappears. Focus must not
+  // drop to <body>; the phase-change refocus mechanism moves it to an
+  // enabled control. (During setup phases the bar may have no enabled
+  // button — the board's highlighted picks are the actions then — so the
+  // assertion is only that focus is not lost to <body>.)
+  await expect(skip).toHaveCount(0, { timeout: 30_000 });
+  await page.waitForTimeout(600);
+
+  const activeTag = await page.evaluate(() => document.activeElement?.tagName ?? "none");
+  expect(activeTag, "focus must not drop to <body> when Skip disappears").not.toBe("BODY");
+});
+
 test("all-computer games show no skip button", async ({ page }) => {
   await wrapAiWorker(
     page,

@@ -47,10 +47,22 @@
     const timer = setTimeout(async () => {
       arming = false;
       if (!refocus) return;
-      refocus = false;
       await tick();
       const lost = !document.activeElement || document.activeElement === document.body;
-      if (lost) bar?.querySelector<HTMLButtonElement>("[data-refocus]:not(:disabled)")?.focus();
+      // Only consume the flag when it is actually used. A timer that fires
+      // while the focused button is still on screen (focus not lost) must
+      // leave refocus set for the phase change that does remove the button.
+      if (lost) {
+        refocus = false;
+        // Prefer the phase's designated refocus target; fall back to the
+        // first enabled button in the bar, then to any focusable control on
+        // the page (setup phases highlight board picks, not bar buttons).
+        const target =
+          bar?.querySelector<HTMLElement>("[data-refocus]:not(:disabled)") ??
+          bar?.querySelector<HTMLElement>("button:not(:disabled)") ??
+          document.querySelector<HTMLElement>('button:not(:disabled), [role="button"][tabindex="0"]');
+        target?.focus();
+      }
     }, ARM_MS);
     return () => clearTimeout(timer);
   });
@@ -79,27 +91,6 @@
   );
   const skipLabel = $derived(humanSeats === 1 ? t("status.skip_to_my_turn") : t("status.skip_computer_turns"));
   let skipBtn: HTMLButtonElement | undefined = $state();
-  // Tracks whether the skip button holds focus, via focusin (blur does not
-  // fire reliably when a focused element is removed from the DOM).
-  let skipHadFocus = false;
-  $effect(() => {
-    const onFocusIn = (e: FocusEvent) => {
-      skipHadFocus = e.target === skipBtn;
-    };
-    document.addEventListener("focusin", onFocusIn, true);
-    return () => document.removeEventListener("focusin", onFocusIn, true);
-  });
-  // When the button vanishes while it holds focus (a human turn started and
-  // the whole bar changed), move focus to the new phase's first action
-  // instead of dropping it to <body>.
-  $effect(() => {
-    if (skipVisible || !skipHadFocus) return;
-    skipHadFocus = false;
-    void tick().then(() => {
-      if (document.activeElement && document.activeElement !== document.body) return;
-      bar?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
-    });
-  });
 
   // ------------------------------------------------------------ main phase tools
   // `short` names the compact label the dock shows on narrow bars (the full
@@ -222,7 +213,14 @@
           class:on={session.fastForwardAi}
           bind:this={skipBtn}
           aria-pressed={session.fastForwardAi}
-          onclick={() => session.setFastForwardAi(!session.fastForwardAi)}
+          onclick={(e) => {
+            // Keyboard activation (detail 0) sets refocus so the phase-change
+            // mechanism moves focus to the new phase's first action when this
+            // button disappears on the human turn, instead of dropping it to
+            // <body>. A pointer activation leaves focus where the pointer is.
+            if (e.detail === 0) refocus = true;
+            session.setFastForwardAi(!session.fastForwardAi);
+          }}
         >
           <ToolIcon name="fast-forward" size={14} /> {skipLabel}
         </button>
