@@ -17,7 +17,7 @@ import {
   type RulesetConfig,
 } from "@manors-menaces/rules";
 import { playForEvents, play } from "../audio/sfx.js";
-import { t } from "../i18n.js";
+import { hasKey, t } from "../i18n.js";
 import { platform } from "../platform/adapter.js";
 import { animationScale, settings } from "../stores/settings.svelte.js";
 import { AiClient } from "./aiClient.js";
@@ -117,6 +117,10 @@ export class GameSession {
   log: LogEntry[] = $state.raw([]);
   error: string | null = $state(null);
   busy = $state(false);
+  /** This client's own batch is being submitted; shown while it is in flight. */
+  sending = $state(false);
+  /** Online: the match socket is down and reconnecting (a status, not an error). */
+  reconnecting = $state(false);
   /** Player whose private information (hand) the UI shows; see privacy.ts. */
   viewerId: PlayerId | null = $state(null);
   /** Hot-seat: waiting for this player to take the device. */
@@ -303,38 +307,43 @@ export class GameSession {
     const actor = this.localActor;
     if (!actor || this.busy) return false;
     const command = this.envelope(actor, intent);
-    if (this.transport.kind === "online" && !UNDO_SAFE_COMMANDS.has(command.type)) {
-      // Online, the draft is a redacted view (§105): it cannot know whether a
-      // hidden hand opens a reaction window, what a draw yields, or what the
-      // deck holds for a Prophecy. The server is authoritative (§59), so
-      // locking commands go straight to it and the draft waits for its answer.
-      devlog("command", command.type, { command, deferredToServer: true });
+    this.sending = true;
+    try {
+      if (this.transport.kind === "online" && !UNDO_SAFE_COMMANDS.has(command.type)) {
+        // Online, the draft is a redacted view (§105): it cannot know whether a
+        // hidden hand opens a reaction window, what a draw yields, or what the
+        // deck holds for a Prophecy. The server is authoritative (§59), so
+        // locking commands go straight to it and the draft waits for its answer.
+        devlog("command", command.type, { command, deferredToServer: true });
+        this.error = null;
+        return await this.flush([...this.buffered, command]);
+      }
+      const r = this.engine.applyCommand(this.draft, command);
+      devlog("command", command.type, { command, accepted: r.accepted, error: r.error });
+      if (!r.accepted || !r.newState) {
+        this.showError(r.error?.code ?? "INVALID_COMMAND");
+        return false;
+      }
+      devlog("event", `${r.events.length} events`, r.events);
       this.error = null;
-      return this.flush([...this.buffered, command]);
-    }
-    const r = this.engine.applyCommand(this.draft, command);
-    devlog("command", command.type, { command, accepted: r.accepted, error: r.error });
-    if (!r.accepted || !r.newState) {
-      this.showError(r.error?.code ?? "INVALID_COMMAND");
-      return false;
-    }
-    devlog("event", `${r.events.length} events`, r.events);
-    this.error = null;
-    const actorChanged = currentActor(r.newState) !== actor;
-    if (UNDO_SAFE_COMMANDS.has(command.type) && !actorChanged) {
-      // Buffered locally (§32.1): show it now, provisionally, so it can be undone.
-      const logIds = this.appendLog(r.events, r.newState, true);
-      playForEvents(r.events, this.audioPlayerIds);
-      this.undoStack.push({ state: this.draft, logIds });
-      this.buffered = [...this.buffered, command];
+      const actorChanged = currentActor(r.newState) !== actor;
+      if (UNDO_SAFE_COMMANDS.has(command.type) && !actorChanged) {
+        // Buffered locally (§32.1): show it now, provisionally, so it can be undone.
+        const logIds = this.appendLog(r.events, r.newState, true);
+        playForEvents(r.events, this.audioPlayerIds);
+        this.undoStack.push({ state: this.draft, logIds });
+        this.buffered = [...this.buffered, command];
+        this.draft = r.newState;
+        this.events.emit({ events: r.events, state: r.newState, provisional: true, own: true });
+        this.scheduleAutosave();
+        return true;
+      }
+      // Locking commands are logged from the authoritative result.
       this.draft = r.newState;
-      this.events.emit({ events: r.events, state: r.newState, provisional: true, own: true });
-      this.scheduleAutosave();
-      return true;
+      return await this.flush([...this.buffered, command]);
+    } finally {
+      this.sending = false;
     }
-    // Locking commands are logged from the authoritative result.
-    this.draft = r.newState;
-    return this.flush([...this.buffered, command]);
   }
 
   get canUndo(): boolean {
@@ -424,7 +433,10 @@ export class GameSession {
   }
 
   private showError(code: string): void {
-    this.error = t(`error.${code}`, { limit: this.draft.ruleset.handLimit });
+    // Codes from the server (HTTP_<status> and friends) have no catalog entry
+    // of their own; they fall back to a generic rejection that names the code.
+    const key = `error.${code}`;
+    this.error = t(hasKey(key) ? key : "error.SERVER_REJECTED", { limit: this.draft.ruleset.handLimit, code });
     play("error");
   }
 

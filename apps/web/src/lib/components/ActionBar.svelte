@@ -310,6 +310,8 @@
     {#if legal?.mode === "banner_assignment" && getPlayerBanners(gs, legal.playerId).length === 0}
       <p class="hint">{t("status.no_banners")}</p>
     {/if}
+    {#if session.reconnecting}<p class="notice" role="status">{t("ui.reconnecting")}</p>{/if}
+    {#if session.sending}<p class="notice" role="status"><span class="spinner" aria-hidden="true"></span> {t("status.sending")}</p>{/if}
     {#if session.error}<p class="error" role="alert">{session.error}</p>{/if}
   </div>
 </div>

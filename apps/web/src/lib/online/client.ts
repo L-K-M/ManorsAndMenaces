@@ -279,6 +279,15 @@ export class OnlineClient {
   }
 }
 
+/** Statuses that mean "try again later" (proxy or server down), not a verdict. */
+const RETRYABLE_STATUS = new Set([502, 503, 504]);
+
+/**
+ * The session's transport for an online match. A definitive HTTP answer is
+ * reported as itself (so the UI can say what happened and the session does not
+ * retry it); only a lost connection or a retryable status becomes NETWORK,
+ * which the session retries idempotently (§60).
+ */
 export function onlineTransport(client: OnlineClient, matchId: string, onClose: () => void): Transport {
   return {
     kind: "online",
@@ -287,7 +296,12 @@ export function onlineTransport(client: OnlineClient, matchId: string, onClose: 
         const res = await client.submit(matchId, expectedRevision, commands);
         if (res.accepted && res.state) return { ok: true, state: res.state, events: res.events };
         return { ok: false, code: res.error?.code ?? "INVALID_COMMAND", ...(res.state ? { state: res.state as GameState } : {}) };
-      } catch {
+      } catch (e) {
+        if (e instanceof ApiError) {
+          if (RETRYABLE_STATUS.has(e.status)) return { ok: false, code: "NETWORK" };
+          return { ok: false, code: e.code ?? (e.status === 401 ? "INVALID_SESSION" : `HTTP_${e.status}`) };
+        }
+        // fetch itself failed: no connection, DNS, CORS, aborted.
         return { ok: false, code: "NETWORK" };
       }
     },

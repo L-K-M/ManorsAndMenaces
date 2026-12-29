@@ -255,7 +255,11 @@
         session.presence = Object.fromEntries(m.seats.map((s) => [s.playerId, s.connected]));
         if (m.state) session.receiveRemote(m.state, events);
       },
-      (connected) => (session ? (session.error = connected ? null : "Reconnecting…") : undefined),
+      // A lost socket is a status of its own, not an error: it must not
+      // overwrite (or be cleared with) a real rejection shown meanwhile.
+      (connected) => {
+        if (session) session.reconnecting = !connected;
+      },
       // Each (re)connection asks for the moves made since what is on screen.
       revision,
     );
