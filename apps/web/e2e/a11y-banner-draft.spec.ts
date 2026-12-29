@@ -70,6 +70,24 @@ test.describe("banner draft announcements", () => {
   test("three quick moves produce one announcement, not three", async ({ page }) => {
     await startBannerPhase(page);
 
+    // Count actual DOM additions to the live region via MutationObserver.
+    // The component keeps at most KEPT_LINES=3 paragraphs, so counting <p>
+    // elements is vacuous — we must count announcement events instead.
+    await page.evaluate(() => {
+      const region = document.querySelector("[role='status'][aria-live='polite'][aria-label]");
+      if (!region) return;
+      (window as any).__announcementCount = 0;
+      const observer = new MutationObserver((mutations) => {
+        for (const m of mutations) {
+          if (m.type === "childList" && m.addedNodes.length > 0) {
+            (window as any).__announcementCount++;
+          }
+        }
+      });
+      observer.observe(region, { childList: true, subtree: true });
+      (window as any).__announcementObserver = observer;
+    });
+
     // Three quick moves in rapid succession.
     for (let i = 0; i < 3; i++) {
       const banner = page.locator(".banner.hl").first();
@@ -83,11 +101,40 @@ test.describe("banner draft announcements", () => {
     // Wait for the debounce to settle.
     await page.waitForTimeout(1500);
 
-    const region2 = draftRegion(page);
-    const paragraphs = region2.locator("p");
-    const count = await paragraphs.count();
-    // At most one new line should have been added for all three moves.
-    expect(count).toBeLessThanOrEqual(3); // KEPT_LINES is 3, but only 1 new line expected.
+    const count = await page.evaluate(() => {
+      (window as any).__announcementObserver?.disconnect();
+      return (window as any).__announcementCount ?? -1;
+    });
+    // Exactly one announcement for all three moves (debounced).
+    expect(count).toBe(1);
+  });
+
+  test("Reset announces the cleared draft", async ({ page }) => {
+    await startBannerPhase(page);
+
+    // Select a banner and send it home. This sets draft[id] = null, which
+    // differs from the banner's current regionId, so draftChanges > 0 and
+    // the Reset button is enabled.
+    const banner = page.locator(".banner.hl").first();
+    await banner.click();
+    await page.getByRole("button", { name: "Send home" }).click();
+    await page.waitForTimeout(1200);
+
+    // Verify the send-home was announced.
+    const beforeText = await draftRegion(page).textContent();
+    expect(beforeText).toMatch(/home|Next harvest/i);
+
+    // Reset must be enabled (draftChanges > 0).
+    const resetBtn = page.getByRole("button", { name: "Reset", exact: true });
+    await expect(resetBtn).toBeEnabled();
+
+    // Press Reset.
+    await resetBtn.click();
+    await page.waitForTimeout(1200);
+
+    // The live region must announce the cleared draft.
+    const afterText = await draftRegion(page).textContent();
+    expect(afterText).toMatch(/cleared/i);
   });
 
   test("bringing a Banner home is announced", async ({ page }) => {

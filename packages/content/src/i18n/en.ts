@@ -1038,6 +1038,7 @@ export const EN: Record<string, string> = {
   "sr.banner_placed": "{region}: {amount} {resource}.",
   "sr.banner_placed_noted": "{region}: {note}.",
   "sr.banner_home": "Banner sent home.",
+  "sr.banner_draft_cleared": "Banner draft cleared.",
   "sr.next_harvest": "Next harvest: {totals}.",
   "sr.next_harvest_none": "Next harvest: nothing.",
   "ui.details": "details",
