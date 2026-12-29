@@ -9,7 +9,7 @@
   import { onPick, type Highlights } from "../game/interaction.js";
   import { BoardAlign, DISC, FLAG_HIT, FLAME_PATH, HOME_MARK, LABEL, MENACE_OFFSET, PIECE_SCALE, PIPS, SICK_MARK, bannerSlot, boardToScreen, labelLod, nameLineLength, noteSlots, pipX, pipsFootprint, placeNote, screenScale, strokeWidth, wrapLabel, type Circle, type Rect, type Segment } from "../game/board-view.js";
   import { describePick } from "../game/inspect.js";
-  import { regionName } from "../game/log.js";
+  import { regionName, routeAriaName, siteAriaName } from "../game/log.js";
   import { ui, type Pick } from "../stores/ui.svelte.js";
   import { addedTargets, boundsOf, isDoubleTap, isDrag, pathPoints, wheelIntent, type Point, type Tap } from "../stores/camera.js";
   import { viewport, frameIfHidden, panScreen, pinch, resetView, setContainer, setWorld, zoomAtScreen } from "../stores/viewport.svelte.js";
@@ -666,7 +666,7 @@
           class:hl={isHl}
           role="button"
           tabindex={isHl || !targeting ? 0 : -1}
-          aria-label="{t(`route.${route.kind}`)} {owner ? `owned by ${gs.players[owner]?.displayName}` : 'unowned'}{embers ? t('aria.route_smouldering') : ''}"
+          aria-label="{owner ? t('aria.route_owned', { place: routeAriaName(map, route.id), owner: gs.players[owner]?.displayName ?? '?' }) : t('aria.route_unowned', { place: routeAriaName(map, route.id) })}{embers ? t('aria.route_smouldering') : ''}"
           onclick={() => pick(hl.locations.has(`route:${route.id}`) ? { kind: "location", location: { kind: "route", routeId: route.id } } : { kind: "route", id: route.id })}
           onkeydown={(e) => key(e, { kind: "route", id: route.id })}
           onpointerenter={(e) => hoverIn(e, { kind: "route", id: route.id })}
@@ -722,8 +722,8 @@
         role="button"
         tabindex={isHl || !targeting ? 0 : -1}
         aria-label={holding
-          ? `${t(`holding.${holding.type}`)} of ${gs.players[holding.ownerId]?.displayName}${site.landmarkId ? `, ${t(`landmark.${site.landmarkId}`)}` : ""}`
-          : `${t("inspect.site")}${site.landmarkId ? `, ${t(`landmark.${site.landmarkId}`)}` : ""}${site.tradePost ? `, ${t("aria.trade_post", { resource: t(`resource.${site.tradePost.resource}`) })}` : ""}${ruined.has(site.id) ? t("aria.site_ruined") : razed.has(site.id) ? t("aria.site_razed") : ""}${openSites.has(site.id) ? t("aria.site_open") : ""}`}
+          ? `${t(`holding.${holding.type}`)} of ${gs.players[holding.ownerId]?.displayName}, ${siteAriaName(map, site.id)}`
+          : `${t("inspect.site")}, ${siteAriaName(map, site.id)}${site.tradePost ? `, ${t("aria.trade_post", { resource: t(`resource.${site.tradePost.resource}`) })}` : ""}${ruined.has(site.id) ? t("aria.site_ruined") : razed.has(site.id) ? t("aria.site_razed") : ""}${openSites.has(site.id) ? t("aria.site_open") : ""}`}
         onclick={() => pick(hl.locations.has(`site:${site.id}`) ? { kind: "location", location: { kind: "site", siteId: site.id } } : { kind: "site", id: site.id })}
         onkeydown={(e) => key(e, { kind: "site", id: site.id })}
         onpointerenter={(e) => hoverIn(e, { kind: "site", id: site.id })}

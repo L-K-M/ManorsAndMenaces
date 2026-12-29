@@ -1019,6 +1019,15 @@ export const EN: Record<string, string> = {
   "aria.banner_home": "{owner}'s Banner, at home",
   "aria.banner_settled": ", settled",
   "aria.trade_post": "Trading Post ({resource} 2:1)",
+  // Unique accessible names for board Sites and Routes (spec §52). A Site is
+  // named by its landmark or by every Region it touches, so no two Sites
+  // share a name. A Route names both its end Sites.
+  "aria.site_coast": "coast of {region}",
+  "aria.site_between_two": "between {a} and {b}",
+  "aria.site_between_many": "between {list}",
+  "aria.route_from_to": "{kind} from {a} to {b}",
+  "aria.route_unowned": "{place}, unowned",
+  "aria.route_owned": "{place}, owned by {owner}",
   "tip.spell_target_banner": "{owner}'s Banner → {region}",
   "tip.spell_target_route": "a Route of {owner}",
   "tip.spell_target_route_unowned": "a Route",

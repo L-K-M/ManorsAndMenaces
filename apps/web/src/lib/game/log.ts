@@ -101,6 +101,39 @@ export function routeName(map: MapDefinition, routeId: string): string {
   return shared ? regionName(map, shared) : siteName(map, ends.a.id);
 }
 
+/**
+ * A Site's unique accessible name (spec §52): its landmark, else every Region
+ * it touches, sorted, so no two Sites on an island share a name. Used for
+ * board aria-labels where a screen-reader user must tell Sites apart.
+ */
+export function siteAriaName(map: MapDefinition, siteId: string): string {
+  const s = map.sites.find((x) => x.id === siteId);
+  if (!s) return "?";
+  if (s.landmarkId) return t(`landmark.${s.landmarkId}`);
+  const names = s.adjacentRegionIds.map((id) => regionName(map, id)).sort();
+  const [first, second] = names;
+  if (!first) return "?";
+  if (!second) return t("aria.site_coast", { region: first });
+  if (names.length === 2) return t("aria.site_between_two", { a: first, b: second });
+  return t("aria.site_between_many", { list: names.join(", ") });
+}
+
+/**
+ * A Route's unique accessible name: its kind and both end Sites, so no two
+ * Routes on an island share a name. Used for board aria-labels.
+ */
+export function routeAriaName(map: MapDefinition, routeId: string): string {
+  const ends = routeEnds(map, routeId);
+  if (!ends) return "?";
+  const r = map.routes.find((x) => x.id === routeId);
+  const kind = t(`route.${r?.kind ?? "road"}`).toLowerCase();
+  return t("aria.route_from_to", {
+    kind,
+    a: siteAriaName(map, ends.a.id),
+    b: siteAriaName(map, ends.b.id),
+  });
+}
+
 export function placeName(map: MapDefinition, loc: MenaceLocation): string {
   switch (loc.kind) {
     case "region":
