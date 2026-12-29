@@ -55,3 +55,30 @@ test("Advanced open on a short screen keeps Begin in sight", async ({ page }) =>
   await page.getByRole("button", { name: "Begin" }).click();
   await expect(page.locator(".round")).toBeVisible();
 });
+
+test("at large text the wide layout waits for a window with room for it", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("mm.settings.v1", JSON.stringify({ textScale: 1.5 })));
+  await page.reload();
+  // Every rem is half as large again: 1400 px keeps the single column, whose controls then stay whole.
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.getByRole("button", { name: "New game" }).click();
+  await page.getByRole("radio", { name: "4", exact: true }).check({ force: true });
+  await expect(page.locator("section.panel")).not.toHaveClass(/wide/);
+  for (const n of [1, 2, 3, 4]) {
+    const group = page.getByRole("group", { name: `Player ${n}`, exact: true });
+    const inside = await group.evaluate((el) => {
+      const outer = el.getBoundingClientRect();
+      return [...el.querySelectorAll("input, select, q")].every((child) => {
+        const box = child.getBoundingClientRect();
+        return box.left >= outer.left && box.right <= outer.right && box.top >= outer.top && box.bottom <= outer.bottom;
+      });
+    });
+    expect(inside, `player ${n}'s controls leave their group`).toBe(true);
+  }
+  // Room enough, and the seats share a row again.
+  await page.setViewportSize({ width: 1920, height: 969 });
+  await expect(page.locator("section.panel")).toHaveClass(/wide/);
+  await expect(page.getByRole("button", { name: "Begin" })).toBeInViewport({ ratio: 1 });
+  await expectPanelToFit(page);
+});

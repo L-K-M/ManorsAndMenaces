@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { innerWidth } from "svelte/reactivity/window";
   import { t } from "../i18n.js";
   import type { AiLevel, SeatConfig } from "@manors-menaces/protocol";
   import { BALANCE, CROWNS_VIRTUES, crownsVoiceRules, mvpRuleset, standardRuleset, type RulesetConfig } from "@manors-menaces/rules";
@@ -11,6 +12,7 @@
   import type { BoardChoice, NewGameOptions } from "../game/session.svelte.js";
   import { rememberName, rememberedName } from "../game/playerName.js";
   import { rememberRenownGoal, rememberedRenownGoal, renownGoal, renownGoalHint } from "../game/renownGoal.js";
+  import { settings } from "../stores/settings.svelte.js";
   import { listText } from "../game/feed.js";
   import { virtueName } from "../game/log.js";
 
@@ -115,9 +117,17 @@
   // With no human seat the computers play the whole game; say so, but allow it
   // (a watchable demo, and the harness for the all-computer e2e tests).
   const humanCount = $derived(seats.slice(0, count).filter((s) => s.kind === "human").length);
+
+  // The wide layout (see the styles) wants 72 rem of window at the normal
+  // text size. A media query cannot know the Text size setting, which scales
+  // every rem, so the window is measured here instead: at 150% the layout
+  // waits for a window half as wide again, and a smaller one keeps the column.
+  const WIDE_MIN_REM = 72;
+  const BASE_FONT_PX = 16;
+  const wide = $derived((innerWidth.current ?? 0) >= WIDE_MIN_REM * BASE_FONT_PX * settings.textScale);
 </script>
 
-<section class="panel">
+<section class="panel" class:wide style:--seats={count}>
   <h2>{t("ui.new_game")}</h2>
   <form onsubmit={(e) => (e.preventDefault(), start())}>
     <fieldset class="players">
@@ -340,114 +350,115 @@
   }
 
   /* Wide screens: everything on one panel that fits the screen. The players
-     sit in a row, the Island beside the Rules, and Advanced shares its footer
-     with Begin. Should the form still outgrow the screen (Advanced open on a
-     short one), the panel scrolls inside the viewport and the footer stays
-     put, so Begin is always in sight. Phones keep the single column above. */
-  @media (min-width: 72rem) {
-    .panel {
-      width: min(70rem, 100%);
-      max-height: calc(100dvh - 2rem);
-      display: flex;
-      flex-direction: column;
-      overflow-y: auto;
-      overflow-x: hidden;
-    }
-    form {
-      flex: 1 0 auto;
-      display: grid;
-      grid-template-columns: 16rem minmax(0, 1fr);
-      gap: 0.8rem;
-      align-items: start;
-    }
-    form > * {
-      margin: 0;
-    }
-    .players {
-      grid-column: 1 / -1;
-      grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-    }
-    /* The player count takes a row of its own, above the seats. It keeps to
-       the first cell: a cell spanning every track would keep an empty fourth
-       one open with three players, instead of letting the seats share the row. */
-    .count {
-      grid-row: 1;
-      grid-column: 1;
-    }
-    .player-seat {
-      grid-row: 2;
-      align-content: start;
-    }
-    /* A seat's controls stack for its narrow card: the name, then its kind
+       sit in a row, the Island beside the Rules, and Advanced shares a sticky
+       footer with Back and Begin. Should the form still outgrow the screen
+       (Advanced open on a short one), the panel scrolls inside the viewport and
+       the footer stays put, so Begin is always in sight. Narrow screens keep
+       the single column above. The script sets `wide` once the window has room
+       for it at the current Text size. */
+  .panel.wide {
+    width: min(70rem, 100%);
+    max-height: calc(100dvh - 2rem);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+  .wide form {
+    flex: 1 0 auto;
+    display: grid;
+    grid-template-columns: 16rem minmax(0, 1fr);
+    gap: 0.8rem;
+    align-items: start;
+  }
+  .wide form > * {
+    margin: 0;
+  }
+  .wide .players {
+    grid-column: 1 / -1;
+    /* A track for every seat, so that none falls into an implicit column
+       beyond the fieldset; each track is at most 22 rem wide. */
+    grid-template-columns: repeat(var(--seats), minmax(0, 22rem));
+    justify-content: start;
+  }
+  /* The player count takes a row of its own, above the seats. */
+  .wide .count {
+    grid-row: 1;
+    grid-column: 1;
+  }
+  .wide .player-seat {
+    grid-row: 2;
+    align-content: start;
+  }
+  /* A seat's controls stack for its narrow card: the name, then its kind
        and difficulty side by side. */
-    .seat {
-      display: grid;
-      /* "Computer" is the longer of the two; it gets the roomier cell. */
-      grid-template-columns: 1.15fr 1fr;
-    }
-    .seat input,
-    .seat > select:last-child:nth-child(2) {
-      grid-column: 1 / -1;
-    }
-    .seat select {
-      width: 100%;
-    }
-    /* A rival's full title need not fit the card: end it with an ellipsis.
+  .wide .seat {
+    display: grid;
+    /* "Computer" is the longer of the two; it gets the roomier cell. */
+    grid-template-columns: 1.15fr 1fr;
+  }
+  .wide .seat input,
+  .wide .seat > select:last-child:nth-child(2) {
+    grid-column: 1 / -1;
+  }
+  .wide .seat select {
+    width: 100%;
+  }
+  /* A rival's full title need not fit the card: end it with an ellipsis.
        (Only that select: on a narrower one an ellipsis would cut short a
        word that otherwise runs up to its arrow, whole.) */
-    .player-seat :global(.picker select) {
-      text-overflow: ellipsis;
-    }
-    .island {
-      grid-column: 1;
-    }
-    .rules {
-      grid-column: 2;
-      grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-      column-gap: 0.6rem;
-    }
-    /* The two rule sets sit side by side; the goal and its notes span both. */
-    .rules > :not(.rule) {
-      grid-column: 1 / -1;
-    }
-    .rules > .hint + .hint {
-      margin-top: 0.2rem;
-    }
-    .footer {
-      grid-column: 1 / -1;
-      position: sticky;
-      bottom: 0;
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-      gap: 0.3rem 0.8rem;
-      /* Over the panel's own padding, so scrolled form content passes
-         beneath it and out of sight. */
-      margin: 0.2rem -1.4rem -1rem;
-      padding: 0.3rem 1.4rem 1rem;
-      background: var(--paper);
-      box-shadow: 0 -10px 10px -8px #3b30235c;
-    }
-    .advanced {
-      grid-column: 1;
-      min-width: 0;
-    }
-    /* Opened, the options take the whole footer width above the buttons. */
-    .advanced[open] {
-      grid-column: 1 / -1;
-    }
-    .row {
-      grid-column: 2;
-      margin: 0;
-    }
-    .advanced-body {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
-      gap: 0.3rem 1.4rem;
-      margin: 0.6rem 0 0.4rem;
-    }
-    #no-humans-note {
-      grid-column: 1 / -1;
-    }
+  .wide .player-seat :global(.picker select) {
+    text-overflow: ellipsis;
+  }
+  .wide .island {
+    grid-column: 1;
+  }
+  .wide .rules {
+    grid-column: 2;
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+    column-gap: 0.6rem;
+  }
+  /* The two rule sets sit side by side; the goal and its notes span both. */
+  .wide .rules > :not(.rule) {
+    grid-column: 1 / -1;
+  }
+  .wide .rules > .hint + .hint {
+    margin-top: 0.2rem;
+  }
+  .wide .footer {
+    grid-column: 1 / -1;
+    position: sticky;
+    bottom: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.3rem 0.8rem;
+    /* Over the panel's own padding, so scrolled form content passes
+       beneath it and out of sight. */
+    margin: 0.2rem -1.4rem -1rem;
+    padding: 0.3rem 1.4rem 1rem;
+    background: var(--paper);
+    box-shadow: 0 -10px 10px -8px #3b30235c;
+  }
+  .wide .advanced {
+    grid-column: 1;
+    min-width: 0;
+  }
+  /* Opened, the options take the whole footer width above the buttons. */
+  .wide .advanced[open] {
+    grid-column: 1 / -1;
+  }
+  .wide .row {
+    grid-column: 2;
+    margin: 0;
+  }
+  .wide .advanced-body {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+    gap: 0.3rem 1.4rem;
+    margin: 0.6rem 0 0.4rem;
+  }
+  .wide #no-humans-note {
+    grid-column: 1 / -1;
   }
 </style>
