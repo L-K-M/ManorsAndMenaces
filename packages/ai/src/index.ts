@@ -51,6 +51,16 @@ export interface AiOptions {
   rng: GameRng;
   /** Safety cap on main-phase actions per turn. */
   maxActionsPerTurn?: number;
+  /** Optional sink for work counters, so tests and benchmarks can count decisions' work instead of wall-clock time. */
+  stats?: AiWorkStats | undefined;
+}
+
+/** Work counters for one decision: how much of the search actually ran. */
+export interface AiWorkStats {
+  /** Main-phase candidates that would get the one-step deepening without a beam. */
+  deepenable: number;
+  /** Candidates actually deepened (at most `HARD_DEEPEN_BEAM` at Hard). */
+  deepened: number;
 }
 
 let seq = 0;
@@ -157,7 +167,12 @@ function chooseMainAction(engine: RulesEngine, fullState: GameState, playerId: P
   // Hard deepens only the most promising few (a beam by one-ply score), not
   // every candidate: deepening all of them was where its 100-800ms decisions went.
   deferred.sort((a, b) => b.plain - a.plain);
-  deferred.forEach((d, i) => scored.push({ intent: d.intent, score: i < HARD_DEEPEN_BEAM ? scoreOf(d.intent, d.results, deepJudge) : d.plain }));
+  deferred.forEach((d, i) => {
+    const deepen = i < HARD_DEEPEN_BEAM;
+    if (deepen && opts.stats) opts.stats.deepened++;
+    scored.push({ intent: d.intent, score: deepen ? scoreOf(d.intent, d.results, deepJudge) : d.plain });
+  });
+  if (opts.stats) opts.stats.deepenable += deferred.length;
   scored.sort((a, b) => b.score - a.score);
   const threshold = baseline + (opts.level === "easy" ? 0.5 : 0.05);
   const viable = scored.filter((s) => s.score > threshold);
