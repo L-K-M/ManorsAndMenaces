@@ -2,8 +2,9 @@
   import { onMount, untrack } from "svelte";
   import { configureAudio, initializeAudio } from "./lib/audio/sfx.js";
   import { isSaveFile, type SaveFile } from "@manors-menaces/protocol";
-  import { BALANCE, mvpRuleset } from "@manors-menaces/rules";
-  import { t } from "./lib/i18n.js";
+  import { mvpRuleset } from "@manors-menaces/rules";
+  import { ensureLazyTexts, t } from "./lib/i18n.js";
+  import { lazyPart } from "./lib/lazy.svelte.js";
   import { planRematch } from "./lib/game/rematch.js";
   import { GameSession, type NewGameOptions } from "./lib/game/session.svelte.js";
   import { TUTORIAL_SEED, describeSaves, exportFileName, isAutosave, isTutorialSave, latestAutosave, relativeTime, rulesetLabel, saveLabel, type SaveEntry } from "./lib/game/saves.js";
@@ -11,11 +12,9 @@
   import { platform } from "./lib/platform/adapter.js";
   import { resetTool, ui } from "./lib/stores/ui.svelte.js";
   import { animationScale, settings } from "./lib/stores/settings.svelte.js";
-  import GameScreen from "./lib/components/GameScreen.svelte";
   import NewGame from "./lib/components/NewGame.svelte";
   import SettingsDialog from "./lib/components/SettingsDialog.svelte";
   import Modal from "./lib/components/Modal.svelte";
-  import OnlineLobby from "./lib/online/OnlineLobby.svelte";
   import NoticeBanner from "./lib/online/NoticeBanner.svelte";
   import { dismissNotice, watchNotices } from "./lib/online/notices.svelte.js";
   import { primeWatching } from "./lib/online/turnNotices.js";
@@ -25,6 +24,20 @@
   import ToolIcon from "./lib/components/ToolIcon.svelte";
 
   type Screen = "title" | "new" | "game" | "online";
+  // Parts a first view does not need, fetched when they are opened. The
+  // service worker precaches every chunk, so they also work offline once loaded.
+  const gameScreen = lazyPart(() => import("./lib/components/GameScreen.svelte").then((m) => m.default));
+  const lobby = lazyPart(() => import("./lib/online/OnlineLobby.svelte").then((m) => m.default));
+  const rulesContent = lazyPart(async () => {
+    // The dialog's texts (tutorial.*) come with it, in their own chunk.
+    await ensureLazyTexts();
+    return (await import("./lib/components/RulesContent.svelte")).default;
+  });
+  $effect(() => {
+    if (screen === "game" && gameScreen.status === "idle") void gameScreen.load().catch(() => {});
+    if (screen === "online" && lobby.status === "idle") void lobby.load().catch(() => {});
+    if (showRules && rulesContent.status === "idle") void rulesContent.load().catch(() => {});
+  });
   // Invite links (#/join/CODE) open the online lobby directly (spec §86), and
   // a match address (#/match/ID, e.g. after a reload) reopens that match.
   let screen: Screen = $state(location.hash.startsWith("#/join/") || location.hash.startsWith("#/match/") ? "online" : "title");
@@ -64,6 +77,8 @@
     session?.destroy();
     resetTool();
     ui.bannerDraft = {};
+    // The tutorial coach (in the match view's chunk) reads tutorial.* texts.
+    void ensureLazyTexts();
     // The tutorial is never autosaved, so it cannot displace a real game's Continue.
     session = GameSession.create(isTutorial ? { ...opts, autosave: false } : opts);
     tutorial = isTutorial;
@@ -100,6 +115,7 @@
     showLoad = false;
     loadError = null;
     confirmDelete = null;
+    void ensureLazyTexts();
     const isTutorial = isTutorialSave(data);
     openSession(GameSession.fromSave(data, isTutorial ? { autosave: false } : autosaveSlot ? { autosaveSlot } : {}), isTutorial);
   }
@@ -231,9 +247,23 @@
 </script>
 
 {#if screen === "game" && session}
-  {#key session}
-    <GameScreen {session} {tutorial} onexit={exit} onrematch={rematch} />
-  {/key}
+  {#if gameScreen.status === "ready" && gameScreen.value}
+    {@const GameView = gameScreen.value}
+    {#key session}
+      <GameView {session} {tutorial} onexit={exit} onrematch={rematch} />
+    {/key}
+  {:else}
+    <!-- The match view's chunk is still loading (or failed): keep a full-screen
+         placeholder with a status, never an empty screen. -->
+    <div class="title-screen">
+      <section class="hero">
+        <p class="version" role="status">{gameScreen.status === "error" ? t("ui.part_failed") : t("ui.part_loading")}</p>
+        {#if gameScreen.status === "error"}
+          <button class="primary" onclick={() => void gameScreen.load().catch(() => {})}>{t("ui.retry")}</button>
+        {/if}
+      </section>
+    </div>
+  {/if}
 {:else}
   <div class="title-screen">
     <TitleVignette animate={animationScale() > 0} />
@@ -273,9 +303,19 @@
     {:else if screen === "new"}
       <NewGame onstart={(o) => start(o)} onback={() => (screen = "title")} />
     {:else if screen === "online"}
-      {#key lobbyKey}
-        <OnlineLobby onopen={openSession} onback={() => (screen = "title")} />
-      {/key}
+      {#if lobby.status === "ready" && lobby.value}
+        {@const LobbyView = lobby.value}
+        {#key lobbyKey}
+          <LobbyView onopen={openSession} onback={() => (screen = "title")} />
+        {/key}
+      {:else}
+        <section class="panel" aria-busy={lobby.status === "loading"}>
+          <p role="status">{lobby.status === "error" ? t("ui.part_failed") : t("ui.part_loading")}</p>
+          {#if lobby.status === "error"}
+            <button class="primary" onclick={() => void lobby.load().catch(() => {})}>{t("ui.retry")}</button>
+          {/if}
+        </section>
+      {/if}
     {/if}
   </div>
 {/if}
@@ -340,22 +380,18 @@
 <UpdatePrompt />
 
 {#if showRules}
+  <!-- The dialog's frame opens at once and focuses as before; its content
+       chunk loads behind it, so there is never an empty dialog. -->
   <Modal title={t("ui.how_to_play")} onclose={() => (showRules = false)} wide>
-    <ol class="rules">
-      {#each [1, 2, 3, 4, 5, 6, 7, 8, 9] as n}<li>{t(`tutorial.${n}`)}</li>{/each}
-    </ol>
-    <p>{t("ui.card_income_hint", { count: BALANCE.initialCards, rounds: BALANCE.cardDrawEveryRounds })}</p>
-    <p>{t("ui.levy_rules", { round: BALANCE.crownLevy.proclaimByRound + 1, price: BALANCE.crownLevy.price, renown: BALANCE.crownLevy.renown, more: BALANCE.crownLevy.highGoalRenown, goal: BALANCE.crownLevy.highGoal })}</p>
-    <h3>{t("ui.costs")}</h3>
-    <ul>
-      <li>{t("action.build_route")}: {t("cost.route")}</li>
-      <li>{t("action.build_manor")}: {t("cost.manor")}</li>
-      <li>{t("action.upgrade")}: {t("cost.stronghold")}</li>
-      <li>{t("action.buy_card")}: {t("cost.card")}</li>
-      <li>{t("action.royal_writ")}: {t("cost.writ")}</li>
-      <li>{t("action.warden")}: {t("cost.warden")}</li>
-      <li>{t("action.trade")}: {t("help.market", { give: BALANCE.market.give, receive: BALANCE.market.receive, limit: BALANCE.market.maxTradesPerTurn })}</li>
-    </ul>
+    {#if rulesContent.status === "ready" && rulesContent.value}
+      {@const Rules = rulesContent.value}
+      <Rules />
+    {:else if rulesContent.status === "error"}
+      <p class="error" role="alert">{t("ui.part_failed")}</p>
+      <button class="primary" onclick={() => void rulesContent.load().catch(() => {})}>{t("ui.retry")}</button>
+    {:else}
+      <p role="status">{t("ui.part_loading")}</p>
+    {/if}
   </Modal>
 {/if}
 
@@ -671,8 +707,5 @@
   }
   .error {
     color: #a3190c;
-  }
-  .rules li {
-    margin-bottom: 0.4rem;
   }
 </style>
