@@ -25,7 +25,8 @@ function tempDb(): string {
 describe("Store pragmas and indexes", () => {
   it("sets a busy timeout and records its schema version", () => {
     const store = new Store(":memory:");
-    expect((store.db.prepare("PRAGMA busy_timeout").get() as { busy_timeout: number }).busy_timeout).toBe(5000);
+    // node:sqlite names the busy_timeout column "timeout".
+    expect((store.db.prepare("PRAGMA busy_timeout").get() as { timeout: number }).timeout).toBe(5000);
     expect((store.db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version).toBe(1);
     store.db.close();
   });
@@ -61,6 +62,8 @@ describe("Store across connections", () => {
         { id: "P2", displayName: "Bob" },
       ],
     });
+    store.createUser("u1", "Alice", "h1");
+    store.createUser("u2", "Bob", "h2");
     store.createMatch({ id: "m_store", ruleset: mvpRuleset(2), rulesVersion: RULESET_VERSION, mapId: mapIdForNewGame("store"), seed: "store", inviteCode: "ABC123" });
     store.addSeat({ match_id: "m_store", seat: 0, player_id: "P1", user_id: "u1", display_name: "Alice", kind: "human", ai_level: null });
     store.addSeat({ match_id: "m_store", seat: 1, player_id: "P2", user_id: "u2", display_name: "Bob", kind: "human", ai_level: null });
