@@ -1240,6 +1240,9 @@ export const EN: Record<string, string> = {
   "ui.save_unreadable_short": "Unreadable save",
   "ui.not_a_save_file": "That file is not a Manors & Menaces save.",
   "ui.reconnecting": "Reconnecting to the server…",
+  "ui.part_loading": "Loading…",
+  "ui.part_failed": "That part of the app could not be loaded. Check your connection.",
+  "ui.retry": "Try again",
   "ui.replay_title": "Replay",
   "ui.watch_replay": "Watch replay",
 

@@ -3,6 +3,7 @@ import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { EN } from "@manors-menaces/content";
+import { EN_LAZY } from "@manors-menaces/content/lazy";
 
 // Guards the i18n discipline (spec §71): every user-facing string goes
 // through t() with a key in the catalog, and Svelte templates contain no
@@ -82,7 +83,7 @@ describe("i18n discipline (spec §71)", () => {
         const src = readFileSync(file, "utf8");
         for (const m of src.matchAll(keyRe)) {
           const key = m[1] as string;
-          if (!Object.hasOwn(EN, key)) missing.push(`${relPath(file)}: ${key}`);
+          if (!Object.hasOwn(EN, key) && !Object.hasOwn(EN_LAZY, key)) missing.push(`${relPath(file)}: ${key}`);
         }
       }
     }
