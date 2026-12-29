@@ -587,7 +587,7 @@ test("board is keyboard operable @mobile", async ({ page }) => {
 
 // Save safety: a save restores exactly what was on screen, and one game's
 // autosave never replaces another's.
-const ownedRoutes = (page: Page) => page.locator('.route[aria-label*="owned by"]');
+const ownedRoutes = (page: Page) => page.locator('.route[data-owned]');
 
 async function exitToTitle(page: Page) {
   await page.getByRole("button", { name: "Main menu" }).click();

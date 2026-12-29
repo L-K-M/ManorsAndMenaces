@@ -69,7 +69,7 @@ test("a build tool on a taken Route says why and stays armed", async ({ page }) 
   await start(page);
   await debug(page, (panel) => panel.getByRole("button", { name: "Grant 5 of each resource" }).click());
   await page.getByRole("button", { name: /Build Route/ }).first().click();
-  await pick(page.locator(".route[aria-label*='owned by']").first());
+  await pick(page.locator(".route[data-owned]").first());
 
   const dialog = page.getByRole("dialog", { name: "You can't build a Route here" });
   await expect(dialog).toContainText("That Route is already owned.");

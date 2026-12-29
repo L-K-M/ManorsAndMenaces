@@ -664,6 +664,7 @@
         <g
           class="route"
           class:hl={isHl}
+          data-owned={owner ? "" : undefined}
           role="button"
           tabindex={isHl || !targeting ? 0 : -1}
           aria-label="{owner ? t('aria.route_owned', { place: routeAriaName(map, route.id), owner: gs.players[owner]?.displayName ?? '?' }) : t('aria.route_unowned', { place: routeAriaName(map, route.id) })}{embers ? t('aria.route_smouldering') : ''}"
@@ -718,6 +719,7 @@
       <g
         class="site"
         class:hl={isHl}
+        data-owned={holding ? "" : undefined}
         transform="translate({site.x},{site.y})"
         role="button"
         tabindex={isHl || !targeting ? 0 : -1}

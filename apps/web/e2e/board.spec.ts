@@ -476,5 +476,5 @@ test("restored beach Sites can build roads along the shoreline", async ({ page }
   expect(road.fill).toBe("none");
   expect(road.pointerEvents).toBe("stroke");
   await page.mouse.click(road.x, road.y);
-  await expect(page.locator('.route[aria-label*="owned by"]')).toHaveCount(1);
+  await expect(page.locator('.route[data-owned]')).toHaveCount(1);
 });
