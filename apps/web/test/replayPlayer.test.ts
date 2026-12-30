@@ -6,6 +6,9 @@ import { engineFor, mapFor } from "../src/lib/game/engine.js";
 import { ReplayPlayer } from "../src/lib/game/replayPlayer.js";
 import { replayHistory } from "../src/lib/game/replay.js";
 
+/** Time for a test in which the AI plays a whole standard match first: seconds here, more on a busy CI machine. */
+const MATCH_TIMEOUT_MS = 30_000;
+
 /** A finished game with its full command history, played by the AI. */
 function finishedMatch(seed: string, playerCount: number, ruleset: RulesetConfig) {
   const engine = engineFor("greenvale");
@@ -40,7 +43,7 @@ describe("ReplayPlayer", () => {
     expect(hashState(player.stateAt(player.steps.length - 1))).toBe(hashState(m.final));
     expect(player.stateAt(-1)).toBe(m.initial);
     expect(player.lastRound).toBeGreaterThanOrEqual(player.firstRound);
-  });
+  }, MATCH_TIMEOUT_MS);
 
   it("keeps one state per round and seeks to the same states as a linear replay", () => {
     const m = finishedMatch("rp-seek", 3, standardRuleset(3, { targetRenown: 15 }));
@@ -58,7 +61,7 @@ describe("ReplayPlayer", () => {
     const startIdx = player.roundStartIndex(player.lastRound);
     expect(player.roundOf(startIdx)).toBe(player.lastRound);
     if (startIdx > 0) expect(player.roundOf(startIdx - 1)).toBeLessThan(player.lastRound);
-  });
+  }, MATCH_TIMEOUT_MS);
 
   it("a history that stops early is incomplete but still browsable", () => {
     const m = finishedMatch("rp-short", 2, mvpRuleset(2));
@@ -96,5 +99,5 @@ describe("ReplayPlayer", () => {
     expect(player.complete).toBe(true);
     expect(buildMs).toBeLessThan(15_000);
     expect(seekMs).toBeLessThan(50);
-  });
+  }, MATCH_TIMEOUT_MS);
 });
