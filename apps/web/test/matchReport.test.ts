@@ -39,6 +39,14 @@ describe("buildMatchReport", () => {
     }
   });
 
+  it("uses the rules tie-break for the runner-up in the standings and recap", () => {
+    // P3 goes first, but P1 has four resources to P3's two at equal Renown.
+    const { final } = playGame({ ...standardRuleset(3), lastRound: 2 }, "tiebreak-0", 3);
+    const result = buildMatchReport(engine, final, null);
+    expect(result.standings.map((r) => r.playerId)).toEqual(["P2", "P1", "P3"]);
+    expect(result.recap.at(-1)).toContain("ahead of Player 1");
+  });
+
   it("samples Renown per round, ending at the final Renown", () => {
     const tl = report.timeline;
     expect(tl).not.toBeNull();
