@@ -388,18 +388,25 @@ function bestAssignment(
 ): Record<BannerId, RegionId | null> {
   const need = resourceNeeds(ctx, state, playerId);
   const banners = getPlayerBanners(state, playerId);
-  const valueOf = (bannerId: BannerId, regionId: RegionId | null): number => {
-    if (!regionId) return 0;
-    const b = state.banners[bannerId];
-    if (!b) return 0;
-    const h = computeBannerHarvest(ctx, state, b, regionId);
-    let v = h.produced && h.amount > 0 ? need[h.produced] * h.amount : 0;
-    // Staying put keeps a Banner settled (and harvesting) — a small bonus.
-    if (b.regionId === regionId) v += 0.15;
-    if (extra) v += extra(regionId);
-    if (opts.level === "easy") v += opts.rng.nextFloat() * 0.6;
-    return v;
-  };
+  // Harvest and Charge scores are fixed for this search. Occupancy still
+  // depends on the draft and is checked by the rules at each node.
+  const order = banners.map((b) => {
+    const holding = state.holdings[b.holdingId];
+    const scores = new Map<RegionId, number>();
+    for (const r of holding ? ctx.board.site(holding.siteId).adjacentRegionIds : []) {
+      const h = computeBannerHarvest(ctx, state, b, r);
+      let value = h.produced && h.amount > 0 ? need[h.produced] * h.amount : 0;
+      if (b.regionId === r) value += 0.15; // prefer staying settled
+      if (extra) value += extra(r);
+      scores.set(r, value);
+    }
+    return { id: b.id, scores };
+  });
+  order.sort((a, b) => a.scores.size - b.scores.size);
+
+  // Easy draws fresh noise at every visit, including during pruning.
+  // Caching that noise would shift the next decision in a saved match.
+  const scoreVisit = (value: number) => opts.level === "easy" ? value + opts.rng.nextFloat() * 0.6 : value;
 
   // Start from the current positions, then release everyone and rebuild.
   const draft: Record<BannerId, RegionId | null> = {};
@@ -407,21 +414,19 @@ function bestAssignment(
   let best: { score: number; assign: Record<BannerId, RegionId | null> } = { score: -1, assign: { ...draft } };
   let budget = opts.level === "hard" ? 60000 : 12000;
 
-  const order = [...banners].sort((a, b) => optionCount(a.id) - optionCount(b.id));
-  function optionCount(id: BannerId): number {
-    const h = state.holdings[state.banners[id]?.holdingId ?? ""];
-    return h ? ctx.board.site(h.siteId).adjacentRegionIds.length : 0;
-  }
+  const bounds: number[] = [];
   const upperBound = (i: number): number => {
-    let ub = 0;
+    const cached = bounds[i];
+    if (cached !== undefined) return cached;
+    // Add left to right. Reversing the sum can round a tie differently.
+    let bound = 0;
     for (let j = i; j < order.length; j++) {
-      const b = order[j];
-      if (!b) continue;
-      const h = state.holdings[b.holdingId];
-      if (!h) continue;
-      ub += Math.max(0, ...ctx.board.site(h.siteId).adjacentRegionIds.map((r) => valueOf(b.id, r)));
+      let max = 0;
+      for (const value of order[j]!.scores.values()) max = Math.max(max, scoreVisit(value));
+      bound += max;
     }
-    return ub;
+    if (opts.level !== "easy") bounds[i] = bound;
+    return bound;
   };
   const dfs = (i: number, score: number): void => {
     if (--budget < 0) return;
@@ -432,7 +437,7 @@ function bestAssignment(
     if (score + upperBound(i) <= best.score) return;
     const b = order[i] as (typeof order)[number];
     const options = getLegalBannerRegions(ctx, state, b.id, draft)
-      .map((r) => ({ r, v: valueOf(b.id, r) }))
+      .map((r) => ({ r, v: scoreVisit(b.scores.get(r)!) }))
       .sort((x, y) => y.v - x.v);
     for (const { r, v } of options) {
       draft[b.id] = r;
