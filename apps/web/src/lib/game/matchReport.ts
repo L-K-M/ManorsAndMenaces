@@ -9,6 +9,7 @@ import {
   getPlayerHoldings,
   getRenown,
   getRenownSources,
+  rankPlayers,
   type GameCommand,
   type GameEvent,
   type GameState,
@@ -89,7 +90,7 @@ export interface MatchReport {
   endCause: EndCause | null;
   round: number;
   targetRenown: number;
-  /** Winner first, then by Renown, then by turn order. */
+  /** Recorded winner first, then the full §7 tie-break order. */
   standings: PlayerResult[];
   /** Null when the history does not replay to the final state (online, debug). */
   timeline: RenownTimeline | null;
@@ -119,7 +120,14 @@ export function buildMatchReport(engine: RulesEngine, final: GameState, history:
   const replay = history ? replayMatch(engine, final, history) : null;
   const won = replay?.events.find((x) => x.event.type === "game_won")?.event;
   const cause = final.endCause ?? (won?.type === "game_won" ? (won.cause ?? null) : endCause);
-  const standings = rankPlayers(final, (id) => ({
+  const ranked = rankPlayers(engine.ctx, final, final.turnOrder);
+  // Keep the recorded winner first even when only some players were eligible.
+  const winnerIndex = ranked.findIndex((id) => id === final.winnerId);
+  if (winnerIndex > 0 && final.winnerId) {
+    ranked.splice(winnerIndex, 1);
+    ranked.unshift(final.winnerId);
+  }
+  const standings = ranked.map((id) => ({
     playerId: id,
     name: nameOf(final, id),
     renown: renownBreakdown(engine, final, id),
@@ -176,15 +184,6 @@ export function legendParts(standings: readonly PlayerResult[]): RenownPart[] {
   const bars = standings.map((r) => renownBar(r.renown));
   const extra = (["levy", "charges", "favour"] as const).filter((part) => bars.some((bar) => bar[part] > 0));
   return ["manors", "strongholds", "quests", ...extra];
-}
-
-function rankPlayers(state: GameState, result: (id: PlayerId) => PlayerResult): PlayerResult[] {
-  const results = state.turnOrder.map(result);
-  const order = (id: PlayerId) => state.turnOrder.indexOf(id);
-  return results.sort(
-    (a, b) =>
-      Number(b.playerId === state.winnerId) - Number(a.playerId === state.winnerId) || b.renown.total - a.renown.total || order(a.playerId) - order(b.playerId),
-  );
 }
 
 // ------------------------------------------------------------------ replay
