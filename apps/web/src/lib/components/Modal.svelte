@@ -48,7 +48,7 @@
 <!-- The follow-up clicks of a double click that opened the dialog land on
      the backdrop or the close button; they must not close it again. -->
 <div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && e.detail <= 1 && onclose?.()}>
-  <div class="modal" class:wide class:bare bind:this={el} role="dialog" aria-modal="true" aria-label={title} tabindex="-1" onkeydown={keydown}>
+  <div class={["modal", { wide, bare }]} bind:this={el} role="dialog" aria-modal="true" aria-label={title} tabindex="-1" onkeydown={keydown}>
     <header>
       <h2>{title}</h2>
       {#if onclose}<button class="close" aria-label={t("ui.close")} onclick={(e) => e.detail <= 1 && onclose()}><ToolIcon name="close" size={20} /></button>{/if}

@@ -53,7 +53,7 @@
 <svelte:window onpointerdowncapture={boardPressed} />
 
 {#snippet emblem(item: FeedItem)}
-  {@const th = theme(item.actorId)}
+  {const th = $derived(theme(item.actorId))}
   <svg class="emblem" width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true">
     {#if th}
       <path d={emblemPath(th.shape, 6.5)} fill={th.color} stroke={th.dark} stroke-width="1.5" />
@@ -67,7 +67,7 @@
 
 {#snippet body(item: FeedItem)}
   {#if item.gains}
-    {@const res = item.gains.resources}
+    {const res = $derived(item.gains.resources)}
     <span class="text" aria-hidden="true">{item.gains.lead}</span>
     <span class="gains" aria-hidden="true">
       {#each RESOURCE_TYPES.filter((r) => (res[r] ?? 0) > 0) as r}<span class="gain">+{res[r]}<ResourceIcon resource={r} size={17} label={false} /></span
@@ -93,7 +93,7 @@
       {#if open}
         <ol>
           {#each keepAimedAtViewer(digest.items, lines) as item}
-            <li class:against={item.againstViewer} class:omen={item.omen} style="--pc: {theme(item.actorId)?.color ?? '#3b3b46'}">
+            <li class={{ against: item.againstViewer, omen: item.omen }} style="--pc: {theme(item.actorId)?.color ?? '#3b3b46'}">
               {@render emblem(item)}{@render body(item)}
             </li>
           {/each}
@@ -109,10 +109,7 @@
   <ol class="toasts" aria-label={t("feed.label")}>
     {#each feedback.toasts as item (item.key)}
       <li
-        class="toast"
-        class:against={item.againstViewer}
-        class:self={item.self}
-        class:omen={item.omen}
+        class={["toast", { against: item.againstViewer, self: item.self, omen: item.omen }]}
         data-player-target={item.actorId}
         style="--pc: {theme(item.actorId)?.color ?? '#3b3b46'}"
         in:fly={{ x: 40, duration: 260 * scale }}

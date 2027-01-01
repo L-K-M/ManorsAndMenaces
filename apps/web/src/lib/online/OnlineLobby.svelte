@@ -483,7 +483,7 @@
     {#if matches.length === 0}<p class="muted">{t("ui.no_matches_yet")}</p>{/if}
     <ul class="matches">
       {#each matches as m (m.matchId)}
-        {@const yourTurn = m.state && m.state.status === "playing" && m.state.activePlayerId === m.youAre}
+        {const yourTurn = $derived(m.state && m.state.status === "playing" && m.state.activePlayerId === m.youAre)}
         <li class="matchrow">
           <button class="match" onclick={() => openMatch(m.matchId)}>
             {m.seats.map((s) => s.displayName).join(" · ")}
@@ -491,6 +491,7 @@
           </button>
           {#if m.status !== "finished"}
             {#if leavingMatch === m.matchId}
+              <p class="hint" id="leave-hint" role="status">{t(m.status === "playing" ? "ui.leave_playing_hint" : "ui.leave_lobby_confirm")}</p>
               <button class="ghost small" disabled={busy} onclick={() => (leavingMatch = null)}>{t("action.cancel")}</button>
               <button class="danger small" aria-describedby="leave-hint" disabled={busy} onclick={() => void leave(m.matchId)}>{t("ui.leave_really")}</button>
             {:else}
@@ -500,9 +501,6 @@
             {/if}
           {/if}
         </li>
-        {#if leavingMatch === m.matchId && m.status !== "finished"}
-          <li class="hint" id="leave-hint" role="status">{t(m.status === "playing" ? "ui.leave_playing_hint" : "ui.leave_lobby_confirm")}</li>
-        {/if}
       {/each}
     </ul>
     {#key guestKey}<FriendInvites {client} {guard} {busy} />{/key}
@@ -567,11 +565,14 @@
   }
   .matchrow {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 0.4rem;
     align-items: stretch;
   }
   .matchrow .match {
     flex: 1;
+    overflow-wrap: anywhere;
     min-width: 0;
     display: flex;
     flex-direction: column;
@@ -587,7 +588,8 @@
     color: #fff;
   }
   .matches .hint {
-    margin: -0.2rem 0 0.2rem;
+    flex-basis: 100%;
+    margin: 0.2rem 0;
     font-size: 0.85rem;
     opacity: 0.8;
   }

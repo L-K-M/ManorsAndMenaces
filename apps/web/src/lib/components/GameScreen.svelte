@@ -252,13 +252,13 @@
   {/if}
 {/snippet}
 
-<div class="game" inert={!!session.curtainFor} data-layout={layout} class:no-cards={!cardsEnabled} class:tray-open={trayOpen} style="--sheet-overlap: {sheetOverlap}px">
+<div class={["game", { "no-cards": !cardsEnabled, "tray-open": trayOpen }]} inert={!!session.curtainFor} data-layout={layout} style="--sheet-overlap: {sheetOverlap}px">
   <!-- Skip link: the board has 111+ tab stops before the action bar. Keyboard
        users jump straight to the actions. Visible on focus only. The click
        handler explicitly focuses the target because browser anchor navigation
        does not move focus reliably across browsers. -->
   <a href="#actions" class="skip-link" onclick={(e) => { e.preventDefault(); document.getElementById("actions")?.focus(); }}>{t("ui.skip_to_actions")}</a>
-  <header class="topbar" class:with-voice={!!gs.crownsVoice}>
+  <header class={["topbar", { "with-voice": !!gs.crownsVoice }]}>
     <button class="ghost icon" onclick={() => (ui.dialog = "menu")} aria-label={t("ui.main_menu")} aria-haspopup="dialog"><ToolIcon name="menu" /></button>
     <img class="brand-mark" src={`${import.meta.env.BASE_URL}art/manor-troll.png`} alt="" width="40" height="40" />
     <h1>{t("app.title")}</h1>
@@ -266,15 +266,15 @@
       <!-- Tells how the game ends: a tooltip alone would keep it from touch
            and keyboard. The aria-label keeps the whole label where only the
            short one shows. -->
-      <button class="round" class:ending={reignEnding} aria-label={roundLabel} aria-haspopup="dialog" title={roundEndings} onclick={() => (ui.dialog = "round_endings")}>
+      <button class={["round", { ending: reignEnding }]} aria-label={roundLabel} aria-haspopup="dialog" title={roundEndings} onclick={() => (ui.dialog = "round_endings")}>
         <span class="pill" data-short={roundShort}><span class="full">{roundLabel}</span></span>
       </button>
     {:else}
       <span class="round">{roundLabel}</span>
     {/if}
     {#if gs.crownLevy}
-      {@const levy = gs.crownLevy}
-      {@const shown = levy.current ?? levy.next}
+      {const levy = $derived(gs.crownLevy)}
+      {const shown = $derived(levy.current ?? levy.next)}
       <!-- The Crown's Levy (§27.3): opens the Quest panel, where it can be answered. -->
       <button
         class="ghost levy-chip"
@@ -327,7 +327,7 @@
     {#if tutorial}<TutorialCoach {session} onfinish={onexit} onplay={onrematch} />{/if}
   </main>
 
-  <aside id="side-panel" class="side" class:open={panelOpen} inert={slideOver && !panelOpen} bind:this={sidePanel}>
+  <aside id="side-panel" class={["side", { open: panelOpen }]} inert={slideOver && !panelOpen} bind:this={sidePanel}>
     <!-- svelte-ignore a11y_interactive_supports_focus (the tablist container is not focusable; the tabs inside it are) -->
     <div class="tabs" role="tablist" aria-label={t("ui.panels")} onkeydown={tabKeydown}>
       <button

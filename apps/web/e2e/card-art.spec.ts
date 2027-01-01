@@ -45,6 +45,8 @@ test("every painted card has its own painting and a larger readable preview", as
     sources.add((await art.getAttribute("src"))!);
     await expect(card).toHaveAttribute("aria-label", /.+ \(.+\): .+/);
     await card.focus();
+    // Scrolling a focused card into view can dispatch scroll *after* focus.
+    await page.locator(".hand ul").dispatchEvent("scroll");
     const peek = page.locator(".hand .peek");
     await expect(peek).toBeVisible();
     await expect(peek.locator(".card-art")).toHaveAttribute("data-card-art", def.id);

@@ -23,8 +23,8 @@
   <section class="charges" aria-label={t("ui.sealed_charge")}>
     <h3><ToolIcon name="seal" size={15} />{t("ui.sealed_charge")}</h3>
     {#if held}
-      {@const percent = Math.round((100 * held.progress.current) / held.progress.target)}
-      <article class="charge" class:ready={held.progress.complete}>
+      {const percent = $derived(Math.round((100 * held.progress.current) / held.progress.target))}
+      <article class={["charge", { ready: held.progress.complete }]}>
         <div class="summary">
           <ChargeArt id={held.id} />
           <div>

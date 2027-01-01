@@ -252,7 +252,7 @@
     <h4>{t("ui.give")}</h4>
     <div class="grid">
       {#each giveOptions as o}
-        <button class:on={give === o.resource && via === o.via} onclick={() => ((give = o.resource), (via = o.via))}>
+        <button class={{ on: give === o.resource && via === o.via }} onclick={() => ((give = o.resource), (via = o.via))}>
           {o.amount}× <ResourceIcon resource={o.resource} /> {t(`resource.${o.resource}`)}{o.via ? ` (${t("ui.trading_post")})` : ""}
           <small class="have">{t("ui.you_have", { count: me?.resources[o.resource] ?? 0 })}</small>
         </button>
@@ -263,8 +263,8 @@
       <h4>{t("ui.receive_1")}</h4>
       <div class="grid">
         {#each RESOURCE_TYPES.filter((r) => r !== give) as r}
-          {@const suggested = !!suggestion && suggestion.give === give && (suggestion.tradePostSiteId ?? null) === via && suggestion.receive === r}
-          <button class:suggested onclick={() => trade(r)}>
+          {const suggested = $derived(!!suggestion && suggestion.give === give && (suggestion.tradePostSiteId ?? null) === via && suggestion.receive === r)}
+          <button class={{ suggested }} onclick={() => trade(r)}>
             <ResourceIcon resource={r} /> {t(`resource.${r}`)}{#if suggested}<small class="have">{t("ui.suggested")}</small>{/if}
           </button>
         {/each}
@@ -304,7 +304,7 @@
     <h4>{t("ui.give_1")}</h4>
     <div class="grid">
       {#each RESOURCE_TYPES as r}
-        <button class:on={arcaneGive === r} disabled={(me?.resources[r] ?? 0) < 1} onclick={() => (arcaneGive = r)}><ResourceIcon resource={r} /> {t(`resource.${r}`)}</button>
+        <button class={{ on: arcaneGive === r }} disabled={(me?.resources[r] ?? 0) < 1} onclick={() => (arcaneGive = r)}><ResourceIcon resource={r} /> {t(`resource.${r}`)}</button>
       {/each}
     </div>
     {#if arcaneGive}
@@ -324,7 +324,7 @@
     <h4>{t("target.give_2")}</h4>
     <div class="grid">
       {#each transmuteGives as [key, pair] (key)}
-        <button class:on={transmuteGive === key} aria-pressed={transmuteGive === key} onclick={() => chooseTransmuteGive(key)}>{@render resourcePair(pair)}</button>
+        <button class={{ on: transmuteGive === key }} aria-pressed={transmuteGive === key} onclick={() => chooseTransmuteGive(key)}>{@render resourcePair(pair)}</button>
       {/each}
     </div>
     {#if transmuteGive}
@@ -352,7 +352,7 @@
     {/if}
     <div class="grid">
       {#each resourceOptions as r (r)}
-        {@const payers = cardEffect === "robin_of_the_glade" ? robinPayers(session.ctx, gs, legal.playerId, r) : []}
+        {const payers = $derived(cardEffect === "robin_of_the_glade" ? robinPayers(session.ctx, gs, legal.playerId, r) : [])}
         <button onclick={() => pick(r)}>
           <ResourceIcon resource={r} label={false} /> {t(`resource.${r}`)}
           {#if payers.length}<small class="have">{t("target.paid_by", { names: listText(payers.map(nameOf)) })}</small>{/if}
@@ -370,7 +370,7 @@
     </p>
     <div class="grid">
       {#each resourceOptions as r (r)}
-        {@const n = hoard[r] ?? 0}
+        {const n = $derived(hoard[r] ?? 0)}
         <button onclick={() => pick(r)}>
           <ResourceIcon resource={r} label={false} /> {t(`resource.${r}`)} ×{n}
           {#if cardEffect === "treasure_hunter"}<small class="have">{t("target.you_take", { count: Math.min(BALANCE.treasureHunter.take, n) })}</small>{/if}
@@ -382,12 +382,12 @@
 
 <!-- Changeling, Disgrace, Stolen Glory and Sabotage: an opponent. -->
 {#if ui.dialog === "player" && cardStep && legal}
-  {@const opponents = gs.turnOrder.filter((id) => id !== legal.playerId)}
+  {const opponents = $derived(gs.turnOrder.filter((id) => id !== legal.playerId))}
   <Modal title={cardTitle} onclose={resetTool}>
     <p class="help">{cardRules}</p>
     <div class="grid">
       {#each opponents as id (id)}
-        {@const insured = policyCovers && !!insurancePolicyOf(session.ctx, gs, id)}
+        {const insured = $derived(policyCovers && !!insurancePolicyOf(session.ctx, gs, id))}
         <button disabled={!cardStep.options.includes(id)} onclick={() => pick(id)}>
           {gs.players[id]?.displayName ?? ""}
           <small class="have">{opponentDetail(id)}{#if insured}, {t("target.insured")}{/if}</small>
@@ -401,8 +401,8 @@
 {#if ui.dialog === "card_confirm" && confirmTarget && legal}
   <Modal title={cardTitle} onclose={resetTool}>
     {#if confirmTarget.effect === "ragnarok"}
-      {@const winner = rankPlayers(session.ctx, gs, gs.turnOrder)[0] ?? legal.playerId}
-      {@const renown = getRenown(session.ctx, gs, winner)}
+      {const winner = $derived(rankPlayers(session.ctx, gs, gs.turnOrder)[0] ?? legal.playerId)}
+      {const renown = $derived(getRenown(session.ctx, gs, winner))}
       <!-- Only a match with reaction cards gives rivals a chance to counter it. -->
       <p class="help">{t(gs.ruleset.enableReactionCards ? "target.ragnarok_counterable" : "target.ragnarok")}</p>
       <p class="goal">
@@ -411,8 +411,8 @@
           : t("target.ragnarok_winner", { name: gs.players[winner]?.displayName ?? "", renown })}
       </p>
     {:else if confirmTarget.effect === "dragons_landing"}
-      {@const risks = landingRisks(session.ctx, gs)}
-      {@const total = risks.reduce((n, v) => n + v.ids.length, 0)}
+      {const risks = $derived(landingRisks(session.ctx, gs))}
+      {const total = $derived(risks.reduce((n, v) => n + v.ids.length, 0))}
       <p class="help">{t("target.landing")}</p>
       <ul class="victims">
         {#each risks as v (v.ownerId)}
@@ -423,7 +423,7 @@
       </ul>
       {#if risks.some((v) => v.insured)}<p class="help">{t("target.landing_insured_help", { card: policyName })}</p>{/if}
     {:else if confirmTarget.effect === "the_plague"}
-      {@const victims = plagueVictims(session.ctx, gs, confirmTarget.siteId)}
+      {const victims = $derived(plagueVictims(session.ctx, gs, confirmTarget.siteId))}
       <p class="help">{t("target.plague", { place: siteName(session.map, confirmTarget.siteId) })}</p>
       <ul class="victims">
         {#each victims as v (v.ownerId)}
@@ -434,7 +434,7 @@
       </ul>
       {#if victims.some((v) => v.insured)}<p class="help">{t("target.plague_insured_help", { card: policyName })}</p>{/if}
     {:else if confirmTarget.effect === "siege_fireball"}
-      {@const ownerId = holdingAt(gs, confirmTarget.siteId)?.ownerId ?? ""}
+      {const ownerId = $derived(holdingAt(gs, confirmTarget.siteId)?.ownerId ?? "")}
       <p class="help">{t("target.fireball", { owner: nameOf(ownerId), place: siteName(session.map, confirmTarget.siteId) })}</p>
       {#if insurancePolicyOf(session.ctx, gs, ownerId)}<p class="help">{t("target.insured_help", { card: policyName })}</p>{/if}
     {/if}
@@ -452,7 +452,7 @@
     <p class="help">
       {t("ui.reaction_intro", { name: gs.players[pendingReaction.sourcePlayerId]?.displayName ?? "" })} <b>{t(`card.${cardDefIdOf(pendingReaction.cardId)}.name`)}</b>{describeTarget() ? ` ${t("ui.reaction_on", { target: describeTarget() })}` : ""}.
     </p>
-    {@const outcome = describeOutcome()}
+    {const outcome = $derived(describeOutcome())}
     {#if outcome}<p class="help">{outcome}</p>{/if}
     <div class="grid">
       {#each legal.reactionCards as c}
@@ -468,7 +468,7 @@
     <p class="help">{t("ui.the_top_of_the_draw")}</p>
     <ol class="order">
       {#each order as c, i (c)}
-        {@const def = session.ctx.cardOf(c)}
+        {const def = $derived(session.ctx.cardOf(c))}
         <li>
           <div class="prophecy-art"><CardArt id={def.effectId} type={def.type} /></div>
           <span>{t(`card.${cardDefIdOf(c)}.name`)}</span>

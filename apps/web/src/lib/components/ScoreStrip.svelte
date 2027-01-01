@@ -42,14 +42,13 @@
 
 <ol class="scoreboard" aria-label={t("ui.scoreboard")} bind:this={list}>
   {#each gs.turnOrder as pid (pid)}
-    {@const p = gs.players[pid]}
-    {@const theme = PLAYER_THEMES[session.seat(pid)?.color ?? 0] ?? PLAYER_THEMES[0]!}
-    {@const renown = getRenown(session.ctx, gs, pid)}
+    {const p = $derived(gs.players[pid])}
+    {const theme = $derived(PLAYER_THEMES[session.seat(pid)?.color ?? 0] ?? PLAYER_THEMES[0]!)}
+    {const renown = $derived(getRenown(session.ctx, gs, pid))}
     {#if p}
       <li aria-current={actor === pid ? "true" : undefined}>
         <button
-          class="chip"
-          class:active={actor === pid}
+          class={["chip", { active: actor === pid }]}
           aria-haspopup="dialog"
           title={t("ui.renown_of_details", { name: p.displayName, renown, target: gs.ruleset.targetRenown })}
           style="--pc: {theme.color}; --pl: {theme.light}"

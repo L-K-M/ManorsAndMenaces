@@ -75,14 +75,14 @@
 
 <Modal title={confirmingExit ? t("ui.leave_game") : t("ui.game_menu")} {onclose}>
   {#if confirmingExit}
-    <p class="message" class:bad={unsaved} role={unsaved ? "alert" : undefined}>{leaveMessage}</p>
+    <p class={["message", { bad: unsaved }]} role={unsaved ? "alert" : undefined}>{leaveMessage}</p>
     <div class="confirm">
       <button bind:this={stayButton} onclick={() => (confirmingExit = false)} disabled={busy}>{t("ui.stay")}</button>
       <!-- When leaving would lose the game, Export is the recommended choice. -->
       {#if unsaved}<button class="primary" onclick={exportSave} disabled={busy}>{t("ui.export_save")}</button>{/if}
-      <button class:primary={!unsaved} onclick={leave} disabled={busy}>{unsaved ? t("ui.exit_without_saving") : t("ui.exit_to_title")}</button>
+      <button class={{ primary: !unsaved }} onclick={leave} disabled={busy}>{unsaved ? t("ui.exit_without_saving") : t("ui.exit_to_title")}</button>
     </div>
-    {#if note}<p class="note" class:bad={!note.ok} role="status">{note.text}</p>{/if}
+    {#if note}<p class={["note", { bad: !note.ok }]} role="status">{note.text}</p>{/if}
   {:else}
     <nav class="menu" aria-label={t("ui.game_menu")}>
       <button class="primary" onclick={onclose}>{t("ui.resume")}</button>
@@ -104,7 +104,7 @@
         <li>{t("ui.shortcut_tabs")}</li>
       </ul>
     </details>
-    {#if note}<p class="note" class:bad={!note.ok} role="status">{note.text}</p>{/if}
+    {#if note}<p class={["note", { bad: !note.ok }]} role="status">{note.text}</p>{/if}
     {#if unsaved}<p class="note bad" role="alert">{t("ui.autosave_failed")}</p>{/if}
   {/if}
 </Modal>

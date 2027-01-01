@@ -21,11 +21,11 @@
   });
 </script>
 
-<div class="rival-quips" class:cards-visible={ui.panel === "players"}>
+<div class={["rival-quips", { "cards-visible": ui.panel === "players" }]}>
   {#each chatter.shown as quip (quip.id)}
-    {@const seat = session.seat(quip.playerId)}
-    {@const rival = seatRival(seat)}
-    {@const theme = PLAYER_THEMES[seat?.color ?? 0] ?? PLAYER_THEMES[0]!}
+    {const seat = $derived(session.seat(quip.playerId))}
+    {const rival = $derived(seatRival(seat))}
+    {const theme = $derived(PLAYER_THEMES[seat?.color ?? 0] ?? PLAYER_THEMES[0]!)}
     <div class="quip" data-rival={quip.rivalId}>
       {#if rival}<RivalPortrait portrait={rival.portrait} {theme} size={46} />{/if}
       <QuipBubble text={quip.text} {theme} name={session.authoritative.players[quip.playerId]?.displayName ?? ""} tail="left" />

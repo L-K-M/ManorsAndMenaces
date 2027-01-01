@@ -217,7 +217,7 @@
 <div class="actions" role="toolbar" aria-label={t("ui.actions")} id="actions" bind:this={bar} style="--arm-ms: {ARM_MS}ms" tabindex="-1">
   {#if gs.status !== "finished"}
     <div class="turnline" data-testid="turn-status" style="--pc: {activeTheme.color}; --pd: {activeTheme.dark}; --pl: {activeTheme.light}">
-      <span class="who" class:mine={isMyTurn}>
+      <span class={["who", { mine: isMyTurn }]}>
         <svg width="16" height="16" viewBox="-9 -9 18 18" aria-hidden="true"><path d={emblemPath(activeTheme.shape, 7)} fill={activeTheme.color} stroke={activeTheme.dark} stroke-width="1.5" /></svg>
         {isMyTurn ? t("status.your_turn") : t("status.turn_of", { name: gs.players[gs.activePlayerId]?.displayName ?? "" })}
       </span>
@@ -226,7 +226,7 @@
       {:else}
         <ol class="stepper" aria-label={t("status.turn_phases")}>
           {#each PHASES as p, i}
-            <li class:done={i < phaseIndex} class:now={i === phaseIndex} aria-current={i === phaseIndex ? "step" : undefined} title={t(`phase.${p}`)}>
+            <li class={{ done: i < phaseIndex, now: i === phaseIndex }} aria-current={i === phaseIndex ? "step" : undefined} title={t(`phase.${p}`)}>
               {#if i < phaseIndex}<span class="tick"><ToolIcon name="check" size={11} /></span>{/if}{t(`phase_short.${p}`)}
             </li>
           {/each}
@@ -234,8 +234,7 @@
       {/if}
       {#if skipVisible}
         <button
-          class="ghost skip-ai"
-          class:on={session.fastForwardAi}
+          class={["ghost skip-ai", { on: session.fastForwardAi }]}
           bind:this={skipBtn}
           aria-pressed={session.fastForwardAi}
           onclick={(e) => {
@@ -269,7 +268,7 @@
     {:else if legal.mode === "setup_manor" || legal.mode === "setup_route"}
       <p class="status">{t(legal.mode === "setup_manor" ? "setup.place_manor" : "setup.place_route", { name: gs.players[legal.playerId]?.displayName ?? "" })}</p>
       <div class="end">
-        <button class="ghost" class:unavailable={!session.canUndo} aria-disabled={!session.canUndo} onclick={undoOrExplain}><ToolIcon name="undo" size={18} /> {t("action.undo")}</button>
+        <button class={["ghost", { unavailable: !session.canUndo }]} aria-disabled={!session.canUndo} onclick={undoOrExplain}><ToolIcon name="undo" size={18} /> {t("action.undo")}</button>
       </div>
     {:else if legal.mode === "setup_banners"}
       <p class="status">
@@ -279,7 +278,7 @@
       <div class="end">
         <button class="ghost" disabled={!ui.selectedBannerId} onclick={sendHome}><ToolIcon name="home" size={18} /> {t("action.send_home")}</button>
         <button class="ghost" disabled={draftChanges === 0} onclick={resetBanners}>{t("action.reset")}</button>
-        <button class="primary" class:arming disabled={arming} onclick={once(() => legal && confirmBanners(session, legal))}>
+        <button class={["primary", { arming }]} disabled={arming} onclick={once(() => legal && confirmBanners(session, legal))}>
           <ToolIcon name="check" size={18} /> {t("action.confirm_banners")}{draftChanges ? ` (${draftChanges})` : ""}
         </button>
       </div>
@@ -293,21 +292,20 @@
       <div class="end">
         <button class="ghost" disabled={!ui.selectedBannerId} onclick={sendHome}><ToolIcon name="home" size={18} /> {t("action.send_home")}</button>
         <button class="ghost" disabled={draftChanges === 0} onclick={resetBanners}>{t("action.reset")}</button>
-        <button class="primary" class:arming disabled={arming} onclick={once(finishBanners)}>
+        <button class={["primary", { arming }]} disabled={arming} onclick={once(finishBanners)}>
           {#if draftChanges}<ToolIcon name="check" size={18} /> {t("action.confirm_end_turn")}{:else}{t("action.end_turn_keep")}{/if}<kbd aria-hidden="true">⏎</kbd>
         </button>
-        <button class="ghost" class:arming disabled={arming} class:unavailable={!session.canUndo} aria-disabled={!session.canUndo} onclick={once(undoOrExplain)} data-refocus>← {t("action.back_to_main")}</button>
+        <button class={["ghost", { arming, unavailable: !session.canUndo }]} disabled={arming} aria-disabled={!session.canUndo} onclick={once(undoOrExplain)} data-refocus>← {t("action.back_to_main")}</button>
       </div>
     {:else if legal.mode === "main" && avail}
       <div class="tools">
         {#each shownTools as tool (tool.action)}
-          {@const a = avail[tool.action]}
-          {@const detail = toolDetail(tool.action, a)}
-          {@const description = tool.action !== "market" && !a.ok ? `${costList(a.cost, a.extraAny)}; ${detail}` : detail}
-          <div class="tool" class:fixable={!!a.fixByTrade}>
+          {const a = $derived(avail[tool.action])}
+          {const detail = $derived(toolDetail(tool.action, a))}
+          {const description = $derived(tool.action !== "market" && !a.ok ? `${costList(a.cost, a.extraAny)}; ${detail}` : detail)}
+          <div class={["tool", { fixable: !!a.fixByTrade }]}>
             <button
-              class:on={ui.tool === tool.action}
-              class:unavailable={!a.ok}
+              class={{ on: ui.tool === tool.action, unavailable: !a.ok }}
               aria-disabled={!a.ok}
               onclick={() => toolClick(tool.action, a)}
               title={`${description} — ${helpText(tool.help)}`}
@@ -318,11 +316,11 @@
               {#if tool.action !== "market"}
                 <span class="chips" aria-hidden="true">
                   {#each RESOURCE_TYPES.filter((r) => (a.cost[r] ?? 0) > 0) as r}
-                    {@const have = me?.resources[r] ?? 0}
-                    {@const need = a.cost[r] ?? 0}
-                    <span class="chip" class:lack={have < need}><ResourceIcon resource={r} size={16} label={false} />{need}</span>
+                    {const have = $derived(me?.resources[r] ?? 0)}
+                    {const need = $derived(a.cost[r] ?? 0)}
+                    <span class={["chip", { lack: have < need }]}><ResourceIcon resource={r} size={16} label={false} />{need}</span>
                   {/each}
-                  {#if a.extraAny}<span class="chip any" class:lack={(a.missingAny ?? 0) > 0}>+{a.extraAny} {t("ui.any_resource")}</span>{/if}
+                  {#if a.extraAny}<span class={["chip any", { lack: (a.missingAny ?? 0) > 0 }]}>+{a.extraAny} {t("ui.any_resource")}</span>{/if}
                 </span>
                 <span class="sr">{description}</span>
               {:else}
@@ -339,22 +337,22 @@
       </div>
       <div class="end">
         {#each claimable as q (q)}
-          <button class="claim" class:glow={animationScale() > 0} onclick={() => claim(q)}>
+          <button class={["claim", { glow: animationScale() > 0 }]} onclick={() => claim(q)}>
             <span aria-hidden="true">★</span>
             <span class="label">{t("action.claim_quest", { quest: t(`quest.${q}.name`) })}</span><span class="short" aria-hidden="true">{t("action.claim")}</span>
             <small>+{session.ctx.quest(q).renown} <ToolIcon name="crown" size={14} /></small>
           </button>
         {/each}
-        <button class="ghost" class:unavailable={!session.canUndo} aria-disabled={!session.canUndo} onclick={undoOrExplain} aria-label={t("action.undo")}><ToolIcon name="undo" size={18} /> {t("action.undo")}</button>
-        <button class="primary" class:arming disabled={arming} onclick={once(endMain)} data-refocus>{t("action.end_main")} →</button>
+        <button class={["ghost", { unavailable: !session.canUndo }]} aria-disabled={!session.canUndo} onclick={undoOrExplain} aria-label={t("action.undo")}><ToolIcon name="undo" size={18} /> {t("action.undo")}</button>
+        <button class={["primary", { arming }]} disabled={arming} onclick={once(endMain)} data-refocus>{t("action.end_main")} →</button>
       </div>
     {:else if legal.mode === "end"}
       <p class="status">
         {#if legal.mustDiscard > 0}{t("error.HAND_OVER_LIMIT", { limit: gs.ruleset.handLimit })}{:else}{t("phase.end")}{/if}
       </p>
       <div class="end">
-        <button class="ghost" class:arming disabled={arming} class:unavailable={!session.canUndo} aria-disabled={!session.canUndo} onclick={once(undoOrExplain)}><ToolIcon name="undo" size={18} /> {t("action.undo")}</button>
-        <button class="primary" class:arming disabled={arming} aria-disabled={legal.mustDiscard > 0 || undefined} onclick={once(endTurnOrExplain)}>{t("action.end_turn")}<kbd aria-hidden="true">⏎</kbd></button>
+        <button class={["ghost", { arming, unavailable: !session.canUndo }]} disabled={arming} aria-disabled={!session.canUndo} onclick={once(undoOrExplain)}><ToolIcon name="undo" size={18} /> {t("action.undo")}</button>
+        <button class={["primary", { arming }]} disabled={arming} aria-disabled={legal.mustDiscard > 0 || undefined} onclick={once(endTurnOrExplain)}>{t("action.end_turn")}<kbd aria-hidden="true">⏎</kbd></button>
       </div>
     {:else if legal.mode === "reaction" || legal.mode === "prophecy" || legal.mode === "charge"}
       <p class="status">{t("status.decision")}</p>

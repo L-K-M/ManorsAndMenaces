@@ -11,7 +11,7 @@
 
 <span class="charge-art" data-charge-art={id} aria-hidden="true">
   {#if painting && !settings.highContrast && failedId !== id}
-    <img class:miniature={painting.endsWith(".png")} src={`${import.meta.env.BASE_URL}art/${painting}`} alt="" decoding="async" onerror={() => (failedId = id)} />
+    <img class={{ miniature: painting.endsWith(".png") }} src={`${import.meta.env.BASE_URL}art/${painting}`} alt="" decoding="async" onerror={() => (failedId = id)} />
   {:else}
     <ToolIcon name="seal" size={32} />
   {/if}

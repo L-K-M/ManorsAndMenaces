@@ -72,7 +72,7 @@
   // Hovering a card with a mouse (or tabbing to it) shows the whole card at
   // reading size above it: the dock's cards leave out the rules. It is
   // positioned against the viewport so the hand's scroll box cannot clip it.
-  let peek: { cardId: string; x: number; top: number; bottom: number; viewportHeight: number } | null = $state(null);
+  let peek: { anchor: HTMLElement; cardId: string; x: number; top: number; bottom: number; viewportHeight: number } | null = $state(null);
   let peekHeight = $state(0);
   const peekTop = $derived.by(() => {
     if (!peek) return 0;
@@ -88,11 +88,11 @@
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(node);
-    return { destroy: () => observer.disconnect() };
+    return () => observer.disconnect();
   }
   function placePeek(el: HTMLElement, cardId: string) {
     const r = el.getBoundingClientRect();
-    peek = { cardId, x: r.left + r.width / 2, top: r.top, bottom: r.bottom, viewportHeight: window.innerHeight };
+    peek = { anchor: el, cardId, x: r.left + r.width / 2, top: r.top, bottom: r.bottom, viewportHeight: window.innerHeight };
   }
   function showPeek(e: PointerEvent | FocusEvent, cardId: string) {
     if (held) return;
@@ -100,6 +100,15 @@
     const el = e.currentTarget as HTMLElement;
     if (e instanceof FocusEvent && !el.matches(":focus-visible")) return;
     placePeek(el, cardId);
+  }
+  // Tabbing along the hand can scroll the newly focused card into view
+  // after focus fires. Keep its preview anchored while the card is visible.
+  function scrollHand(event: Event & { currentTarget: HTMLUListElement }) {
+    if (!peek?.anchor.matches(":focus-visible")) return hidePeek();
+    const card = peek.anchor.getBoundingClientRect();
+    const hand = event.currentTarget.getBoundingClientRect();
+    if (card.right <= hand.left || card.left >= hand.right || card.bottom <= hand.top || card.top >= hand.bottom) return hidePeek();
+    placePeek(peek.anchor, peek.cardId);
   }
   function hidePeek() {
     peek = null;
@@ -157,14 +166,14 @@
 />
 
 {#if session.draft.ruleset.enableCards}
-  <section class="hand" class:docked aria-label={t("ui.your_hand")}>
+  <section class={["hand", { docked }]} aria-label={t("ui.your_hand")}>
     <div class="head">
       <h3>
         {viewer ? (singleHuman ? t("ui.your_hand") : t("ui.players_hand", { name: session.draft.players[viewer]?.displayName ?? "" })) : t("ui.hand")}
         {#if viewer}<small>({hand.length}/{session.draft.ruleset.handLimit})</small>{/if}
       </h3>
       {#if session.draft.status === "playing" && (session.draft.ruleset.cardDrawEveryRounds ?? 0) > 0}
-        {@const interval = session.draft.ruleset.cardDrawEveryRounds!}
+        {const interval = $derived(session.draft.ruleset.cardDrawEveryRounds!)}
         <p class="draw-note">{t("hand.next_free_card", { round: (Math.floor(session.draft.round / interval) + 1) * interval })}</p>
       {/if}
       {#if viewer && hand.length > 0}<p class="hold-hint">{t("hand.hold_hint")}</p>{/if}
@@ -192,19 +201,16 @@
         </div>
       </div>
     {/if}
-    <ul onscroll={hidePeek}>
+    <ul onscroll={scrollHand}>
       {#each hand as cardId (cardId)}
         {#if cardId === HIDDEN_CARD}
           <li class="card back" aria-label={t("ui.hidden_card")}></li>
         {:else}
-          {@const def = session.ctx.cardOf(cardId)}
-          {@const id = cardDefIdOf(cardId)}
+          {const def = $derived(session.ctx.cardOf(cardId))}
+          {const id = $derived(cardDefIdOf(cardId))}
           <li>
             <button
-              class="card {def.type}"
-              class:playable={playable.has(cardId) || discarding}
-              class:active={ui.cardId === cardId}
-              class:chosen={discardSel.includes(cardId)}
+              class={["card", def.type, { playable: playable.has(cardId) || discarding, active: ui.cardId === cardId, chosen: discardSel.includes(cardId) }]}
               aria-pressed={ui.cardId === cardId || discardSel.includes(cardId)}
               aria-label="{t(`card.${id}.name`)} ({t(`card.type.${def.type}`)}): {t(`card.${id}.rules`)}"
               onclick={() => click(cardId)}
@@ -223,10 +229,10 @@
       {/each}
     </ul>
     {#if peek && hand.includes(peek.cardId)}
-      {@const def = session.ctx.cardOf(peek.cardId)}
+      {const def = $derived(session.ctx.cardOf(peek.cardId))}
       <div
         class="card peek {def.type}"
-        use:measurePeek
+        {@attach measurePeek}
         style="--x: {peek.x}px; --y: {peekTop}px"
         aria-hidden="true"
       >

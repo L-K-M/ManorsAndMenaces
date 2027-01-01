@@ -577,10 +577,7 @@
   bind:this={svgEl}
   bind:clientWidth={boardW}
   bind:clientHeight={boardH}
-  class="board"
-  class:hc={settings.highContrast}
-  class:targeting
-  class:moving={dur > 0}
+  class={["board", { hc: settings.highContrast, targeting, moving: dur > 0 }]}
   data-camera="{viewport.box.x} {viewport.box.y} {viewport.box.w} {viewport.box.h}"
   role="application"
   aria-label={t("app.title")}
@@ -644,13 +641,12 @@
   <!-- terrain / regions -->
   <g class="layer-regions" clip-path="url(#island-clip)">
     {#each map.regions as region (region.id)}
-      {@const colors = RESOURCE_COLORS[region.resource]}
-      {@const occupants = bannerCountByRegion.get(region.id) ?? 0}
-      {@const isHl = hl.regions.has(region.id) || hl.locations.has(`region:${region.id}`)}
-      {@const pips = spots.get(region.id)?.pips ?? { x: region.labelX, y: region.labelY + LABEL.pipY }}
+      {const colors = $derived(RESOURCE_COLORS[region.resource])}
+      {const occupants = $derived(bannerCountByRegion.get(region.id) ?? 0)}
+      {const isHl = $derived(hl.regions.has(region.id) || hl.locations.has(`region:${region.id}`))}
+      {const pips = $derived(spots.get(region.id)?.pips ?? { x: region.labelX, y: region.labelY + LABEL.pipY })}
       <g
-        class="region"
-        class:hl={isHl}
+        class={["region", { hl: isHl }]}
         role="button"
         tabindex={isHl || !targeting ? 0 : -1}
         aria-label="{region.name}, {t(`resource.${region.resource}`)}, capacity {region.capacity}, {occupants} Banner(s)"
@@ -687,7 +683,7 @@
       <path d={r.path} class="hl-edge" stroke-width={px(2.5, 3.5)} />
     {/each}
     {#if hoverRegion}
-      <path d={hoverRegion.path} class="hover-edge" class:target={hlRegions.includes(hoverRegion)} stroke-width={px(2, 3)} />
+      <path d={hoverRegion.path} class={["hover-edge", { target: hlRegions.includes(hoverRegion) }]} stroke-width={px(2, 3)} />
     {/if}
     {#if focusRegionId && regionsById.get(focusRegionId)}
       <path d={regionsById.get(focusRegionId)?.path} class="focus-edge" stroke-width={px(3, 4)} />
@@ -697,16 +693,15 @@
   <!-- routes -->
   <g class="layer-routes">
     {#each map.routes as route (route.id)}
-      {@const a = sitesById.get(route.siteA)}
-      {@const b = sitesById.get(route.siteB)}
-      {@const geometry = roadGeometry.get(route.id)!}
-      {@const owner = gs.routeOwners[route.id]}
-      {@const embers = owner ? undefined : smouldering.get(route.id)}
-      {@const isHl = hl.routes.has(route.id) || hl.locations.has(`route:${route.id}`)}
+      {const a = $derived(sitesById.get(route.siteA))}
+      {const b = $derived(sitesById.get(route.siteB))}
+      {const geometry = $derived(roadGeometry.get(route.id)!)}
+      {const owner = $derived(gs.routeOwners[route.id])}
+      {const embers = $derived(owner ? undefined : smouldering.get(route.id))}
+      {const isHl = $derived(hl.routes.has(route.id) || hl.locations.has(`route:${route.id}`))}
       {#if a && b}
         <g
-          class="route"
-          class:hl={isHl}
+          class={["route", { hl: isHl }]}
           data-owned={owner ? "" : undefined}
           role="button"
           tabindex={isHl || !targeting ? 0 : -1}
@@ -718,8 +713,8 @@
         >
           <path d={geometry.d} fill="none" class="hit" />
           {#if owner}
-            {@const rt = playerTheme(owner)}
-            {@const seatColor = session.seat(owner)?.color ?? 0}
+            {const rt = $derived(playerTheme(owner))}
+            {const seatColor = $derived(session.seat(owner)?.color ?? 0)}
             <!-- a raised piece: offset shadow, dark rim, colour, lit top edge; planks on bridges -->
             <path d={geometry.d} fill="none" transform="translate(2.5,3)" stroke="#1d160c" stroke-opacity="0.25" stroke-width="13" stroke-linecap="round" />
             <path d={geometry.d} fill="none" stroke="#3a2d1a" stroke-width="13" stroke-linecap="round" />
@@ -736,7 +731,7 @@
                  the midpoint. Omitted when the Route is too short to fit it
                  without overshooting an endpoint — the line pattern above
                  still carries ownership in that case. -->
-            {@const emblemPos = emblemAt(route.id, a, b, geometry.mid, geometry.segments)}
+            {const emblemPos = $derived(emblemAt(route.id, a, b, geometry.mid, geometry.segments))}
             {#if emblemPos}
               <g transform="translate({emblemPos.x},{emblemPos.y})" pointer-events="none">
                 <circle r={emblemR} fill="#fffaf0" stroke={rt.dark} stroke-width={px(1.5, 1)} />
@@ -744,7 +739,7 @@
               </g>
             {/if}
           {:else if embers}
-            {@const et = playerTheme(embers)}
+            {const et = $derived(playerTheme(embers))}
             <!-- burned (Fire Bolt): a charred bed, the former owner's colour in cinders, glowing embers and a flame -->
             <path d={geometry.d} fill="none" stroke="#2b1d14" stroke-opacity="0.85" stroke-width="11" stroke-linecap="round" />
             <path d={geometry.d} fill="none" stroke={et.color} stroke-opacity="0.6" stroke-width="4.5" stroke-dasharray="7 6" stroke-linecap="round" />
@@ -765,7 +760,7 @@
                  white. The drift only exists while animation is on (dur > 0):
                  it runs inside the board's <svg>, so with motion off the
                  bands must be completely static. -->
-            <g class="fog" class:moving={dur > 0} transform="translate({geometry.mid.x},{geometry.mid.y})">
+            <g class={["fog", { moving: dur > 0 }]} transform="translate({geometry.mid.x},{geometry.mid.y})">
               <ellipse class="fog-band a" rx="34" ry="16" fill="#f4f4f4" opacity="0.55" />
               <ellipse class="fog-band b" rx="28" ry="13" fill="#e8eef0" opacity="0.45" />
             </g>
@@ -782,12 +777,11 @@
   <!-- sites and holdings -->
   <g class="layer-sites">
     {#each map.sites as site (site.id)}
-      {@const holding = holdingBySite.get(site.id)}
-      {@const isHl = hl.sites.has(site.id) || hl.locations.has(`site:${site.id}`)}
-      {@const theme = holding ? playerTheme(holding.ownerId) : null}
+      {const holding = $derived(holdingBySite.get(site.id))}
+      {const isHl = $derived(hl.sites.has(site.id) || hl.locations.has(`site:${site.id}`))}
+      {const theme = $derived(holding ? playerTheme(holding.ownerId) : null)}
       <g
-        class="site"
-        class:hl={isHl}
+        class={["site", { hl: isHl }]}
         data-owned={holding ? "" : undefined}
         transform="translate({site.x},{site.y})"
         role="button"
@@ -807,8 +801,8 @@
           </g>
         {/if}
         {#if site.tradePost}
-          {@const postResource = site.tradePost.resource}
-          {@const postColors = RESOURCE_COLORS[postResource]}
+          {const postResource = $derived(site.tradePost.resource)}
+          {const postColors = $derived(RESOURCE_COLORS[postResource])}
           <!-- The coin takes the traded resource's colour, so a Trading Post
                stays findable at any zoom. Inside it, the resource glyph when
                the camera is too far out to read text, the "2:1" ratio when
@@ -864,18 +858,14 @@
   <!-- banners -->
   <g class="layer-banners">
     {#each Object.values(gs.banners) as banner (banner.id)}
-      {@const pos = bannerPositions.get(banner.id)}
-      {@const theme = playerTheme(banner.ownerId)}
-      {@const isHl = hl.banners.has(banner.id)}
-      {@const selected = ui.selectedBannerId === banner.id}
-      {@const atHome = bannerRegion(banner) === null}
+      {const pos = $derived(bannerPositions.get(banner.id))}
+      {const theme = $derived(playerTheme(banner.ownerId))}
+      {const isHl = $derived(hl.banners.has(banner.id))}
+      {const selected = $derived(ui.selectedBannerId === banner.id)}
+      {const atHome = $derived(bannerRegion(banner) === null)}
       {#if pos}
         <g
-          class="banner"
-          class:hl={isHl}
-          class:selected
-          class:mine={myBanners.has(banner.id)}
-          class:home={atHome}
+          class={["banner", { hl: isHl, selected, mine: myBanners.has(banner.id), home: atHome }]}
           style="transform: translate({pos.x}px, {pos.y}px)"
           role="button"
           tabindex={isHl || !targeting ? 0 : -1}
@@ -896,7 +886,7 @@
                glance tells planted-this-turn flags from settled ones. Only
                while animation is on (dur > 0): the animation runs inside the
                board's <svg>, so it must not exist when motion is off. -->
-          <g class="flag-cloth" class:flutter={dur > 0 && !banner.settled && !atHome}>
+          <g class={["flag-cloth", { flutter: dur > 0 && !banner.settled && !atHome }]}>
             <path d="M-6,-24 L12,-19 L-6,-12 Z" fill={theme.color} stroke={theme.dark} stroke-width="1.5" opacity={banner.settled ? 1 : 0.75} />
             <line x1="-4.8" y1="-22.8" x2="9" y2="-19" stroke={theme.light} stroke-width="1.2" stroke-linecap="round" opacity="0.85" />
             <path d={emblemPath(theme.shape, 2.4)} transform="translate(0,-18)" fill={theme.light} pointer-events="none" />
@@ -941,13 +931,11 @@
   <!-- menaces -->
   <g class="layer-menaces">
     {#each Object.values(gs.menaces) as menace (menace.id)}
-      {@const pos = menacePos(menace)}
-      {@const isHl = hl.menaces.has(menace.id)}
-      {@const hoard = Object.entries(menace.state.hoard ?? {}).filter(([, n]) => (n ?? 0) > 0)}
+      {const pos = $derived(menacePos(menace))}
+      {const isHl = $derived(hl.menaces.has(menace.id))}
+      {const hoard = $derived(Object.entries(menace.state.hoard ?? {}).filter(([, n]) => (n ?? 0) > 0))}
       <g
-        class="menace"
-        class:hl={isHl}
-        class:selected={ui.selectedMenaceId === menace.id}
+        class={["menace", { hl: isHl, selected: ui.selectedMenaceId === menace.id }]}
         style="transform: translate({pos.x}px, {pos.y}px)"
         role="button"
         tabindex={isHl || !targeting ? 0 : -1}
@@ -967,14 +955,14 @@
                reads consistently on every platform. Counts keep the size
                the old emoji text used (Math.max(12, lod.minor)); glyphs
                are sized to match their visual weight. -->
-          {@const countPx = Math.max(12, lod.minor)}
-          {@const glyphPx = countPx * 1.25}
-          {@const entryW = glyphPx + countPx * 1.2}
-          {@const totalW = hoard.length * entryW}
-          {@const hoardY = 24 * PIECE_SCALE + countPx}
+          {const countPx = $derived(Math.max(12, lod.minor))}
+          {const glyphPx = $derived(countPx * 1.25)}
+          {const entryW = $derived(glyphPx + countPx * 1.2)}
+          {const totalW = $derived(hoard.length * entryW)}
+          {const hoardY = $derived(24 * PIECE_SCALE + countPx)}
           <g class="hoard" transform="translate({-totalW / 2},{hoardY})" pointer-events="none">
             {#each hoard as [resource, count], i}
-              {@const colors = RESOURCE_COLORS[resource as keyof typeof RESOURCE_COLORS]}
+              {const colors = $derived(RESOURCE_COLORS[resource as keyof typeof RESOURCE_COLORS])}
               <g transform="translate({i * entryW},0)">
                 <path
                   d={RESOURCE_GLYPHS[resource as keyof typeof RESOURCE_GLYPHS]}
@@ -1001,9 +989,9 @@
   <!-- labels sit above every piece so neighbours and Routes cannot clip them -->
   <g class="layer-labels" pointer-events="none">
     {#each map.regions as region (region.id)}
-      {@const size = nameSize(region.id)}
+      {const size = $derived(nameSize(region.id))}
       {#if size}
-        {@const lines = wrapLabel(region.name, nameLineLength(size))}
+        {const lines = $derived(wrapLabel(region.name, nameLineLength(size)))}
         <text class="region-name" text-anchor="middle" style="font-size: {size}px; stroke-width: {size * 0.22}px">
           {#each lines as line, i}
             <tspan x={region.labelX} y={region.labelY + LABEL.nameBaseline - (lines.length - 1 - i) * size}>{line}</tspan>
@@ -1041,7 +1029,7 @@
   {#if destRegions.length > 0}
     <g class="layer-dests" pointer-events="none">
       {#each destRegions as r (r.id)}
-        {@const at = menaceSpot(r.id)}
+        {const at = $derived(menaceSpot(r.id))}
         <circle cx={at.x} cy={at.y} r={px(8, 12)} class="hl-casing" stroke-width={px(5, 6)} />
         <circle cx={at.x} cy={at.y} r={px(8, 12)} class="dest" stroke-width={px(2.5, 3)} />
       {/each}
@@ -1053,7 +1041,7 @@
 {#if targeting}
   <!-- Breathing glow around every target. Kept out of the board <svg> so the
        animation only changes this layer's opacity on the compositor. -->
-  <svg class="glow" class:moving={dur > 0} aria-hidden="true">
+  <svg class={["glow", { moving: dur > 0 }]} aria-hidden="true">
     <defs>
       {#each hlRegions as r (r.id)}<clipPath id="glow-clip-{r.id}"><path d={r.path} /></clipPath>{/each}
     </defs>
@@ -1069,15 +1057,15 @@
       <circle cx={site.x} cy={site.y} r={siteRing(holdingBySite.has(site.id)) + px(5, 6)} stroke-width={px(7, 9)} />
     {/each}
     {#each ringedBanners as b (b.id)}
-      {@const pos = bannerPositions.get(b.id)}
+      {const pos = $derived(bannerPositions.get(b.id))}
       {#if pos}<circle cx={pos.x + 3} cy={pos.y - 12} r={bannerRing + px(5, 6)} stroke-width={px(7, 9)} />{/if}
     {/each}
     {#each ringedMenaces as m (m.id)}
-      {@const pos = menacePos(m)}
+      {const pos = $derived(menacePos(m))}
       <circle cx={pos.x} cy={pos.y} r={menaceRing + px(5, 6)} stroke-width={px(7, 9)} />
     {/each}
     {#each destRegions as r (r.id)}
-      {@const at = menaceSpot(r.id)}
+      {const at = $derived(menaceSpot(r.id))}
       <circle cx={at.x} cy={at.y} r={px(8, 12) + px(5, 6)} stroke-width={px(7, 9)} />
     {/each}
     </g>

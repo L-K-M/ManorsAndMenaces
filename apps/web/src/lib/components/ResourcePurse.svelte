@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   // A player's resource counters. Each counter is a landing target for
   // harvest flights (`data-res-target`), holds back tokens still in flight,
   // and pops when its count goes up; with animation off it only flashes.
@@ -60,11 +61,11 @@
 
 {#if resources}
   {#each RESOURCE_TYPES as r}
-    {@const key = resourceKey(playerId, r)}
-    {@const n = shownCount(resources[r], key)}
+    {const key = $derived(resourceKey(playerId, r))}
+    {const n = $derived(shownCount(resources[r], key))}
     <span class="r" data-res-target={key}>
       <ResourceIcon resource={r} {size} />
-      <b class="n" use:bump={{ key, n }}>{n}</b>
+      <b class="n" {@attach fromAction(bump, () => ({ key, n }))}>{n}</b>
     </span>
   {/each}
 {/if}

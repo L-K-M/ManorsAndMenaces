@@ -40,7 +40,7 @@
 {#if levyRules}
   <section class="levy" aria-label={t("levy.title")}>
     <h3>{t("levy.title")}</h3>
-    <div class="levy-row" class:ready={levyAvailability?.ok}>
+    <div class={["levy-row", { ready: levyAvailability?.ok }]}>
       {#if !levy}
         <p class="note">{t("levy.before", { round: levyRules.proclaimByRound + 1 })}</p>
       {:else if !levy.current}
@@ -79,10 +79,10 @@
     <h3>{t("ui.royal_quests")}</h3>
     <ul>
       {#each gs.revealedQuestIds as q (q)}
-        {@const def = session.ctx.quest(q)}
-        {@const prog = viewer ? getQuestProgress(session.ctx, gs, viewer, q) : null}
-        {@const left = questRoundsLeft(gs, q)}
-        <li class="quest" class:ready={claimable.has(q)}>
+        {const def = $derived(session.ctx.quest(q))}
+        {const prog = $derived(viewer ? getQuestProgress(session.ctx, gs, viewer, q) : null)}
+        {const left = $derived(questRoundsLeft(gs, q))}
+        <li class={["quest", { ready: claimable.has(q) }]}>
           <div class="illustration"><QuestArt id={def.conditionId} /></div>
           <div class="head">
             <strong>{t(`quest.${q}.name`)}</strong>
@@ -91,13 +91,13 @@
           <p class="description">{describe(q)}</p>
           <div class="meta">
           {#if left !== null}
-            <p class="expiry" class:soon={left === 1}>
+            <p class={["expiry", { soon: left === 1 }]}>
               <ToolIcon name="hourglass" size={13} />
               {left === 1 ? t("ui.quest_expires_next_round") : t("ui.quest_expires_in", { count: left })}
             </p>
           {/if}
           {#if prog}
-            {@const percent = Math.round((100 * prog.current) / prog.target)}
+            {const percent = $derived(Math.round((100 * prog.current) / prog.target))}
             <div class="progress">
               <div class="bar" role="progressbar" aria-label={t("ui.quest_progress", { name: t(`quest.${q}.name`) })} aria-valuemin="0" aria-valuemax={prog.target} aria-valuenow={prog.current}>
                 <span style="width: {percent}%"></span>

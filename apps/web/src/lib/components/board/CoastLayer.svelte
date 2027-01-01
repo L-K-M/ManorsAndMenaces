@@ -31,7 +31,7 @@
   <path d={map.coastline} class="sand" />
 
   {#if art.cartouche}
-    {@const c = art.cartouche}
+    {const c = $derived(art.cartouche)}
     <g class="cartouche" transform="translate({c.x},{c.y})">
       <!-- a ribbon with rolled ends -->
       <path
@@ -45,7 +45,7 @@
   {/if}
 
   {#if art.compass}
-    {@const c = art.compass}
+    {const c = $derived(art.compass)}
     <g class="compass" transform="translate({c.x},{c.y})">
       <circle r="24" class="ring" />
       <circle r="19" class="ring thin" />
@@ -57,7 +57,7 @@
   {/if}
 
   {#if art.ship}
-    {@const s = art.ship}
+    {const s = $derived(art.ship)}
     <g class="ship" transform="translate({s.x},{s.y + 6})">
       <path class="wake" d="M-26,12 q8,-4 16,0 M14,12 q8,-4 16,0" />
       <path class="hull" d="M-18,4 L18,4 L12,13 L-13,13 Z" />

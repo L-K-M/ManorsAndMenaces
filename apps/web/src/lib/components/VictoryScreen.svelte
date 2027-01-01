@@ -181,9 +181,7 @@
       </div>
     {/if}
     <div
-      class="victory"
-      class:celebrate
-      class:ragnarok
+      class={["victory", { celebrate, ragnarok }]}
       bind:this={dialog}
       role="dialog"
       aria-modal="true"
@@ -224,11 +222,11 @@
             <h3>{t("ui.final_standings")}</h3>
             <ol class="standings">
               {#each report.standings as r, i (r.playerId)}
-                {@const th = themeOf(r.playerId)}
-                {@const seat = session.seat(r.playerId)}
-                {@const rival = seatRival(seat)}
-                {@const bar = renownBar(r.renown)}
-                <li style="--pc: {th.color}; --pd: {th.dark}" class:first={i === 0}>
+                {const th = $derived(themeOf(r.playerId))}
+                {const seat = $derived(session.seat(r.playerId))}
+                {const rival = $derived(seatRival(seat))}
+                {const bar = $derived(renownBar(r.renown))}
+                <li style="--pc: {th.color}; --pd: {th.dark}" class={{ first: i === 0 }}>
                   <span class="rank">{i + 1}</span>
                   {#if rival}<RivalPortrait portrait={rival.portrait} theme={th} size={36} />
                   {:else}<svg width="24" height="24" viewBox="-12 -12 24 24" aria-hidden="true"
@@ -262,7 +260,7 @@
               <h3>{t("ui.awards")}</h3>
               <ul class="awards">
                 {#each report.awards as a (a.id)}
-                  {@const th = themeOf(a.playerId)}
+                  {const th = $derived(themeOf(a.playerId))}
                   <li class="award" style="--pc: {th.color}; --pl: {th.light}; --pd: {th.dark}">
                     <svg class="medal" viewBox="-15 -15 30 30" aria-hidden="true">
                       <circle r="14" />
@@ -301,8 +299,8 @@
                 <line class="target" x1={chart.plot.left} x2={chart.plot.right} y1={chart.targetY} y2={chart.targetY} />
                 <text class="axis target-label" x={chart.plot.left + 4} y={chart.targetY - 4}>{t("ui.target")} {report.targetRenown}</text>
                 {#each chart.lines as line (line.playerId)}
-                  {@const th = themeOf(line.playerId)}
-                  {@const end = line.points.at(-1)}
+                  {const th = $derived(themeOf(line.playerId))}
+                  {const end = $derived(line.points.at(-1))}
                   <polyline points={line.points.map((p) => p.join(",")).join(" ")} fill="none" stroke={th.color} class="series" />
                   {#if end}
                     <path d={emblemPath(th.shape, 5)} transform="translate({end[0]},{end[1]})" fill={th.color} stroke="var(--paper)" stroke-width="1.5" />
@@ -311,8 +309,8 @@
                   {/if}
                 {/each}
                 {#each report.timeline.rounds as _, k}
-                  {@const x = chart.lines[0]?.points[k]?.[0] ?? 0}
-                  {@const half = (chart.plot.right - chart.plot.left) / Math.max(1, report.timeline.rounds.length - 1) / 2}
+                  {const x = $derived(chart.lines[0]?.points[k]?.[0] ?? 0)}
+                  {const half = $derived((chart.plot.right - chart.plot.left) / Math.max(1, report.timeline.rounds.length - 1) / 2)}
                   <rect class="hover" x={x - half} y={chart.plot.top} width={half * 2} height={chart.plot.bottom - chart.plot.top}
                     ><title>{roundSummary(k)}</title></rect
                   >
@@ -339,7 +337,7 @@
                 <tr>
                   <td></td>
                   {#each report.standings as r (r.playerId)}
-                    {@const th = themeOf(r.playerId)}
+                    {const th = $derived(themeOf(r.playerId))}
                     <th scope="col" style="--pc: {th.color}">
                       <svg width="14" height="14" viewBox="-8 -8 16 16" aria-hidden="true"
                         ><path d={emblemPath(th.shape, 6)} fill={th.color} stroke={th.dark} stroke-width="1.2" /></svg
@@ -354,7 +352,7 @@
                   <tr>
                     <th scope="row">{t(row.label)}</th>
                     {#each report.standings as r (r.playerId)}
-                      {@const value = r.stats[row.key]}
+                      {const value = $derived(r.stats[row.key])}
                       <td>
                         {#if value === null}<span title={t("stat.unknown")}>—</span>{:else}{value}{/if}
                         {#if row.key === "harvested" && r.stats.harvestedByType}

@@ -251,14 +251,22 @@ export class OnlineClient {
         if (ws !== socket) return;
         onMessage(JSON.parse(String(e.data)) as ServerMessage);
       };
-      socket.onclose = () => {
-        // A late close from a replaced socket must not report "disconnected"
-        // while the current one is connected, nor schedule another reconnect.
+      const disconnected = () => {
+        // Retire the socket once, even when an error is followed by a close.
         if (ws !== socket) return;
+        ws = null;
         onStatus(false);
         if (closed) return;
         timer = setTimeout(open, delay);
         delay = Math.min(delay * 2, 10_000);
+      };
+      socket.onclose = disconnected;
+      socket.onerror = () => {
+        // A refused handshake during a server restart can emit only an
+        // error and stay CONNECTING indefinitely (including on Node 22.14).
+        if (ws !== socket) return;
+        disconnected();
+        socket.close();
       };
     };
     const win = typeof window === "undefined" ? undefined : window;
