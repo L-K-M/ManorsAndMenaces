@@ -242,12 +242,12 @@
 <svelte:window onkeydown={keydown} onpagehide={() => void session.flushAutosave()} onpointerdowncapture={(e) => (lastPressed = e.target as Element | null)} />
 <svelte:document onvisibilitychange={onhidden} />
 
-<!-- Your resources: over the board on wide screens (BoardHud), at the head
-     of the dock in rail and sheet. -->
+<!-- Keep resources off the map. Wide screens have space on the turn line,
+     rail and sheet give the counters their own row at the head of the dock. -->
 {#snippet mine()}
   {#if me}
-    <div class="mine" aria-label={t("ui.your_resources")}>
-      <ResourcePurse {session} playerId={viewer ?? ""} />
+    <div class="mine" role="group" data-viewer-resources aria-label={t("ui.your_resources")}>
+      <ResourcePurse {session} playerId={viewer ?? ""} size={layout === "wide" ? 22 : 18} />
     </div>
   {/if}
 {/snippet}
@@ -397,7 +397,7 @@
         <!-- While you place Banners the harvest they will bring stays in view. -->
         <div class="preview glance"><HarvestPreview {session} playerId={previewFor} {preview} /></div>
       {/if}
-      <div class="actions"><ActionBar {session} {legal} hints={hl} /></div>
+      <div class="actions"><ActionBar {session} {legal} hints={hl} resources={layout === "wide" ? mine : undefined} /></div>
       {#if layout !== "sheet" || trayOpen}
         <div class="tray" id="dock-tray">
           {#if previewFor && preview}
@@ -703,10 +703,19 @@
     min-width: 0;
     min-height: 0;
   }
-  /* Instructions float above BoardHud's purse (bottom centre of the board)
-     rather than over it. */
-  [data-layout="wide"] .dock {
-    --toast-inset: auto auto calc(100% + 4.1rem) 50%;
+  [data-layout="wide"] .mine {
+    flex: none;
+    align-items: center;
+    margin-left: auto;
+    gap: 0.9rem;
+    font-size: 1.1rem;
+    font-weight: 700;
+  }
+  @container actionbar (max-width: 48rem) {
+    [data-layout="wide"] .mine {
+      gap: 0.45rem;
+      font-size: 1rem;
+    }
   }
   /* Large text on a small phone moves the tray toggle onto its own row
      rather than pushing it off screen. */

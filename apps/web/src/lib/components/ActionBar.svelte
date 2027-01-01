@@ -1,6 +1,6 @@
 <script lang="ts">
   import { RESOURCE_TYPES, getPlayerBanners, type ActionAvailability, type LegalActionSummary, type PlayerAction } from "@manors-menaces/rules";
-  import { tick } from "svelte";
+  import { tick, type Snippet } from "svelte";
   import { t } from "../i18n.js";
   import {
     ACTION_LABEL,
@@ -24,7 +24,12 @@
   import ResourceIcon from "./ResourceIcon.svelte";
   import ToolIcon from "./ToolIcon.svelte";
 
-  let { session, legal, hints }: { session: GameSession; legal: LegalActionSummary | null; hints: Highlights } = $props();
+  let { session, legal, hints, resources }: {
+    session: GameSession;
+    legal: LegalActionSummary | null;
+    hints: Highlights;
+    resources?: Snippet | undefined;
+  } = $props();
 
   const gs = $derived(session.draft);
   const actor = $derived(currentActor(gs));
@@ -216,10 +221,10 @@
      both), so the board keeps its size in every phase. -->
 <div class="actions" role="toolbar" aria-label={t("ui.actions")} id="actions" bind:this={bar} style="--arm-ms: {ARM_MS}ms" tabindex="-1">
   {#if gs.status !== "finished"}
-    <div class="turnline" data-testid="turn-status" style="--pc: {activeTheme.color}; --pd: {activeTheme.dark}; --pl: {activeTheme.light}">
+    <div class={["turnline", { "with-resources": !!resources }]} data-testid="turn-status" style="--pc: {activeTheme.color}; --pd: {activeTheme.dark}; --pl: {activeTheme.light}">
       <span class={["who", { mine: isMyTurn }]}>
         <svg width="16" height="16" viewBox="-9 -9 18 18" aria-hidden="true"><path d={emblemPath(activeTheme.shape, 7)} fill={activeTheme.color} stroke={activeTheme.dark} stroke-width="1.5" /></svg>
-        {isMyTurn ? t("status.your_turn") : t("status.turn_of", { name: gs.players[gs.activePlayerId]?.displayName ?? "" })}
+        <span>{isMyTurn ? t("status.your_turn") : t("status.turn_of", { name: gs.players[gs.activePlayerId]?.displayName ?? "" })}</span>
       </span>
       {#if gs.status === "setup"}
         <span class="setup-tag">{t("status.setup")}</span>
@@ -249,7 +254,10 @@
           <ToolIcon name="fast-forward" size={14} /> {skipLabel}
         </button>
       {/if}
+      {@render resources?.()}
     </div>
+  {:else}
+    {@render resources?.()}
   {/if}
 
   <div class="row">
@@ -426,6 +434,14 @@
     background: #fffdf6;
     font-weight: 700;
     color: var(--pd);
+  }
+  .with-resources .who {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+  .with-resources .who span {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .who.mine {
     background: var(--pl);
@@ -818,6 +834,17 @@
     .tools .short {
       font-size: 0.78rem;
       line-height: 1.1;
+    }
+  }
+  /* With large type, keep the current phase, Skip and all five counts
+     visible before spending space on the other phases. */
+  @container actionbar (max-width: 48rem) {
+    .with-resources .stepper li:not(.now),
+    .with-resources .stepper li::before {
+      display: none;
+    }
+    .with-resources .stepper li {
+      margin-left: 0;
     }
   }
   /* Phones and the side rail: the tiles get a row of their own, above the

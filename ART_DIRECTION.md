@@ -1292,3 +1292,12 @@ Five regression assertions failed before the fix. All 20 soundscape tests,
 1,712 unit/integration tests, 13 audio/offline browser checks, source-hash
 validation, the FFmpeg dynamics regression, typecheck, lint and production
 build/server smoke checks passed. Subjective listening remains unverified.
+
+## January 1, 2027 checkpoint for board visibility
+
+On wide screens the five resource counters now sit at the right of the
+turn row. This keeps the southern coast clear without changing the camera
+scale or shrinking Site targets. At large text sizes in a narrow dock the
+phase indicator shows the current phase. Phones and landscape rails keep
+their existing resource row. Harvest tokens fly to the counters in the
+dock even when the Players panel shows a second set.
