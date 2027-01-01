@@ -3,6 +3,8 @@ import type { AddressInfo } from "node:net";
 import WebSocket from "ws";
 import type { CreateMatchResponse, GuestSessionResponse, MatchView, SubmitCommandsResponse } from "@manors-menaces/protocol";
 import { getLegalActions, type CommandIntent, type GameCommand, type GameState } from "@manors-menaces/rules";
+import { RIVALS } from "@manors-menaces/content";
+import { text } from "../src/notices.js";
 import { chooseAction } from "@manors-menaces/ai";
 import { createRng, seedRng } from "@manors-menaces/rules";
 import { createApp } from "../src/app.js";
@@ -156,6 +158,15 @@ describe("filling a lobby with computer players", () => {
     expect(aiSeats.every((s) => s.displayName !== "Open seat")).toBe(true);
     // Filling again once started is a conflict.
     expect((await api(`/api/matches/${matchId}/fill-ai`, alice.token, {})).status).toBe(409);
+  });
+
+  it("keeps a new rival distinct from a human with the same name", async () => {
+    const name = text(createRng(seedRng("collision:fill")).shuffle(RIVALS)[0]!.nameKey);
+    const alice = await guest(name);
+    const { data } = await api<CreateMatchResponse>("/api/matches", alice.token, { displayName: name, seatCount: 2, rulesetName: "standard" });
+    app.store.db.prepare("UPDATE matches SET seed = ? WHERE id = ?").run("collision", data.matchId);
+    const filled = await api<MatchView>(`/api/matches/${data.matchId}/fill-ai`, alice.token, {});
+    expect(filled.data.seats.map((s) => s.displayName)).toEqual([name, `${name} (2)`]);
   });
 
   it("only the creator may fill, and only while in the lobby", async () => {

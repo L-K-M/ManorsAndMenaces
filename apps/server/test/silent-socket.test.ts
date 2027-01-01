@@ -189,6 +189,43 @@ async function waitFor(ok: () => boolean, ms = 3_000): Promise<void> {
 }
 
 describe("notices during a silent socket (a phone that lost its network)", () => {
+  it("a pong for an earlier ping cannot confirm a later notice", async () => {
+    await start(300);
+    const bob = await guest("Bob");
+    const ws = new WebSocket(`${base.replace("http", "ws")}/api/ws?token=${bob.token}`, { autoPong: false });
+    const ping = await new Promise<Buffer>((resolve) => ws.once("ping", resolve));
+    const delivered = app.service.notify(bob.userId, { matchId: "gone", revision: 1, kind: "your_turn", title: "", body: "" });
+    ws.pong(ping);
+    await new Promise<void>((resolve) => ws.once("ping", () => resolve()));
+    ws.terminate();
+    expect(await delivered).toBe(false);
+  });
+
+  it("a new socket cannot acknowledge an older socket's notice", async () => {
+    await start(150);
+    const bob = await guest("Bob");
+    const dead = await silentSocket(bob.token);
+    const delivered = app.service.notify(bob.userId, { matchId: "gone", revision: 1, kind: "your_turn", title: "", body: "" });
+    const { ws } = await liveSocket(bob.token);
+    await new Promise<void>((resolve) => ws.once("ping", () => resolve()));
+    dead.destroy();
+    expect(await delivered).toBe(false);
+    ws.close();
+  });
+
+  it("pushes a Quest claim when its only recipient goes silent", async () => {
+    await start(5000);
+    const endpoint = "https://fcm.googleapis.com/fcm/send/quest";
+    const { alice, bob } = await guestsWithPush(endpoint);
+    const { matchId } = await createMatch(alice, bob);
+    const count = pushes.length;
+    const dead = await silentSocket(bob.token);
+    const delivered = app.service.notify(bob.userId, { matchId, revision: 1, kind: "quest_claimed", title: "Quest", body: "Claimed" });
+    dead.destroy();
+    expect(await delivered).toBe(true);
+    expect(pushes.slice(count).map((p) => p.url)).toEqual([endpoint]);
+  });
+
   it("hands a notice over by push as soon as the socket has missed its ping, and remembers it durably", async () => {
     await start(3_000); // ping at 3 s; a socket that never pongs is dropped at ~6 s
     const alice = await guest("Alice");

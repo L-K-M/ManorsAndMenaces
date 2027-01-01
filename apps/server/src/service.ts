@@ -328,7 +328,8 @@ export class MatchService {
     const rivals = rng.shuffle(RIVALS);
     open.forEach((seat, i) => {
       const rival = rivals[i % rivals.length] as (typeof RIVALS)[number];
-      this.store.convertSeatToAi(matchId, seat.seat, "normal", text(rival.nameKey));
+      const name = uniqueSeatName(this.store.seats(matchId), text(rival.nameKey));
+      this.store.convertSeatToAi(matchId, seat.seat, "normal", name);
     });
     this.maybeStart(matchId);
     return this.view(matchId, user);
