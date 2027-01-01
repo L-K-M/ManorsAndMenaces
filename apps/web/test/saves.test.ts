@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SAVE_SCHEMA_VERSION, type SaveFile } from "@manors-menaces/protocol";
+import { SAVE_SCHEMA_VERSION, isSaveFile, type SaveFile } from "@manors-menaces/protocol";
 import { chooseAction } from "@manors-menaces/ai";
 import { RULESET_VERSION, createRng, mvpRuleset, seedRng, type GameCommand, type GameState } from "@manors-menaces/rules";
 import { engineFor } from "../src/lib/game/engine.js";
@@ -18,6 +18,7 @@ import {
   newAutosaveId,
   relativeTime,
   replayPending,
+  resumeAiRng,
 } from "../src/lib/game/saves.js";
 
 const engine = engineFor("greenvale");
@@ -195,5 +196,27 @@ describe("replaying a turn in progress", () => {
     expect(replayPending(engine, state, [{ ...cmd, playerId: "nobody" }])).toHaveLength(0);
     const locking = { type: "end_turn", commandId: "x", matchId: state.matchId, playerId: state.activePlayerId } as GameCommand;
     expect(replayPending(engine, state, [locking, cmd])).toHaveLength(0);
+  });
+});
+
+describe("saved computer players", () => {
+  it("continues the next decision after a save round trip", () => {
+    const save = saveOf(newGame());
+    const uninterrupted = createRng(resumeAiRng(save));
+    for (let i = 0; i < 17; i++) uninterrupted.nextUint32();
+    save.aiRngState = uninterrupted.state;
+    const loaded = JSON.parse(JSON.stringify(save)) as unknown;
+    if (!isSaveFile(loaded)) throw new Error("Save rejected");
+    const restored = createRng(resumeAiRng(loaded));
+    for (let i = 0; i < 12; i++) expect(restored.nextUint32()).toBe(uninterrupted.nextUint32());
+  });
+
+  it("keeps the old seed for legacy saves and rejects invalid streams", () => {
+    const save = saveOf(newGame());
+    expect(isSaveFile(save)).toBe(true);
+    expect(resumeAiRng(save)).toEqual(seedRng(`${save.state.matchId}:ai:${save.state.revision}`));
+    for (const aiRngState of [null, [], [0, 0, 0, 0], [1, 2, 3, -1], [1, 2, 3, 2 ** 32], [1, 2, 3, 4.5]]) {
+      expect(isSaveFile({ ...save, aiRngState })).toBe(false);
+    }
   });
 });

@@ -120,3 +120,40 @@ describe("GameSession debug commands", () => {
     session.destroy();
   });
 });
+
+describe("saving a local rival's decision", () => {
+  it("resumes a held choice without spending randomness twice", async () => {
+    vi.useFakeTimers();
+    const rivals = seats.map((s) => ({ ...s, kind: "ai" as const, aiLevel: "easy" as const, rivalId: "tally_nib" }));
+    const session = GameSession.create({ seats: rivals, ruleset: mvpRuleset(2), seed: "held-choice", autosave: false });
+    let resumed: InstanceType<typeof GameSession> | undefined;
+    try {
+      session.setFastForwardAi(true);
+      const before = session.toSaveFile();
+      const held = vi.fn(() => true);
+      const release = session.holdAi(held);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(held).toHaveBeenCalled();
+      const saved = session.toSaveFile();
+      expect(saved.aiRngState).toBeDefined();
+      expect(saved.aiRngState).toEqual(before.aiRngState);
+      expect(saved.state.revision).toBe(before.state.revision);
+
+      resumed = GameSession.fromSave(saved, { autosave: false });
+      resumed.setFastForwardAi(true);
+      session.holdAi(() => session.history.length > 0);
+      resumed.holdAi(() => resumed!.history.length > 0);
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+      const after = session.toSaveFile();
+      expect(after.state.revision).toBe(before.state.revision + 1);
+      expect(after.aiRngState).not.toEqual(before.aiRngState);
+      expect(resumed.toSaveFile().aiRngState).toEqual(after.aiRngState);
+      expect(resumed.authoritative).toEqual(after.state);
+    } finally {
+      session.destroy();
+      resumed?.destroy();
+      vi.useRealTimers();
+    }
+  });
+});
