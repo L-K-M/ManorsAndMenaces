@@ -90,7 +90,7 @@ test("an AI turn shows in the feed and your harvest flies to your counters", asy
 
   // Back to Alice: her harvest tokens fly, land, and her toast says what came in.
   await expect(page.locator(".fx-token").first()).toBeAttached({ timeout: 20_000 });
-  await expect(page.locator(".toast.self")).toContainText("Your harvest");
+  await expect(page.locator(".toast.self:not([inert])", { hasText: "Your harvest" })).toBeVisible();
   await expect(page.locator(".fx-token")).toHaveCount(0, { timeout: 3000 });
 
   // Once everything has landed the counters agree with Alice's player card.
@@ -123,7 +123,7 @@ test("a hot-seat harvest waits behind the curtain and plays on reveal", async ({
 
   await passCurtain(page);
   await expect(page.locator(".fx-token").first()).toBeAttached();
-  await expect(page.locator(".toast.self")).toContainText("Your harvest");
+  await expect(page.locator(".toast.self:not([inert])", { hasText: "Your harvest" })).toBeVisible();
   // What the other player did meanwhile.
   await expect(page.getByRole("region", { name: "What happened while you were away" })).toContainText(/built a Route/);
 });
