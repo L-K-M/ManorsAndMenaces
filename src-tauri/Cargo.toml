@@ -1,6 +1,6 @@
 [package]
 name = "manors-menaces"
-version = "0.4.2"
+version = "0.5.0"
 description = "Manors & Menaces — a competitive fantasy strategy board game"
 authors = ["L-K-M"]
 # Own code only (LICENSE); the crates it links keep their own licenses.

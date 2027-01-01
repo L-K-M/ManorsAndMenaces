@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.5.0 - 2027-01-01
+
+- Choose The Crescent Lagoon or The Narrows when starting a game. Both
+  islands have their own coastlines. Random draws still use the original
+  islands, so a familiar seed gives you the same board.
+- Watch a finished local match again from the results or a saved game.
+  Step through moves, jump between rounds or change the playback speed.
+- The results screen now applies the game’s tie-breaks to the runners-up
+  as well as the winner.
+- Named computer rivals have distinct playing styles. Use **Skip to my
+  turn** to speed through their moves. Resuming a local save now picks up
+  the computer players’ decisions where you left off.
+- You can leave an online match permanently. A computer takes your seat
+  so the others can keep playing. If the last human leaves, the server
+  deletes the match and its history.
+- Online games reconnect sooner when your connection returns and show
+  whether a move went through.
+- On wide screens, resource counters now sit beside the turn indicator,
+  keeping the island clear. Route patterns and emblems distinguish owners
+  even when their colours look alike.
+- Keyboard players can jump straight to the actions, and screen readers
+  announce changes to Banner placements.
+- New Game remembers your setup. The game waits to load the board and
+  rules until you open them, keeping the initial download smaller.
+
 ## 0.4.2 - 2026-12-28
 
 - The Flatpak shows a desktop notification when it is your turn or an online
