@@ -62,7 +62,7 @@
       <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noreferrer">CC0 1.0</a>
     </details>
     {#if licenseNotices.status === "ready" && licenseNotices.value}
-      {@const Notices = licenseNotices.value}
+      {const Notices = $derived(licenseNotices.value)}
       <Notices />
     {:else if licenseNotices.status === "error"}
       <p class="error" role="alert">{t("ui.part_failed")}</p>

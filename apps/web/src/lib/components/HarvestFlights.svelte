@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   // Harvested resources flying from their Region to the counter of the
   // player who earned them (spec §50). Each token pops up over its Region,
   // arcs to the counter and lands there, and only then does the counter tick
@@ -43,7 +44,7 @@
 
 <div class="flights" aria-hidden="true">
   {#each feedback.tokens as token (token.key)}
-    <div class="fx-token" use:fly={token}><ResourceIcon resource={token.resource} size={SIZE} label={false} /></div>
+    <div class="fx-token" {@attach fromAction(fly, () => token)}><ResourceIcon resource={token.resource} size={SIZE} label={false} /></div>
   {/each}
 </div>
 

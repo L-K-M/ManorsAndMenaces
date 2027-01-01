@@ -21,7 +21,7 @@
   <h3>{t("harvest.next")}</h3>
   <ul class="totals">
     {#each RESOURCE_TYPES as r}
-      <li class:zero={preview.totals[r] === 0}>
+      <li class={{ zero: preview.totals[r] === 0 }}>
         <ResourceIcon resource={r} size={18} />
         <span class="name">{t(`resource.${r}`)}</span>
         <b>+{preview.totals[r]}</b>

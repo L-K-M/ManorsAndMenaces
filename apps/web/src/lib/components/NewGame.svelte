@@ -175,20 +175,20 @@
   const wide = $derived((innerWidth.current ?? 0) >= WIDE_MIN_REM * BASE_FONT_PX * settings.textScale);
 </script>
 
-<section class="panel" class:wide style:--seats={count}>
+<section class={["panel", { wide }]} style:--seats={count}>
   <h2>{t("ui.new_game")}</h2>
   <form onsubmit={(e) => (e.preventDefault(), start())}>
     <fieldset class="players">
       <legend>{t("ui.players")}</legend>
       <div class="count" role="radiogroup" aria-label={t("ui.number_of_players")}>
         {#each [2, 3, 4] as n}
-          <label class:on={count === n}><input type="radio" name="count" value={n} bind:group={count} /> {n}</label>
+          <label class={{ on: count === n }}><input type="radio" name="count" value={n} bind:group={count} /> {n}</label>
         {/each}
       </div>
       {#each seats.slice(0, count) as seat, i}
-        {@const theme = PLAYER_THEMES[i] ?? PLAYER_THEMES[0]!}
-        {@const rival = seat.kind === "ai" ? rivalById(seat.rivalId) : undefined}
-        <fieldset class="player-seat" class:ai={seat.kind === "ai"} class:expanded={expandedSeats.has(i)} style:--seat-color={theme.color}>
+        {const theme = $derived(PLAYER_THEMES[i] ?? PLAYER_THEMES[0]!)}
+        {const rival = $derived(seat.kind === "ai" ? rivalById(seat.rivalId) : undefined)}
+        <fieldset class={["player-seat", { ai: seat.kind === "ai", expanded: expandedSeats.has(i) }]} style:--seat-color={theme.color}>
           <legend>
             <span class="seat-heading">
               <span aria-hidden="true">

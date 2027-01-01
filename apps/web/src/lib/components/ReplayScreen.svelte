@@ -96,7 +96,7 @@
     <Board session={replay.session} legal={null} hl={noHl} preview={null} />
     <BoardFx session={replay.session} {feedback} />
     <ActionFeed session={replay.session} {feedback} />
-    <aside class="side" class:open={panelOpen || !slideOver} inert={slideOver && !panelOpen} aria-label={t("ui.chronicle")}>
+    <aside class={["side", { open: panelOpen || !slideOver }]} inert={slideOver && !panelOpen} aria-label={t("ui.chronicle")}>
       <LogPanel session={replay.session} />
     </aside>
     {#if slideOver && panelOpen}<button class="scrim" tabindex="-1" aria-label={t("ui.close_panels")} onclick={() => (panelOpen = false)}></button>{/if}
@@ -138,7 +138,7 @@
       </label>
       <div class="speeds" role="group" aria-label={t("replay.speed")}>
         {#each REPLAY_SPEEDS as s (s)}
-          <button class="ghost" class:on={replay.speed === s} aria-pressed={replay.speed === s} onclick={() => (replay.speed = s)}>{s}×</button>
+          <button class={["ghost", { on: replay.speed === s }]} aria-pressed={replay.speed === s} onclick={() => (replay.speed = s)}>{s}×</button>
         {/each}
       </div>
     </div>

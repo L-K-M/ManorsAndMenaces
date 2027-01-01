@@ -47,7 +47,7 @@
   } as const;
 </script>
 
-<svg class="fx" class:moving bind:this={svg} aria-hidden="true">
+<svg class={["fx", { moving }]} bind:this={svg} aria-hidden="true">
   {#if active}
     <g transform={matrix}>
       {#each feedback.pulses as p (p.key)}
@@ -58,13 +58,13 @@
         </g>
       {/each}
       {#each feedback.badges as b (b.key)}
-        {@const glyph = BADGE_GLYPH[b.note]}
-        {@const label = t(`feed.badge.${b.note}`)}
-        {@const half = (36 + label.length * 7.5) / 2}
+        {const glyph = $derived(BADGE_GLYPH[b.note])}
+        {const label = $derived(t(`feed.badge.${b.note}`))}
+        {const half = $derived((36 + label.length * 7.5) / 2)}
         <!-- Above the Region's name, clear of its Banners and Menace. -->
         <g transform="translate({b.at.x},{b.at.y - 52})">
           <g class="badge">
-            <rect x={-half} y="-15" width={half * 2} height="30" rx="15" class="pill" class:good={!glyph} />
+            <rect x={-half} y="-15" width={half * 2} height="30" rx="15" class={["pill", { good: !glyph }]} />
             <g transform="translate({-half + 16},0)">
               {#if glyph}
                 <g transform="scale(0.8)"><path d={glyph.glyph} fill={glyph.color} stroke="#1f1f1f" stroke-width="1" fill-rule="evenodd" /></g>

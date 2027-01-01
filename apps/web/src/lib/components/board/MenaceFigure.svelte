@@ -10,7 +10,7 @@
   const painted = $derived(!highContrast && !imageFailed);
 </script>
 
-<g class="figure {type}" class:idle={animate} data-menace={type}>
+<g class={["figure", type, { idle: animate }]} data-menace={type}>
   <circle r={MENACE_HIT_R} class="hit-area" />
   {#if painted}
     <g class="body painted" pointer-events="none" aria-hidden="true">

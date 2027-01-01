@@ -21,7 +21,7 @@
 </script>
 
 {#if voice}
-  <button class="voice" class:silent aria-haspopup="dialog" title={crownsVoiceText(gs)} onclick={() => (ui.dialog = "crowns_voice")}>
+  <button class={["voice", { silent }]} aria-haspopup="dialog" title={crownsVoiceText(gs)} onclick={() => (ui.dialog = "crowns_voice")}>
     <ToolIcon name="crown" size={16} />
     {#if silent}<span class="waiting" aria-hidden="true"><ToolIcon name="hourglass" size={14} /></span>{/if}
     <span class="text">{crownsVoiceText(gs)}</span>

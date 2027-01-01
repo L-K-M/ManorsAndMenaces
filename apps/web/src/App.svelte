@@ -322,7 +322,7 @@
 
 {#if screen === "game" && session}
   {#if gameScreen.status === "ready" && gameScreen.value}
-    {@const GameView = gameScreen.value}
+    {const GameView = $derived(gameScreen.value)}
     {#key session}
       <GameView {session} {tutorial} onexit={exit} onrematch={rematch} onreplay={openReplay} />
     {/key}
@@ -345,7 +345,7 @@
   {/if}
 {:else if screen === "replay" && replaySave}
   {#if replayScreen.status === "ready" && replayScreen.value}
-    {@const ReplayView = replayScreen.value}
+    {const ReplayView = $derived(replayScreen.value)}
     {#key replaySave}
       <svelte:boundary>
         <ReplayView save={replaySave} onexit={exitReplay} />
@@ -387,7 +387,7 @@
             <path d="M-8.5,5 L-7.5,-5 L-3.5,-1.5 L0,-8 L3.5,-1.5 L7.5,-5 L8.5,5 Z M-8,8 H8" fill="#b8503f" stroke="#b8503f" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />
           </svg>
           {#if continueSave}
-            {@const c = continueSave}
+            {const c = $derived(continueSave)}
             <button class="primary continue" onclick={() => loadSave(c.id)}>
               {t("ui.continue")}{#if c.meta}<small>{saveLabel(c.meta)}</small>{/if}
             </button>
@@ -405,7 +405,7 @@
       <NewGame onstart={(o) => start(o)} onback={() => (screen = "title")} />
     {:else if screen === "online"}
       {#if lobby.status === "ready" && lobby.value}
-        {@const LobbyView = lobby.value}
+        {const LobbyView = $derived(lobby.value)}
         {#key lobbyKey}
           <LobbyView onopen={openSession} onback={() => (screen = "title")} />
         {/key}
@@ -429,14 +429,14 @@
     {:else if saves.length === 0}<p>{t("ui.no_saved_games_yet")}</p>{/if}
     <ul class="saves">
       {#each saves as s (s.id)}
-        {@const auto = isAutosave(s.id)}
-        <li class:confirming={confirmDelete === s.id}>
+        {const auto = $derived(isAutosave(s.id))}
+        <li class={{ confirming: confirmDelete === s.id }}>
           <button class="open" onclick={() => loadSave(s.id)} title={new Date(s.savedAt).toLocaleString()}>
             {#if s.meta}
-              {@const meta = s.meta}
+              {const meta = $derived(s.meta)}
               <span class="who">
                 {#each meta.players as p}
-                  {@const theme = PLAYER_THEMES[p.color] ?? PLAYER_THEMES[0]!}
+                  {const theme = $derived(PLAYER_THEMES[p.color] ?? PLAYER_THEMES[0]!)}
                   <span class="player">
                     <svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true"><path d={emblemPath(theme.shape, 5.5)} fill={theme.color} stroke={theme.dark} stroke-width="1.2" /></svg>{p.name}
                     {#if meta.winner === p.name}<span class="crown"><ToolIcon name="crown" size={14} /></span>{/if}
@@ -447,7 +447,7 @@
               <span class="who">{s.label}</span>
             {/if}
             <span class="facts">
-              <span class="kind" class:auto>{auto ? t("ui.autosave") : t("ui.manual_save")}</span>
+              <span class={["kind", { auto }]}>{auto ? t("ui.autosave") : t("ui.manual_save")}</span>
               {#if s.check}<span class="error">{t(s.check)}</span>{/if}
               {#if s.meta}
                 <span>{s.meta.winner ? t("ui.won_by", { name: s.meta.winner }) : t("ui.round_n", { n: s.meta.round })}</span>
@@ -462,7 +462,7 @@
             <div class="confirm" role="group" aria-label={t("ui.delete_save_confirm")}>
               <span>{t("ui.delete_save_confirm")}</span>
               <button class="danger" onclick={() => deleteSave(s.id)}>{t("ui.delete")}</button>
-              <button use:focusNow onclick={() => (confirmDelete = null)}>{t("ui.keep")}</button>
+              <button {@attach focusNow} onclick={() => (confirmDelete = null)}>{t("ui.keep")}</button>
             </div>
           {:else}
             <div class="icons">
@@ -494,7 +494,7 @@
        chunk loads behind it, so there is never an empty dialog. -->
   <Modal title={t("ui.how_to_play")} onclose={() => (showRules = false)} wide>
     {#if rulesContent.status === "ready" && rulesContent.value}
-      {@const Rules = rulesContent.value}
+      {const Rules = $derived(rulesContent.value)}
       <Rules />
     {:else if rulesContent.status === "error"}
       <p class="error" role="alert">{t("ui.part_failed")}</p>

@@ -62,7 +62,7 @@
   <div class="list-wrap">
     <ol bind:this={listEl} onscroll={() => (following = nearBottom())}>
       {#each session.log as entry (entry.id)}
-        {@const seat = session.seat(entry.playerId)}
+        {const seat = $derived(session.seat(entry.playerId))}
         <li class={entry.kind} style="--pc: {entry.playerId ? (PLAYER_THEMES[seat?.color ?? 0]?.color ?? '#555') : '#555'}">
           {entry.text}
           {#if showRaw && entry.raw}<code>{JSON.stringify(entry.raw)}</code>{/if}

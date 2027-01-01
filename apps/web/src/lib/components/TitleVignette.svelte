@@ -12,7 +12,7 @@
   ];
 </script>
 
-<div class="vignette" class:still={!animate} aria-hidden="true">
+<div class={["vignette", { still: !animate }]} aria-hidden="true">
   {#if !imageFailed}
     <img
       class="landscape"

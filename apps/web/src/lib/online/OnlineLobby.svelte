@@ -483,7 +483,7 @@
     {#if matches.length === 0}<p class="muted">{t("ui.no_matches_yet")}</p>{/if}
     <ul class="matches">
       {#each matches as m (m.matchId)}
-        {@const yourTurn = m.state && m.state.status === "playing" && m.state.activePlayerId === m.youAre}
+        {const yourTurn = $derived(m.state && m.state.status === "playing" && m.state.activePlayerId === m.youAre)}
         <li class="matchrow">
           <button class="match" onclick={() => openMatch(m.matchId)}>
             {m.seats.map((s) => s.displayName).join(" · ")}

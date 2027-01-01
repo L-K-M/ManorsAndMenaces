@@ -87,33 +87,33 @@
 
 <section class="players" aria-label={t("ui.players")} style="--dur: {dur}">
   {#each orderedPlayers as pid (pid)}
-    {@const p = gs.players[pid]}
-    {@const seat = session.seat(pid)}
-    {@const theme = PLAYER_THEMES[seat?.color ?? 0] ?? PLAYER_THEMES[0]!}
-    {@const rival = seatRival(seat)}
-    {@const quip = quipFor(pid)}
-    {@const renown = getRenown(session.ctx, gs, pid)}
-    {@const isYou = singleViewer && pid === session.viewerId}
-    {@const youLabel = t("ui.you")}
-    {@const showYouTag = isYou && p?.displayName !== youLabel}
+    {const p = $derived(gs.players[pid])}
+    {const seat = $derived(session.seat(pid))}
+    {const theme = $derived(PLAYER_THEMES[seat?.color ?? 0] ?? PLAYER_THEMES[0]!)}
+    {const rival = $derived(seatRival(seat))}
+    {const quip = $derived(quipFor(pid))}
+    {const renown = $derived(getRenown(session.ctx, gs, pid))}
+    {const isYou = $derived(singleViewer && pid === session.viewerId)}
+    {const youLabel = $derived(t("ui.you"))}
+    {const showYouTag = $derived(isYou && p?.displayName !== youLabel)}
     {#if p}
-      {@const manors = getPlayerHoldings(gs, pid).filter((h) => h.type === "manor").length}
-      {@const strongholds = getPlayerHoldings(gs, pid).filter((h) => h.type === "stronghold").length}
-      <article class="player" class:active={actor === pid} class:you={isYou} aria-current={actor === pid ? "true" : undefined} data-player-target={pid} style="--pc: {theme.color}; --pl: {theme.light}">
+      {const manors = $derived(getPlayerHoldings(gs, pid).filter((h) => h.type === "manor").length)}
+      {const strongholds = $derived(getPlayerHoldings(gs, pid).filter((h) => h.type === "stronghold").length)}
+      <article class={["player", { active: actor === pid, you: isYou }]} aria-current={actor === pid ? "true" : undefined} data-player-target={pid} style="--pc: {theme.color}; --pl: {theme.light}">
         <header>
           {#if rival}<RivalPortrait portrait={rival.portrait} {theme} size={46} title={t("ui.rival_portrait", { name: t(rival.nameKey), title: t(rival.titleKey), motto: t(rival.mottoKey) })} />
           {:else}<svg width="22" height="22" viewBox="-11 -11 22 22" aria-hidden="true"><path d={emblemPath(theme.shape, 8)} fill={theme.color} stroke={theme.dark} stroke-width="1.5" /></svg>{/if}
           <div class="name-row">
             <strong>{p.displayName}</strong>
             {#if singleViewer}
-              {@const pos = turnPosition.get(pid) ?? 0}
+              {const pos = $derived(turnPosition.get(pid) ?? 0)}
               <span class="turn-pos" role="img" aria-label={t("ui.turn_position", { n: pos })} title={t("ui.turn_position", { n: pos })}>{pos}</span>
             {/if}
           </div>
           {#if showYouTag}<span class="tag you-tag">{youLabel}</span>{/if}
           {#if seat?.kind === "ai"}<span class="tag">{t("ui.ai_seat", { level: t(`ui.${seat.aiLevel ?? "normal"}`) })}</span>{/if}
           {#if session.transport.kind === "online" && seat?.kind === "human"}
-            <span class="presence" class:on={session.presence[pid]} title={session.presence[pid] ? t("ui.online") : t("ui.offline")}>
+            <span class={["presence", { on: session.presence[pid] }]} title={session.presence[pid] ? t("ui.online") : t("ui.offline")}>
               {session.presence[pid] ? t("ui.online") : t("ui.offline")}
             </span>
           {/if}
@@ -139,9 +139,9 @@
         </div>
         {#if pid !== session.viewerId}
           <!-- A rival's committed Banners are public: what their next Harvest brings. -->
-          {@const next = getHarvestPreview(session.ctx, gs, pid)}
-          {@const warnings = next.banners.flatMap((b) => b.notes.filter((n) => LOSS_NOTES.has(n)).map((n) => t(`harvest.${n}`))).join("; ")}
-          {@const items = next.total ? gainsText(next.totals) : t("ui.next_harvest_nothing")}
+          {const next = $derived(getHarvestPreview(session.ctx, gs, pid))}
+          {const warnings = $derived(next.banners.flatMap((b) => b.notes.filter((n) => LOSS_NOTES.has(n)).map((n) => t(`harvest.${n}`))).join("; "))}
+          {const items = $derived(next.total ? gainsText(next.totals) : t("ui.next_harvest_nothing"))}
           <div
             class="next"
             role="note"
@@ -170,11 +170,11 @@
           <!-- Sealed Charges (§27A): that a Charge is held is public, not which; revealed ones are public. -->
           <div class="charges">
             {#if p.sealedCharge}
-              {@const title = t("players.sealed_title", { name: p.displayName, renown: BALANCE.sealedCharges.renown })}
+              {const title = $derived(t("players.sealed_title", { name: p.displayName, renown: BALANCE.sealedCharges.renown }))}
               <span class="sealed" {title} aria-label={title}><ToolIcon name="seal" size={13} />{t("players.sealed")} +{BALANCE.sealedCharges.renown}</span>
             {/if}
             {#each p.revealedChargeIds ?? [] as id (id)}
-              {@const text = t("players.charge", { name: p.displayName, charge: chargeName(id), description: chargeDescription(id) })}
+              {const text = $derived(t("players.charge", { name: p.displayName, charge: chargeName(id), description: chargeDescription(id) }))}
               <span class="revealed" title={text} aria-label={text}><ToolIcon name="seal" size={13} />{chargeName(id)}</span>
             {/each}
           </div>
@@ -183,7 +183,7 @@
           <!-- Charters lie face up in front of their player (§18.1). -->
           <div class="charters">
             {#each p.charters as c (c)}
-              {@const id = cardDefIdOf(c)}
+              {const id = $derived(cardDefIdOf(c))}
               <button
                 class="charter"
                 aria-haspopup="dialog"
@@ -203,14 +203,14 @@
        side panel has barely room for a table, and the omen is news the feed
        and the Chronicle carry as well. The other layouts list them first. -->
   {#each setAside as id (id)}
-    {@const text = t("players.set_aside", { card: t(`card.${id}.name`) })}
+    {const text = $derived(t("players.set_aside", { card: t(`card.${id}.name`) }))}
     <button class="aside" aria-haspopup="dialog" aria-label="{text} {t(`card.${id}.rules`)}" onclick={() => (viewing = id)}>
       <ToolIcon name="sparkle" size={12} />
       {text}
     </button>
   {/each}
   {#each foretold as id (id)}
-    {@const text = t("players.foretold", { card: t(`card.${id}.name`) })}
+    {const text = $derived(t("players.foretold", { card: t(`card.${id}.name`) }))}
     <button class="omen" aria-haspopup="dialog" aria-label="{text} {t(`card.${id}.rules`)}" onclick={() => (viewing = id)}>
       <ToolIcon name="sparkle" size={14} />
       {text}

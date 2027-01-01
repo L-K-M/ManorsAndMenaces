@@ -24,7 +24,7 @@
     <p>{ui.blocked.text}</p>
     <div class="end">
       {#if ui.blocked.fix}
-        {@const fix = ui.blocked.fix}
+        {const fix = $derived(ui.blocked.fix)}
         <button onclick={(e) => e.detail <= 1 && takeFix()}>{t("action.trade_to_afford_help", { action: t(ACTION_LABEL[fix]) })}</button>
       {/if}
       <button class="primary" data-autofocus onclick={(e) => e.detail <= 1 && close()}>{t("blocked.ok")}</button>

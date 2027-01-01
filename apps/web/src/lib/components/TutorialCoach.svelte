@@ -33,17 +33,17 @@
 </script>
 
 {#if !dismissed}
-<aside class="coach" class:minimized aria-live="polite" aria-label={t("ui.tutorial")}>
+<aside class={["coach", { minimized }]} aria-live="polite" aria-label={t("ui.tutorial")}>
   <header>
     <strong>{t("tutorial.title", { current: index + 1, total: steps.length })}</strong>
     <button class="ghost" onclick={() => (minimized = !minimized)}>{minimized ? t("ui.show") : t("ui.hide")}</button>
     <button class="ghost" onclick={onfinish}>{t("ui.end_tutorial")}</button>
   </header>
   {#if !minimized}
-    {@const step = steps[index]}
+    {const step = $derived(steps[index])}
     {#if step}
       <p class="lesson">{t(step.text)}</p>
-      <p class="todo" class:wait={!canAct}>
+      <p class={["todo", { wait: !canAct }]}>
         {canAct ? "→ " : ""}{t(taskKeyFor(step, canAct), { target: session.draft.ruleset.targetRenown })}
       </p>
     {/if}
@@ -54,7 +54,7 @@
         <button type="button" onclick={() => (dismissed = true)}>{t("ui.finish_tutorial")}</button>
       </div>
     {/if}
-    <div class="dots" aria-hidden="true">{#each steps as _, i}<span class:on={i <= index}></span>{/each}</div>
+    <div class="dots" aria-hidden="true">{#each steps as _, i}<span class={{ on: i <= index }}></span>{/each}</div>
   {/if}
 </aside>
 {/if}
