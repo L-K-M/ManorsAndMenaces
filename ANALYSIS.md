@@ -30,6 +30,10 @@ Caveat for the record: Playwright runs before 15:05 that day could have been ans
 
 ### Drafts of this round
 
+These drafts came into `main` together, through the branch
+`review/all-drafts-2026-12`. The text below describes them as they were during
+the review.
+
 55 drafts against `main` (#111 to #165); "decision" marks the ones that need an owner call (see below). End of round: #151 and #164 are closed (see the rows and "End-of-round state"), the rest are open.
 
 | PR | Title | Area | Decision |

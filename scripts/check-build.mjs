@@ -14,7 +14,7 @@
 // Usage: node scripts/check-build.mjs   (pnpm build:check)
 
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,6 +53,21 @@ function checkNotices(dir, entries, texts = []) {
   if (!notices.trim()) fail(`${dir}/${NOTICES} is missing or empty`);
   for (const entry of entries) if (!notices.includes(`\n${entry} `)) fail(`${dir}/${NOTICES} has no entry for ${entry}`);
   for (const text of texts) if (!notices.includes(text)) fail(`${dir}/${NOTICES} does not contain "${text}"`);
+}
+
+// The entry chunk is the first view's download. The match screen, the online
+// lobby, the rules dialog, the licences and the tutorial texts load only when
+// opened (lazy chunks), which keeps it near 139 kB. The budget below fails when
+// the first view grows past 200 kB: still 300 kB under Rolldown's 500 kB chunk
+// warning, which failOnBuildWarnings turns into a build error.
+const ENTRY_BUDGET_BYTES = 200_000;
+
+function checkEntrySize(dir) {
+  const entries = readdirSync(join(root, dir)).filter((name) => /^index-[^/]*\.js$/.test(name));
+  if (entries.length !== 1) fail(`${dir} holds ${entries.length} entry chunks (index-*.js), expected 1`);
+  const size = statSync(join(root, dir, entries[0])).size;
+  console.log(`==> entry chunk ${entries[0]}: ${size} bytes (budget ${ENTRY_BUDGET_BYTES})`);
+  if (size > ENTRY_BUDGET_BYTES) fail(`entry chunk ${entries[0]} is ${size} bytes, over the ${ENTRY_BUDGET_BYTES} budget`);
 }
 
 // Minifying drops license comments; each chunk must point to the notices instead.
@@ -126,6 +141,7 @@ try {
   // OFL-1.1 requires the license text with every copy of the Alegreya fonts.
   checkNotices("apps/web/dist", WEB_NOTICE_ENTRIES, ["SIL Open Font License"]);
   checkBanners("apps/web/dist/assets");
+  checkEntrySize("apps/web/dist/assets");
   checkNotices("apps/server/dist", SERVER_NOTICE_ENTRIES);
   await smokeTest();
 } catch (e) {

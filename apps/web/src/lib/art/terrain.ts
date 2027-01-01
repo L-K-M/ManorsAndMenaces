@@ -523,8 +523,15 @@ function regionCtx(region: RegionDefinition, coast: Pt[], zones: Zones): Ctx {
 /** Motif scale ranges: as drawn, then smaller for Regions with too little room. */
 const FULL_SIZE = { min: 0.85, spread: 0.3 };
 const FALLBACK_SIZES = [FULL_SIZE, { min: 0.55, spread: 0.2 }, { min: 0.4, spread: 0.1 }];
+const COMPACT_FALLBACK_SIZES = [
+  ...FALLBACK_SIZES,
+  { min: 0.25, spread: 0.1 },
+  { min: 0.15, spread: 0.05 },
+  { min: 0.1, spread: 0.05 },
+  { min: 0.05, spread: 0.03 },
+];
 
-function scatter(region: RegionDefinition, recipe: Recipe, c: Ctx, rng: () => number): Motif[] {
+function scatter(region: RegionDefinition, recipe: Recipe, c: Ctx, rng: () => number, sizes = FALLBACK_SIZES, minimum = 2): Motif[] {
   const b = bounds(c.poly);
   const area = Math.abs(signedArea(c.poly));
   const out: Motif[] = [];
@@ -556,15 +563,15 @@ function scatter(region: RegionDefinition, recipe: Recipe, c: Ctx, rng: () => nu
   // A Region's feature (an iron mine) always shows: where its clusters leave
   // no room, anywhere in the Region, and smaller if need be.
   const feature = recipe.feature;
-  if (feature && !tryPlace(feature, 400)) FALLBACK_SIZES.find((size) => tryPlace(feature, 400, "uniform", size));
+  if (feature && !tryPlace(feature, 400)) sizes.find((size) => tryPlace(feature, 400, "uniform", size));
   const tries = Math.round((area / 1000) * recipe.tries);
   for (let i = 0; i < tries && out.length < recipe.max; i++) tryPlace(pickKind(recipe.kinds, rng), 1);
   // Bays can leave usable pockets outside the random clusters. Give sparse
   // Regions a bounded, uniform pass, preserving all gameplay clearances. A
   // small Region whose layout gives it a long name or large motifs may have
   // no room at full size, so later passes try smaller motifs.
-  for (const size of FALLBACK_SIZES) {
-    for (let i = 0; i < 800 && out.length < 2; i++) tryPlace(pickKind(recipe.kinds, rng), 1, "uniform", size);
+  for (const size of sizes) {
+    for (let i = 0; i < 800 && out.length < minimum; i++) tryPlace(pickKind(recipe.kinds, rng), 1, "uniform", size);
   }
   return out;
 }
@@ -665,7 +672,8 @@ function build(map: MapDefinition): TerrainArt {
     const rng = artRng(`${map.id}:${region.id}`);
     const c = regionCtx(region, coast, zones);
     const recipe = RECIPES[region.resource];
-    const placed = scatter(region, recipe, c, rng);
+    const compact = map.terrainFallback === "compact";
+    const placed = scatter(region, recipe, c, rng, compact ? COMPACT_FALLBACK_SIZES : FALLBACK_SIZES, compact ? 3 : 2);
     const emit = emitFor(region.id);
     if (recipe.rows) emit("furrow", furrows(region, c, placed, rng));
     for (const m of placed) {

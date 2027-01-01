@@ -7,10 +7,10 @@
   import { t } from "../i18n.js";
   import type { GameSession } from "../game/session.svelte.js";
   import { onPick, type Highlights } from "../game/interaction.js";
-  import { BoardAlign, DISC, FLAG_HIT, FLAME_PATH, HOME_MARK, LABEL, MENACE_OFFSET, PIECE_SCALE, PIPS, SICK_MARK, bannerSlot, boardToScreen, labelLod, nameLineLength, noteSlots, pipX, pipsFootprint, placeNote, screenScale, strokeWidth, wrapLabel, type Circle, type Rect, type Segment } from "../game/board-view.js";
+  import { BoardAlign, DISC, FLAG_HIT, FLAME_PATH, HOME_MARK, LABEL, MENACE_OFFSET, PIECE_SCALE, PIPS, SICK_MARK, bannerSlot, boardToScreen, emblemOffset, labelLod, nameLineLength, noteSlots, pipX, pipsFootprint, placeNote, screenScale, strokeWidth, wrapLabel, type Circle, type Rect, type Segment } from "../game/board-view.js";
   import { describePick } from "../game/inspect.js";
-  import { regionName } from "../game/log.js";
-  import { ui, type Pick } from "../stores/ui.svelte.js";
+  import { regionName, routeAriaName, siteAriaName } from "../game/log.js";
+  import { ui, resetTool, type Pick } from "../stores/ui.svelte.js";
   import { addedTargets, boundsOf, isDoubleTap, isDrag, pathPoints, wheelIntent, type Point, type Tap } from "../stores/camera.js";
   import { viewport, frameIfHidden, panScreen, pinch, resetView, setContainer, setWorld, zoomAtScreen } from "../stores/viewport.svelte.js";
   import { settings, animationScale } from "../stores/settings.svelte.js";
@@ -118,6 +118,8 @@
   // Fire Bolt leaves a Route smouldering (only its former owner may rebuild
   // it for now); The Plague leaves Banners sick until their owner's Harvest.
   const smouldering = $derived(new Map(gs.activeEffects.flatMap((e) => (e.kind === "smouldering" ? [[e.routeId, e.ownerId] as const] : []))));
+  /** Routes with a Menace standing on them: the owner emblem must move aside. */
+  const menaceOnRoute = $derived(new Set(Object.values(gs.menaces).filter((m) => m.location.kind === "route").map((m) => (m.location.kind === "route" ? m.location.routeId : ""))));
   const sick = $derived(new Set(gs.activeEffects.flatMap((e) => (e.kind === "sick" ? [e.bannerId] : []))));
   // Siege Fireball leaves a Site in ruins for good; Raiders leave one razed
   // (only its owner may build there) until the end of the owner's next turn.
@@ -227,6 +229,15 @@
       lastTap = null;
       return;
     }
+    // A tap on the board's empty sea while a tool is armed cancels the tool,
+    // so touch players are not trapped: the only other ways out are the small
+    // Cancel button in the toast or the Escape key.
+    const target = e.target as Element | null;
+    if (ui.tool !== "none" && target && svgEl?.contains(target) && !target.closest?.("[role='button']")) {
+      lastTap = null;
+      resetTool();
+      return;
+    }
     const tap = { at: e.timeStamp, x: tracked.last.x, y: tracked.last.y };
     if (!isDoubleTap(lastTap, tap)) {
       lastTap = tap;
@@ -323,6 +334,37 @@
   const lod = $derived(labelLod(k, settings.textScale));
   /** Width of `screenPx` CSS px in board units, never below `min`. */
   const px = (screenPx: number, min = 0) => strokeWidth(screenPx, k, min);
+  /** Route owner emblem: scales with zoom like other rings. The lower bound
+   *  guarantees ~7 CSS px on screen even at phone zoom, so the four heraldic
+   *  shapes stay distinguishable; the upper bound keeps a zoomed-out board
+   *  from drowning in discs. */
+  const emblemR = $derived(Math.max(px(7, 0), Math.min(px(6, 4), 8)));
+  /**
+   * Line pattern per player: a second ownership channel beyond colour
+   * (spec §49) that stays readable at any zoom, where the emblem discs
+   * shrink below legibility. Each seat colour gets a distinct dash pattern.
+   */
+  function routePattern(colorIndex: number): string | undefined {
+    switch (colorIndex % 4) {
+      case 0: return undefined; // Crimson: solid
+      case 1: return `${px(10, 6)} ${px(5, 3)}`; // Azure: long dash
+      case 2: return `${px(3, 2)} ${px(5, 3)}`; // Gold: short dash
+      case 3: return `${px(10, 6)} ${px(4, 2)} ${px(3, 2)} ${px(4, 2)}`; // Violet: dash-dot
+      default: return undefined;
+    }
+  }
+  /**
+   * Where the owner emblem sits on a Route. The midpoint is shared with the
+   * Menace figure, the fog ellipse and note labels; when one of those is
+   * present the emblem steps aside along the Route, toward its B end.
+   * Returns null when the Route is too short to fit the emblem without
+   * overshooting an endpoint — in that case no emblem is drawn (the line
+   * pattern still carries ownership).
+   */
+  function emblemAt(routeId: string, a: { x: number; y: number }, b: { x: number; y: number }, mid: { x: number; y: number }, segments: Array<{ a: { x: number; y: number }; b: { x: number; y: number } }>): { x: number; y: number } | null {
+    if (!menaceOnRoute.has(routeId) && !fogged.has(routeId)) return mid;
+    return emblemOffset(segments, mid, b, emblemR);
+  }
   const siteRing = (hasHolding: boolean) => (hasHolding ? px(13, 30 * PIECE_SCALE) : px(9, 15));
   const bannerRing = $derived(px(11, 17));
   /** The home badge sits on the Banner's ring, at 45° below right of its centre (3, -12). */
@@ -538,6 +580,7 @@
   class="board"
   class:hc={settings.highContrast}
   class:targeting
+  class:moving={dur > 0}
   data-camera="{viewport.box.x} {viewport.box.y} {viewport.box.w} {viewport.box.h}"
   role="application"
   aria-label={t("app.title")}
@@ -664,9 +707,10 @@
         <g
           class="route"
           class:hl={isHl}
+          data-owned={owner ? "" : undefined}
           role="button"
           tabindex={isHl || !targeting ? 0 : -1}
-          aria-label="{t(`route.${route.kind}`)} {owner ? `owned by ${gs.players[owner]?.displayName}` : 'unowned'}{embers ? t('aria.route_smouldering') : ''}"
+          aria-label="{owner ? t('aria.route_owned', { place: routeAriaName(map, route.id), owner: gs.players[owner]?.displayName ?? '?' }) : t('aria.route_unowned', { place: routeAriaName(map, route.id) })}{embers ? t('aria.route_smouldering') : ''}"
           onclick={() => pick(hl.locations.has(`route:${route.id}`) ? { kind: "location", location: { kind: "route", routeId: route.id } } : { kind: "route", id: route.id })}
           onkeydown={(e) => key(e, { kind: "route", id: route.id })}
           onpointerenter={(e) => hoverIn(e, { kind: "route", id: route.id })}
@@ -675,12 +719,30 @@
           <path d={geometry.d} fill="none" class="hit" />
           {#if owner}
             {@const rt = playerTheme(owner)}
+            {@const seatColor = session.seat(owner)?.color ?? 0}
             <!-- a raised piece: offset shadow, dark rim, colour, lit top edge; planks on bridges -->
             <path d={geometry.d} fill="none" transform="translate(2.5,3)" stroke="#1d160c" stroke-opacity="0.25" stroke-width="13" stroke-linecap="round" />
             <path d={geometry.d} fill="none" stroke="#3a2d1a" stroke-width="13" stroke-linecap="round" />
             <path d={geometry.d} fill="none" stroke={rt.color} stroke-width="8" stroke-linecap="round" />
+            <!-- Owner line pattern: a second channel beyond colour (spec §49).
+                 Each seat has a distinct dash pattern that stays readable at
+                 any zoom, where the emblem discs shrink below legibility. -->
+            {#if routePattern(seatColor)}<path d={geometry.d} fill="none" stroke={rt.dark} stroke-width={px(2.5, 1.5)} stroke-dasharray={routePattern(seatColor)} stroke-linecap="round" pointer-events="none" />{/if}
             {#if route.kind === "bridge"}<path d={geometry.d} fill="none" stroke={rt.dark} stroke-opacity="0.4" stroke-width="7" stroke-dasharray="1.2 2.6" />{/if}
             <path d={geometry.d} fill="none" transform="translate(-1.2,-1.4)" stroke={rt.light} stroke-opacity="0.8" stroke-width="1.8" stroke-linecap="round" />
+            <!-- The owner's heraldic shape: colour is not the only channel
+                 (spec §49), so colour-blind players can tell whose Route this
+                 is. Scales with zoom; steps aside when a Menace or fog holds
+                 the midpoint. Omitted when the Route is too short to fit it
+                 without overshooting an endpoint — the line pattern above
+                 still carries ownership in that case. -->
+            {@const emblemPos = emblemAt(route.id, a, b, geometry.mid, geometry.segments)}
+            {#if emblemPos}
+              <g transform="translate({emblemPos.x},{emblemPos.y})" pointer-events="none">
+                <circle r={emblemR} fill="#fffaf0" stroke={rt.dark} stroke-width={px(1.5, 1)} />
+                <path d={emblemPath(rt.shape, emblemR * 0.64)} fill={rt.color} stroke={rt.dark} stroke-width={px(1, 0.8)} />
+              </g>
+            {/if}
           {:else if embers}
             {@const et = playerTheme(embers)}
             <!-- burned (Fire Bolt): a charred bed, the former owner's colour in cinders, glowing embers and a flame -->
@@ -698,7 +760,15 @@
             <path d={bridgeRails(a, b)} fill="none" stroke="#4a3522" stroke-width="2.4" stroke-linecap="round" />
           {/if}
           {#if fogged.has(route.id)}
-            <ellipse cx={geometry.mid.x} cy={geometry.mid.y} rx="34" ry="16" fill="#f4f4f4" opacity="0.8" />
+            <!-- Fog of Confusion: two translucent bands drifting past each
+                 other, so the Route reads as misted over rather than painted
+                 white. The drift only exists while animation is on (dur > 0):
+                 it runs inside the board's <svg>, so with motion off the
+                 bands must be completely static. -->
+            <g class="fog" class:moving={dur > 0} transform="translate({geometry.mid.x},{geometry.mid.y})">
+              <ellipse class="fog-band a" rx="34" ry="16" fill="#f4f4f4" opacity="0.55" />
+              <ellipse class="fog-band b" rx="28" ry="13" fill="#e8eef0" opacity="0.45" />
+            </g>
           {/if}
           {#if isHl}
             <path d={geometry.d} fill="none" class="hl-casing" stroke-width={px(8, 16)} />
@@ -718,12 +788,13 @@
       <g
         class="site"
         class:hl={isHl}
+        data-owned={holding ? "" : undefined}
         transform="translate({site.x},{site.y})"
         role="button"
         tabindex={isHl || !targeting ? 0 : -1}
         aria-label={holding
-          ? `${t(`holding.${holding.type}`)} of ${gs.players[holding.ownerId]?.displayName}${site.landmarkId ? `, ${t(`landmark.${site.landmarkId}`)}` : ""}`
-          : `${t("inspect.site")}${site.landmarkId ? `, ${t(`landmark.${site.landmarkId}`)}` : ""}${site.tradePost ? `, ${t("aria.trade_post", { resource: t(`resource.${site.tradePost.resource}`) })}` : ""}${ruined.has(site.id) ? t("aria.site_ruined") : razed.has(site.id) ? t("aria.site_razed") : ""}${openSites.has(site.id) ? t("aria.site_open") : ""}`}
+          ? `${t(`holding.${holding.type}`)} of ${gs.players[holding.ownerId]?.displayName}, ${siteAriaName(map, site.id)}`
+          : `${t("inspect.site")}, ${siteAriaName(map, site.id)}${site.tradePost ? `, ${t("aria.trade_post", { resource: t(`resource.${site.tradePost.resource}`) })}` : ""}${ruined.has(site.id) ? t("aria.site_ruined") : razed.has(site.id) ? t("aria.site_razed") : ""}${openSites.has(site.id) ? t("aria.site_open") : ""}`}
         onclick={() => pick(hl.locations.has(`site:${site.id}`) ? { kind: "location", location: { kind: "site", siteId: site.id } } : { kind: "site", id: site.id })}
         onkeydown={(e) => key(e, { kind: "site", id: site.id })}
         onpointerenter={(e) => hoverIn(e, { kind: "site", id: site.id })}
@@ -736,9 +807,29 @@
           </g>
         {/if}
         {#if site.tradePost}
+          {@const postResource = site.tradePost.resource}
+          {@const postColors = RESOURCE_COLORS[postResource]}
+          <!-- The coin takes the traded resource's colour, so a Trading Post
+               stays findable at any zoom. Inside it, the resource glyph when
+               the camera is too far out to read text, the "2:1" ratio when
+               it is close enough (same LOD threshold as the harvest notes) —
+               never unreadable text. The badge footprint is unchanged, so
+               clearances to Holdings, labels and the target glow still hold. -->
           <g transform="translate({-22 - (postScale - 1) * 8},{-18 - (postScale - 1) * 8}) scale({postScale})" pointer-events="none">
-            <circle r="10" fill="#fffaf0" stroke="#7a5a1a" stroke-width="2" />
-            <text y="4" text-anchor="middle" class="post">2:1</text>
+            <circle r="10" fill={postColors.fill} stroke="#7a5a1a" stroke-width="2" />
+            {#if lod.minor > 0}
+              <text y="4" text-anchor="middle" class="post">2:1</text>
+            {:else}
+              <path
+                d={RESOURCE_GLYPHS[postResource]}
+                transform="scale(0.55)"
+                fill={postResource === "grain" ? "none" : postColors.dark}
+                stroke={postColors.dark}
+                stroke-width={postResource === "grain" ? 2.4 : 1.4}
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            {/if}
           </g>
         {/if}
         {#if holding && theme}
@@ -801,9 +892,15 @@
           <polygon points="-3.5,-21 14.5,-16 -3.5,-9" fill="#1d160c" opacity="0.2" />
           <line x1="-6" y1="4" x2="-6" y2="-24" stroke="#3a2d1a" stroke-width="2.5" />
           <circle cx="-6" cy="-25.5" r="2" fill="#e0b64a" stroke="#6b4c00" stroke-width="0.8" />
-          <path d="M-6,-24 L12,-19 L-6,-12 Z" fill={theme.color} stroke={theme.dark} stroke-width="1.5" opacity={banner.settled ? 1 : 0.75} />
-          <line x1="-4.8" y1="-22.8" x2="9" y2="-19" stroke={theme.light} stroke-width="1.2" stroke-linecap="round" opacity="0.85" />
-          <path d={emblemPath(theme.shape, 2.4)} transform="translate(0,-18)" fill={theme.light} pointer-events="none" />
+          <!-- The flag cloth flutters while the Banner is unsettled, so a
+               glance tells planted-this-turn flags from settled ones. Only
+               while animation is on (dur > 0): the animation runs inside the
+               board's <svg>, so it must not exist when motion is off. -->
+          <g class="flag-cloth" class:flutter={dur > 0 && !banner.settled && !atHome}>
+            <path d="M-6,-24 L12,-19 L-6,-12 Z" fill={theme.color} stroke={theme.dark} stroke-width="1.5" opacity={banner.settled ? 1 : 0.75} />
+            <line x1="-4.8" y1="-22.8" x2="9" y2="-19" stroke={theme.light} stroke-width="1.2" stroke-linecap="round" opacity="0.85" />
+            <path d={emblemPath(theme.shape, 2.4)} transform="translate(0,-18)" fill={theme.light} pointer-events="none" />
+          </g>
           {#if !banner.settled && !atHome}<circle cx="-6" cy="4" r="2.5" fill="#fffaf0" stroke={theme.dark} />{/if}
           {#if sick.has(banner.id)}
             <!-- The Plague: the flag turns sickly and a queasy face rides its tip -->
@@ -865,7 +962,33 @@
           <MenaceFigure type={menace.type} animate={dur > 0} highContrast={settings.highContrast} />
         </g>
         {#if hoard.length}
-          <text y={24 * PIECE_SCALE + Math.max(12, lod.minor)} text-anchor="middle" class="hoard" style="font-size: {Math.max(12, lod.minor)}px">{hoard.map(([r, n]) => `${n}${RESOURCE_COLORS[r as keyof typeof RESOURCE_COLORS].label}`).join(" ")}</text>
+          <!-- The Dragon's hoard as resource glyphs with counts, not emoji:
+               the same SVG silhouettes as the Region discs, so the hoard
+               reads consistently on every platform. Counts keep the size
+               the old emoji text used (Math.max(12, lod.minor)); glyphs
+               are sized to match their visual weight. -->
+          {@const countPx = Math.max(12, lod.minor)}
+          {@const glyphPx = countPx * 1.25}
+          {@const entryW = glyphPx + countPx * 1.2}
+          {@const totalW = hoard.length * entryW}
+          {@const hoardY = 24 * PIECE_SCALE + countPx}
+          <g class="hoard" transform="translate({-totalW / 2},{hoardY})" pointer-events="none">
+            {#each hoard as [resource, count], i}
+              {@const colors = RESOURCE_COLORS[resource as keyof typeof RESOURCE_COLORS]}
+              <g transform="translate({i * entryW},0)">
+                <path
+                  d={RESOURCE_GLYPHS[resource as keyof typeof RESOURCE_GLYPHS]}
+                  transform="translate({glyphPx * 0.48},{-countPx * 0.32}) scale({glyphPx / 21})"
+                  fill={resource === "grain" ? "none" : colors.dark}
+                  stroke={colors.dark}
+                  stroke-width={resource === "grain" ? 2.5 : 1.5}
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+                <text x={glyphPx} y={0} class="hoard-count" style="font-size: {countPx}px">{count}</text>
+              </g>
+            {/each}
+          </g>
         {/if}
         {#if isHl || ui.selectedMenaceId === menace.id}
           <circle r={menaceRing} class="hl-casing" stroke-width={px(5, 6)} pointer-events="none" />
@@ -930,7 +1053,7 @@
 {#if targeting}
   <!-- Breathing glow around every target. Kept out of the board <svg> so the
        animation only changes this layer's opacity on the compositor. -->
-  <svg class="glow" aria-hidden="true">
+  <svg class="glow" class:moving={dur > 0} aria-hidden="true">
     <defs>
       {#each hlRegions as r (r.id)}<clipPath id="glow-clip-{r.id}"><path d={r.path} /></clipPath>{/each}
     </defs>
@@ -1037,8 +1160,37 @@
     font: 700 9px/1 var(--font-body);
     fill: #7a5a1a;
   }
-  /* Embers on a burned Route flicker unless animations are off (--dur 0). */
-  .embers {
+  /* An unsettled Banner's flag flutters on its pole a few times after it is
+     planted, then stands still; a settled one stands crisp throughout. The
+     pivot is the pole top (-6, -24): fill-box resolves the origin against the
+     cloth's own bounding box, whose top-left corner is exactly that vertex in
+     the banner's local coordinates, so the pivot no longer depends on how the
+     engine resolves view-box origins. (Measured in Chromium the previous
+     absolute-length origin already landed on the same vertex — pole-top
+     wander 0.00 px before and after — so this is explicitness and
+     portability, not a visible change there.) The class only exists while
+     dur > 0, so
+     with motion off there is no animation at all — not even a 0s one. A fixed
+     iteration count rather than infinite: the animation runs inside the
+     board's <svg>, so every frame repaints the board, and a flag that
+     fluttered forever would keep the whole board painting forever. */
+  .flag-cloth.flutter {
+    transform-box: fill-box;
+    transform-origin: left top;
+    animation: flag-flutter calc(var(--dur) * 2.4s) ease-in-out 5;
+  }
+  /* Fog of Confusion: two bands drift past each other along the Route. The
+     drift only exists under .moving (dur > 0); fog is temporary (until the
+     start of the caster's next turn), so the repaint cost is bounded. */
+  .fog.moving .fog-band.a {
+    animation: fog-drift-a calc(var(--dur) * 7s) ease-in-out infinite alternate;
+  }
+  .fog.moving .fog-band.b {
+    animation: fog-drift-b calc(var(--dur) * 9s) ease-in-out infinite alternate;
+  }
+  /* Embers on a burned Route flicker only while animation is on: #111's
+     .moving gate, and with --dur 0 the duration is 0s anyway. */
+  .moving .embers {
     stroke: #ff9a2e;
     animation: flicker calc(var(--dur) * 1.3s) ease-in-out infinite alternate;
   }
@@ -1049,7 +1201,7 @@
     stroke: #3f5212;
     stroke-width: 1.6;
   }
-  .hoard {
+  .hoard-count {
     font: 700 12px/1 var(--font-body);
     fill: #7a1d10;
     paint-order: stroke;
@@ -1061,6 +1213,8 @@
   .veil {
     fill: #1d1a14;
     opacity: 0.32;
+  }
+  .moving .veil {
     animation: veil-in calc(var(--dur) * 180ms) ease-out;
   }
   .hl-casing {
@@ -1105,6 +1259,8 @@
     pointer-events: none;
     opacity: 0.7;
     will-change: opacity;
+  }
+  .glow.moving {
     animation: breathe 1.6s ease-in-out infinite alternate;
   }
   .glow path,
@@ -1171,16 +1327,19 @@
   .menace.hl {
     cursor: pointer;
   }
-  .banner,
-  .menace {
+  /* Position transitions only exist while animation is on: with --dur 0 the
+     old rules still created a 0ms transition on every piece, which makes the
+     browser track one per banner and menace on each state change. */
+  .moving .banner,
+  .moving .menace {
     transition:
       transform calc(var(--dur) * 280ms) ease-out,
       translate calc(var(--dur) * 120ms) ease-out;
   }
-  .menace {
+  .moving .menace {
     transition-duration: calc(var(--dur) * 450ms), calc(var(--dur) * 120ms);
   }
-  .site {
+  .moving .site {
     transition: translate calc(var(--dur) * 120ms) ease-out;
   }
   /* Hover lifts and brightens targets; guarded so taps never leave a sticky
@@ -1254,6 +1413,37 @@
   @keyframes veil-in {
     from {
       opacity: 0;
+    }
+  }
+  @keyframes flag-flutter {
+    0%,
+    100% {
+      transform: rotate(0deg) skewY(0deg);
+    }
+    25% {
+      transform: rotate(2.5deg) skewY(-1.5deg);
+    }
+    50% {
+      transform: rotate(-1deg) skewY(1deg);
+    }
+    75% {
+      transform: rotate(1.5deg) skewY(-0.5deg);
+    }
+  }
+  @keyframes fog-drift-a {
+    from {
+      transform: translateX(-10px);
+    }
+    to {
+      transform: translateX(10px);
+    }
+  }
+  @keyframes fog-drift-b {
+    from {
+      transform: translateX(8px);
+    }
+    to {
+      transform: translateX(-8px);
     }
   }
 </style>

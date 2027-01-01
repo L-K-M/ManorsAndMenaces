@@ -19,7 +19,7 @@ export { validateMap, maximumIndependentSet, type MapValidation } from "./valida
 export { GREENVALE_MAP } from "./maps/greenvale.js";
 
 export { LEGACY_GREENVALE_MAP } from "./maps/greenvale-legacy.js";
-export { ISLANDS, MAPS, mapById, mapIdForNewGame, parseMapId, type ParsedMapId } from "./maps.js";
+export { DRAW_ISLANDS, ISLANDS, MAPS, mapById, mapIdForNewGame, parseMapId, type ParsedMapId } from "./maps.js";
 export { drawLayout } from "./layout.js";
 
 /** Strip geometry: the rules engine only sees topology (spec §103). */

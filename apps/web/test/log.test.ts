@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clone, mvpRuleset, type GameEvent } from "@manors-menaces/rules";
+import { clone, mvpRuleset, standardRuleset, type GameEvent } from "@manors-menaces/rules";
 import { mapFor } from "../src/lib/game/engine.js";
 import { crownsVoiceText, endCauseOf, formatEvents, rebuildLog, routeName, siteName } from "../src/lib/game/log.js";
 import { engine, playGame } from "./helpers.js";
@@ -65,7 +65,7 @@ describe("formatEvents: second-wave cards", () => {
       ["important", `Player 2's Stronghold at ${place} was knocked back to a Manor and lost a Banner.`, null],
     ]);
     const razed: GameEvent = { type: "holding_destroyed", byPlayerId: "P1", ownerId: "P2", holdingId: "h9", siteId: site.id, bannerIds: ["b9"], cause: "dragons_landing" };
-    expect(lines([razed])).toEqual([["important", `Player 2's Manor at ${place} burned to the ground.`, null]]);
+    expect(lines([razed])).toEqual([["important", `Player 2's Manor at ${place} burned to the ground with its Banner.`, null]]);
   });
 
   it("names the burned Route by its kind and place, and says when anyone may rebuild it", () => {
@@ -88,12 +88,24 @@ describe("formatEvents: second-wave cards", () => {
       { type: "hands_swapped", playerId: "P2", opponentId: "P1", handSize: 3, opponentHandSize: 1 },
     ];
     expect(lines(events).map(([, text]) => text)).toEqual([
-      `Player 1 brought the Plague to ${place}: 2 Banner(s) fell sick.`,
+      `Player 1 brought the Plague to ${place}: 2 Banners fell sick.`,
       "Player 2's Royal Insurance Policy paid out against The Plague.",
       "Player 2's sick Banners sit out this Harvest, then recover from the Plague.",
       "The Unreliable Bard sang of Player 2's deeds: +1 Renown.",
       "Player 2 swapped hands with Player 1.",
     ]);
+  });
+
+  it("says one sick Banner in the singular, and the trade's receive amount from the ruleset", () => {
+    expect(lines([{ type: "effect_started", effect: "plague", siteId: site.id, bannerIds: ["b1"], playerId: "P1" }]).map(([, text]) => text)).toEqual([
+      `Player 1 brought the Plague to ${place}: a Banner fell sick.`,
+    ]);
+
+    const trade: GameEvent = { type: "market_traded", playerId: "P1", give: "timber", giveAmount: 3, receive: "iron", tradePostSiteId: null };
+    expect(lines([trade]).map(([, text]) => text)).toEqual(["Player 1 traded 3 Timber for 1 Iron."]);
+    const rich = clone(state);
+    rich.ruleset.market.receive = 2;
+    expect(formatEvents([trade], rich, map).map((e) => e.text)).toEqual(["Player 1 traded 3 Timber for 2 Iron."]);
   });
 
   it("says a card took what a Writ's bribe pays", () => {
@@ -222,9 +234,9 @@ describe("formatEvents: third-wave cards", () => {
         { type: "effect_expired", effect: "razed", playerId: "P2" },
       ]),
     ).toEqual([
-      ["important", `Player 1's raiders burned down Player 2's Manor at ${place}.`, "P1"],
-      ["important", `Player 1's siege engines knocked Player 2's Stronghold at ${place} back to a Manor.`, "P1"],
-      ["important", `Player 1's Siege Fireball burned down Player 2's Manor at ${place}.`, "P1"],
+      ["important", `Player 1's raiders burned down Player 2's Manor at ${place} with its Banner.`, "P1"],
+      ["important", `Player 1's siege engines knocked Player 2's Stronghold at ${place} back to a Manor and removed one of its Banners.`, "P1"],
+      ["important", `Player 1's Siege Fireball burned down Player 2's Manor at ${place} with its Banner.`, "P1"],
       ["important", `The Site at ${place} lies in ruins: nobody may build there again.`, "P1"],
       ["info", "The ashes have cooled on Player 2's razed Site(s): anyone may build there again.", "P2"],
     ]);
@@ -242,5 +254,93 @@ describe("formatEvents: third-wave cards", () => {
       ["important", "Player 2 stole 1 Renown from Player 1 for the rest of the game.", "P2"],
       ["important", "Player 1 burned down Player 2's grain silo: 2 Grain lost.", "P1"],
     ]);
+  });
+});
+
+describe("formatEvents: places and Banner assignments", () => {
+  const map = mapFor("greenvale");
+  const state = playGame(standardRuleset(2), "places", 2, 0).initial;
+  const lines = (events: GameEvent[], s = state) => formatEvents(events, s, map).map((e) => [e.kind, e.text, e.playerId]);
+
+  it("names where a Menace moved by place, never by raw id", () => {
+    const route = map.routes.find((r) => r.kind === "bridge")!;
+    const region = map.regions[0]!;
+    const [line] = lines([
+      {
+        type: "menace_moved",
+        byPlayerId: "P1",
+        menaceId: "menace_highwayman",
+        from: { kind: "route", routeId: route.id },
+        to: { kind: "route", routeId: route.id },
+      },
+    ]);
+    // The Chronicle used to say "The Highwaywoman moved to bridge #17".
+    expect(line?.[1]).toBe(`The Highwaywoman moved to the Route by ${routeName(map, route.id)}.`);
+    expect(line?.[1]).not.toMatch(/#\d+/);
+
+    const [regionLine] = lines([
+      {
+        type: "menace_moved",
+        byPlayerId: null,
+        menaceId: "menace_toll_troll",
+        from: { kind: "region", regionId: region.id },
+        to: { kind: "region", regionId: region.id },
+      },
+    ]);
+    expect(regionLine?.[1]).toBe(`The Toll Troll moved to ${region.name}.`);
+  });
+
+  it("names a Site a Menace moved to by its landmark or Region, never by raw id", () => {
+    // A plain Site (no landmark): the Chronicle used to say "site #5".
+    const site = map.sites.find((s) => !s.landmarkId)!;
+    const s = clone(state);
+    s.menaces["menace_goblin_tinkers"] = {
+      id: "menace_goblin_tinkers",
+      type: "goblin_tinkers",
+      location: { kind: "site", siteId: site.id },
+      state: {},
+    };
+    const [line] = lines(
+      [
+        {
+          type: "menace_moved",
+          byPlayerId: "P1",
+          menaceId: "menace_goblin_tinkers",
+          from: { kind: "site", siteId: site.id },
+          to: { kind: "site", siteId: site.id },
+        },
+      ],
+      s,
+    );
+    expect(line?.[1]).toBe(`The Goblin Tinkers moved to ${siteName(map, site.id)}.`);
+    expect(line?.[1]).not.toMatch(/#\d+/);
+  });
+
+  it("groups Banner assignments by player and names the Regions", () => {
+    const r1 = map.regions[0]!;
+    const r2 = map.regions[1]!;
+    expect(
+      lines([
+        { type: "banner_assigned", playerId: "P1", bannerId: "b1", fromRegionId: null, toRegionId: r1.id },
+        { type: "banner_assigned", playerId: "P1", bannerId: "b2", fromRegionId: null, toRegionId: r2.id },
+      ]),
+    ).toEqual([["info", `Player 1 planted Banners in ${r1.name} and ${r2.name}.`, "P1"]]);
+
+    expect(
+      lines([
+        { type: "banner_assigned", playerId: "P1", bannerId: "b1", fromRegionId: null, toRegionId: r1.id },
+        { type: "banner_assigned", playerId: "P1", bannerId: "b2", fromRegionId: r2.id, toRegionId: null },
+      ]),
+    ).toEqual([
+      ["info", `Player 1 planted a Banner in ${r1.name}.`, "P1"],
+      ["info", "Player 1 brought a Banner home.", "P1"],
+    ]);
+
+    expect(
+      lines([
+        { type: "banner_assigned", playerId: "P1", bannerId: "b1", fromRegionId: r1.id, toRegionId: null },
+        { type: "banner_assigned", playerId: "P1", bannerId: "b2", fromRegionId: r2.id, toRegionId: null },
+      ]),
+    ).toEqual([["info", "Player 1 brought 2 Banners home.", "P1"]]);
   });
 });

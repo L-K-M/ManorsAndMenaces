@@ -11,6 +11,8 @@ export interface AiRequest {
   state: GameState;
   playerId: PlayerId;
   level: AiLevel;
+  /** The seat's named rival, whose play style overrides some evaluator weights. */
+  rivalId?: string | undefined;
   /** The session's AI RNG before this decision (§30). */
   rngState: RngState;
 }
@@ -23,6 +25,6 @@ export interface AiDecision {
 
 export function decideAi(req: AiRequest): AiDecision {
   const rng = createRng(req.rngState);
-  const intent = chooseAction(engineFor(req.mapId), req.state, req.playerId, { level: req.level, rng });
+  const intent = chooseAction(engineFor(req.mapId), req.state, req.playerId, { level: req.level, rivalId: req.rivalId, rng });
   return { intent, rngState: rng.state };
 }

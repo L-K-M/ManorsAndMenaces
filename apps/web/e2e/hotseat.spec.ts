@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { pick, selectBanner } from "./pick";
 import { acknowledgePlays, playDialog } from "./plays";
+import { openSeat, setPlayerType } from "./seats";
 
 // Hot-seat privacy (§56.1): with two humans and an AI sharing one device, the
 // screen may only show the private information of the human who has taken
@@ -20,7 +21,8 @@ async function startTwoHumansAndAi(page: Page) {
   await page.reload();
   await page.getByRole("button", { name: "New game" }).click();
   await page.getByRole("radio", { name: "3", exact: true }).check({ force: true });
-  await page.getByLabel("Player 2 type").selectOption("human");
+  await setPlayerType(page, 2, "human");
+  await openSeat(page, 3);
   await page.getByLabel("Name of player 3").fill(AI);
   await page.getByText("Advanced").click();
   await page.getByLabel(/Seed/).fill("e2e-hotseat");
@@ -93,15 +95,19 @@ interface Snapshot {
   status: string;
 }
 
-/** Records what the hand panel shows on every frame rendered after the next click. */
+/**
+ * Records what the hand panel shows on every frame rendered after the next
+ * click, except while someone has the device: from a click on the curtain to
+ * the next click the hand on screen belongs to the person looking at it.
+ */
 async function recordHandAfterClick(page: Page) {
   await page.evaluate(() => {
     const w = window as unknown as { __snaps: unknown[] };
     w.__snaps = [];
-    let clicked = false;
-    document.addEventListener("click", () => (clicked = true), { capture: true, once: true });
+    let unattended = false;
+    document.addEventListener("click", (e) => (unattended = !(e.target as Element).closest(".curtain")), { capture: true });
     const snap = () => {
-      if (clicked)
+      if (unattended)
         w.__snaps.push({
           title: document.querySelector(".hand h3")?.textContent ?? "",
           cards: document.querySelectorAll(".hand button.card").length,
@@ -112,6 +118,21 @@ async function recordHandAfterClick(page: Page) {
     };
     requestAnimationFrame(snap);
   });
+}
+
+/**
+ * The AI may play a Spell HUMAN_2 can answer; that reaction prompt curtains
+ * for HUMAN_2 first. Passes it to reach the curtain for HUMAN_1 behind the
+ * AI's turn.
+ */
+async function passReactions(page: Page) {
+  await expect(curtainButton(page)).toBeVisible();
+  for (let guard = 0; guard < 5 && (await page.getByRole("dialog", { name: `Pass to ${HUMAN_2}` }).count()); guard++) {
+    await curtainButton(page).click();
+    await page.getByRole("button", { name: "Pass", exact: true }).click();
+    await acknowledgePlays(page);
+    await expect(curtainButton(page)).toBeVisible();
+  }
 }
 
 const snapshots = (page: Page) => page.evaluate(() => (window as unknown as { __snaps: Snapshot[] }).__snaps);
@@ -126,8 +147,9 @@ test("the previous hand stays hidden during the AI turn and behind the curtain",
   await toEndOfTurn(page);
   await recordHandAfterClick(page);
   await page.getByRole("button", { name: /End Turn/ }).click();
-  await expect(curtainButton(page)).toBeVisible();
+  await passReactions(page);
 
+  // Behind HUMAN_1's curtain now: every frame no one was meant to look at.
   const snaps = await snapshots(page);
   expect(snaps.some((s) => s.status.includes(`${AI} is thinking`))).toBe(true);
   const leaks = snaps.filter((s) => s.title.includes(HUMAN_2) || s.cards > 0);
@@ -147,6 +169,7 @@ test("the privacy curtain holds keyboard focus and locks the board", async ({ pa
   await startTwoHumansAndAi(page);
   await untilSecondHumanTurn(page);
   await endTurn(page);
+  await passReactions(page);
   const button = curtainButton(page);
   await expect(button).toBeFocused();
   await expect(page.locator(".game")).toHaveAttribute("inert", "");
@@ -179,7 +202,7 @@ test("a live region announces AI actions and turn changes", async ({ page }) => 
   await startTwoHumansAndAi(page);
   await untilSecondHumanTurn(page);
   await endTurn(page);
-  await expect(curtainButton(page)).toBeVisible();
+  await passReactions(page);
   const region = page.getByRole("log", { name: "Announcements" });
   await expect(region).toHaveAttribute("aria-live", "polite");
   await expect(region).toContainText(`${AI}'s turn`);

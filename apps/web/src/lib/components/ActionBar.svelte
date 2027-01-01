@@ -9,8 +9,11 @@
     confirmBanners,
     confirmBannersAndEndTurn,
     costText,
+    showBlocked,
     startAction,
     tradeToAfford,
+    undoBlockedNotice,
+    unavailableToolNotice,
     whyUnavailable,
     type Highlights,
   } from "../game/interaction.js";
@@ -47,10 +50,22 @@
     const timer = setTimeout(async () => {
       arming = false;
       if (!refocus) return;
-      refocus = false;
       await tick();
       const lost = !document.activeElement || document.activeElement === document.body;
-      if (lost) bar?.querySelector<HTMLButtonElement>("[data-refocus]:not(:disabled)")?.focus();
+      // Only consume the flag when it is actually used. A timer that fires
+      // while the focused button is still on screen (focus not lost) must
+      // leave refocus set for the phase change that does remove the button.
+      if (lost) {
+        refocus = false;
+        // Prefer the phase's designated refocus target; fall back to the
+        // first enabled button in the bar, then to any focusable control on
+        // the page (setup phases highlight board picks, not bar buttons).
+        const target =
+          bar?.querySelector<HTMLElement>("[data-refocus]:not(:disabled)") ??
+          bar?.querySelector<HTMLElement>("button:not(:disabled)") ??
+          document.querySelector<HTMLElement>('button:not(:disabled), [role="button"][tabindex="0"]');
+        target?.focus();
+      }
     }, ARM_MS);
     return () => clearTimeout(timer);
   });
@@ -67,6 +82,19 @@
   const isMyTurn = $derived(gs.activePlayerId === (session.localActor ?? session.viewerId) && !session.curtainFor);
   const phaseIndex = $derived(PHASES.indexOf(gs.phase));
 
+  // ------------------------------------------------------------ fast-forward
+  // "Skip to my turn" fast-forwards the computers' pacing beats. With one
+  // human seat the label names that player's turn; with several people at
+  // one device "my turn" would be somebody else's, so it names the computer
+  // turns instead. All-computer games keep the button out: there is no human
+  // turn to skip to, and the flag would never clear on its own.
+  const humanSeats = $derived(session.seats.filter((s) => s.kind === "human").length);
+  const skipVisible = $derived(
+    session.transport.kind === "local" && gs.status !== "finished" && humanSeats > 0 && !!actor && !session.isHuman(actor),
+  );
+  const skipLabel = $derived(humanSeats === 1 ? t("status.skip_to_my_turn") : t("status.skip_computer_turns"));
+  let skipBtn: HTMLButtonElement | undefined = $state();
+
   // ------------------------------------------------------------ main phase tools
   // `short` names the compact label the dock shows on narrow bars (the full
   // label stays the accessible name).
@@ -82,7 +110,7 @@
     { action: "market", icon: "market", help: "help.market", short: "action.short.trade" },
     { action: "writ", icon: "writ", help: "help.writ", short: "action.short.writ" },
     { action: "warden", icon: "warden", help: "help.warden", short: "action.short.warden" },
-    { action: "card", icon: "card", help: "cost.card", short: "action.short.card" },
+    { action: "card", icon: "card", help: "help.card", short: "action.short.card" },
   ];
   const shownTools = $derived(TOOLS.filter((x) => avail?.[x.action].reason !== "FEATURE_DISABLED"));
   const market = $derived(gs.ruleset.market);
@@ -92,6 +120,28 @@
   const why = (action: PlayerAction, a: ActionAvailability): string => whyUnavailable(action, a, market.give);
   const toolDetail = (action: PlayerAction, a: ActionAvailability): string =>
     a.ok ? (action === "market" ? t("status.market_trades_left", { count: a.tradesLeft ?? 0 }) : costList(a.cost, a.extraAny)) : why(action, a);
+
+  // An unavailable tool stays aria-disabled and performs nothing; a tap or
+  // Enter opens the blocked dialog with the reason (and the way there when a
+  // trade would afford it), so touch and narrow screens are not left guessing.
+  function toolClick(action: PlayerAction, a: ActionAvailability) {
+    if (a.ok) void startAction(session, action);
+    else showBlocked(unavailableToolNotice(session, action, a));
+  }
+  function undoOrExplain() {
+    if (session.canUndo) session.undo();
+    else {
+      const reason = session.undoBlockedReason;
+      if (reason) showBlocked(undoBlockedNotice(reason));
+    }
+  }
+  function endTurnOrExplain() {
+    if (legal?.mustDiscard) {
+      showBlocked({ title: t("blocked.title.end_turn"), text: t("error.HAND_OVER_LIMIT", { limit: gs.ruleset.handLimit }) });
+      return;
+    }
+    void endTurn();
+  }
 
   // ------------------------------------------------------------ quests
   const claimable = $derived(legal?.mode === "main" ? legal.claimableQuests : []);
@@ -164,7 +214,7 @@
 <!-- Two fixed rows: the turn status, then the phase's controls on one row
      that never wraps on laptops and tablets (GameScreen budgets --bar-h for
      both), so the board keeps its size in every phase. -->
-<div class="actions" role="toolbar" aria-label={t("ui.actions")} bind:this={bar} style="--arm-ms: {ARM_MS}ms">
+<div class="actions" role="toolbar" aria-label={t("ui.actions")} id="actions" bind:this={bar} style="--arm-ms: {ARM_MS}ms" tabindex="-1">
   {#if gs.status !== "finished"}
     <div class="turnline" data-testid="turn-status" style="--pc: {activeTheme.color}; --pd: {activeTheme.dark}; --pl: {activeTheme.light}">
       <span class="who" class:mine={isMyTurn}>
@@ -181,6 +231,24 @@
             </li>
           {/each}
         </ol>
+      {/if}
+      {#if skipVisible}
+        <button
+          class="ghost skip-ai"
+          class:on={session.fastForwardAi}
+          bind:this={skipBtn}
+          aria-pressed={session.fastForwardAi}
+          onclick={(e) => {
+            // Keyboard activation (detail 0) sets refocus so the phase-change
+            // mechanism moves focus to the new phase's first action when this
+            // button disappears on the human turn, instead of dropping it to
+            // <body>. A pointer activation leaves focus where the pointer is.
+            if (e.detail === 0) refocus = true;
+            session.setFastForwardAi(!session.fastForwardAi);
+          }}
+        >
+          <ToolIcon name="fast-forward" size={14} /> {skipLabel}
+        </button>
       {/if}
     </div>
   {/if}
@@ -201,7 +269,7 @@
     {:else if legal.mode === "setup_manor" || legal.mode === "setup_route"}
       <p class="status">{t(legal.mode === "setup_manor" ? "setup.place_manor" : "setup.place_route", { name: gs.players[legal.playerId]?.displayName ?? "" })}</p>
       <div class="end">
-        <button class="ghost" disabled={!session.canUndo} onclick={() => session.undo()}><ToolIcon name="undo" size={18} /> {t("action.undo")}</button>
+        <button class="ghost" class:unavailable={!session.canUndo} aria-disabled={!session.canUndo} onclick={undoOrExplain}><ToolIcon name="undo" size={18} /> {t("action.undo")}</button>
       </div>
     {:else if legal.mode === "setup_banners"}
       <p class="status">
@@ -218,7 +286,7 @@
     {:else if legal.mode === "banner_assignment"}
       <p class="status">
         {t("phase.banner_assignment")} — {hints.hint ? t(hints.hint) : ""}
-        <small class="sub">{draftChanges ? t("status.banners_changed", { count: draftChanges }) : t("status.banners_unchanged")}</small>
+        <small class="sub">{draftChanges ? t(draftChanges === 1 ? "status.banners_changed.one" : "status.banners_changed", { count: draftChanges }) : t("status.banners_unchanged")}</small>
       </p>
       <!-- "Back to actions" takes the spot of "Assign Banners →" and End Turn
            sits apart from it, so re-clicking that spot can never end the turn. -->
@@ -228,7 +296,7 @@
         <button class="primary" class:arming disabled={arming} onclick={once(finishBanners)}>
           {#if draftChanges}<ToolIcon name="check" size={18} /> {t("action.confirm_end_turn")}{:else}{t("action.end_turn_keep")}{/if}<kbd aria-hidden="true">⏎</kbd>
         </button>
-        <button class="ghost" class:arming disabled={arming || !session.canUndo} onclick={once(() => session.undo())} data-refocus>← {t("action.back_to_main")}</button>
+        <button class="ghost" class:arming disabled={arming} class:unavailable={!session.canUndo} aria-disabled={!session.canUndo} onclick={once(undoOrExplain)} data-refocus>← {t("action.back_to_main")}</button>
       </div>
     {:else if legal.mode === "main" && avail}
       <div class="tools">
@@ -239,8 +307,9 @@
           <div class="tool" class:fixable={!!a.fixByTrade}>
             <button
               class:on={ui.tool === tool.action}
-              disabled={!a.ok}
-              onclick={() => startAction(session, tool.action)}
+              class:unavailable={!a.ok}
+              aria-disabled={!a.ok}
+              onclick={() => toolClick(tool.action, a)}
               title={`${description} — ${helpText(tool.help)}`}
             >
               <span class="i"><ToolIcon name={tool.icon} /></span>
@@ -276,7 +345,7 @@
             <small>+{session.ctx.quest(q).renown} <ToolIcon name="crown" size={14} /></small>
           </button>
         {/each}
-        <button class="ghost" disabled={!session.canUndo} onclick={() => session.undo()} aria-label={t("action.undo")}><ToolIcon name="undo" size={18} /> {t("action.undo")}</button>
+        <button class="ghost" class:unavailable={!session.canUndo} aria-disabled={!session.canUndo} onclick={undoOrExplain} aria-label={t("action.undo")}><ToolIcon name="undo" size={18} /> {t("action.undo")}</button>
         <button class="primary" class:arming disabled={arming} onclick={once(endMain)} data-refocus>{t("action.end_main")} →</button>
       </div>
     {:else if legal.mode === "end"}
@@ -284,8 +353,8 @@
         {#if legal.mustDiscard > 0}{t("error.HAND_OVER_LIMIT", { limit: gs.ruleset.handLimit })}{:else}{t("phase.end")}{/if}
       </p>
       <div class="end">
-        <button class="ghost" class:arming disabled={arming || !session.canUndo} onclick={once(() => session.undo())}><ToolIcon name="undo" size={18} /> {t("action.undo")}</button>
-        <button class="primary" class:arming disabled={arming || legal.mustDiscard > 0} onclick={once(endTurn)}>{t("action.end_turn")}<kbd aria-hidden="true">⏎</kbd></button>
+        <button class="ghost" class:arming disabled={arming} class:unavailable={!session.canUndo} aria-disabled={!session.canUndo} onclick={once(undoOrExplain)}><ToolIcon name="undo" size={18} /> {t("action.undo")}</button>
+        <button class="primary" class:arming disabled={arming} aria-disabled={legal.mustDiscard > 0 || undefined} onclick={once(endTurnOrExplain)}>{t("action.end_turn")}<kbd aria-hidden="true">⏎</kbd></button>
       </div>
     {:else if legal.mode === "reaction" || legal.mode === "prophecy" || legal.mode === "charge"}
       <p class="status">{t("status.decision")}</p>
@@ -310,6 +379,8 @@
     {#if legal?.mode === "banner_assignment" && getPlayerBanners(gs, legal.playerId).length === 0}
       <p class="hint">{t("status.no_banners")}</p>
     {/if}
+    {#if session.reconnecting}<p class="notice" role="status">{t("ui.reconnecting")}</p>{/if}
+    {#if session.sending}<p class="notice" role="status"><span class="spinner" aria-hidden="true"></span> {t("status.sending")}</p>{/if}
     {#if session.error}<p class="error" role="alert">{session.error}</p>{/if}
   </div>
 </div>
@@ -366,6 +437,22 @@
     letter-spacing: 0.06em;
     text-transform: uppercase;
     opacity: 0.75;
+  }
+  .skip-ai {
+    flex: none;
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: 44px;
+    padding: 0.2rem 0.6rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .skip-ai.on {
+    background: var(--accent);
+    border-color: var(--accent-dark);
+    color: #fff;
   }
   .stepper {
     display: flex;
@@ -446,13 +533,15 @@
   .tools .short {
     display: none;
   }
-  .tools button:disabled {
+  .tools button:disabled,
+  .tools button.unavailable {
     opacity: 1;
     background: #f6eedb;
     border-color: #c9b995;
     color: #8a7a5c;
   }
-  .tools button:disabled .i {
+  .tools button:disabled .i,
+  .tools button.unavailable .i {
     opacity: 0.5;
   }
   .tools button.on {
@@ -462,7 +551,8 @@
   }
   /* An armed tool that became unaffordable (its last Route built) must not
      keep looking selectable. */
-  .tools button.on:disabled {
+  .tools button.on:disabled,
+  .tools button.on.unavailable {
     background: #f6eedb;
     border-color: #c9b995;
     color: #8a7a5c;

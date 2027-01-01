@@ -1,0 +1,123 @@
+{
+  "fixtures": [
+    {
+      "name": "standard-2p-greenvale",
+      "bytes": 29303,
+      "steps": 109,
+      "rounds": 8
+    },
+    {
+      "name": "standard-3p-ashmere",
+      "bytes": 44865,
+      "steps": 172,
+      "rounds": 8
+    },
+    {
+      "name": "standard-4p-brightwater",
+      "bytes": 55381,
+      "steps": 210,
+      "rounds": 8
+    },
+    {
+      "name": "standard-4p-card-coverage",
+      "bytes": 27834,
+      "steps": 102,
+      "rounds": 2
+    },
+    {
+      "name": "mvp-2p-greenvale",
+      "bytes": 8630,
+      "steps": 31,
+      "rounds": 3
+    },
+    {
+      "name": "mvp-3p-ashmere",
+      "bytes": 12779,
+      "steps": 49,
+      "rounds": 3
+    },
+    {
+      "name": "mvp-4p-brightwater",
+      "bytes": 16793,
+      "steps": 64,
+      "rounds": 3
+    }
+  ],
+  "totalBytes": 195585,
+  "cards": [
+    "arcane_exchange",
+    "bribe_the_troll",
+    "changeling",
+    "counterspell",
+    "disgrace",
+    "dragon_whisperer",
+    "dragons_landing",
+    "druids_blessing",
+    "festival_at_the_inn",
+    "fire_bolt",
+    "fog_of_confusion",
+    "knight_errant",
+    "ragnarok",
+    "raiders",
+    "robin_of_the_glade",
+    "royal_insurance_policy",
+    "sabotage",
+    "siege_engines",
+    "siege_fireball",
+    "stolen_glory",
+    "teleportation_mishap",
+    "the_dowager",
+    "the_plague",
+    "transmutation_magic",
+    "treasure_hunter",
+    "unreliable_bard",
+    "very_minor_prophecy",
+    "wizard_interference"
+  ],
+  "coveredCards": [
+    "arcane_exchange",
+    "bribe_the_troll",
+    "changeling",
+    "counterspell",
+    "disgrace",
+    "dragon_whisperer",
+    "dragons_landing",
+    "druids_blessing",
+    "festival_at_the_inn",
+    "fire_bolt",
+    "fog_of_confusion",
+    "knight_errant",
+    "ragnarok",
+    "raiders",
+    "robin_of_the_glade",
+    "royal_insurance_policy",
+    "sabotage",
+    "siege_engines",
+    "siege_fireball",
+    "stolen_glory",
+    "teleportation_mishap",
+    "the_dowager",
+    "the_plague",
+    "transmutation_magic",
+    "treasure_hunter",
+    "unreliable_bard",
+    "very_minor_prophecy",
+    "wizard_interference"
+  ],
+  "uncoveredCards": [],
+  "menaces": [
+    "bog_witch",
+    "goblin_tinkers",
+    "highwayman",
+    "toll_troll",
+    "young_dragon"
+  ],
+  "coveredMenaces": [
+    "bog_witch",
+    "goblin_tinkers",
+    "highwayman",
+    "toll_troll",
+    "young_dragon"
+  ],
+  "uncoveredMenaces": []
+}

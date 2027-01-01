@@ -2,20 +2,21 @@
   import { onMount, untrack } from "svelte";
   import { configureAudio, initializeAudio } from "./lib/audio/sfx.js";
   import { isSaveFile, type SaveFile } from "@manors-menaces/protocol";
-  import { BALANCE, mvpRuleset } from "@manors-menaces/rules";
-  import { t } from "./lib/i18n.js";
+  import { mvpRuleset } from "@manors-menaces/rules";
+  import { ensureLazyTexts, t } from "./lib/i18n.js";
+  import { lazyPart } from "./lib/lazy.svelte.js";
   import { planRematch } from "./lib/game/rematch.js";
   import { GameSession, type NewGameOptions } from "./lib/game/session.svelte.js";
   import { TUTORIAL_SEED, describeSaves, exportFileName, isAutosave, isTutorialSave, latestAutosave, relativeTime, rulesetLabel, saveLabel, type SaveEntry } from "./lib/game/saves.js";
+  import { checkSave } from "./lib/game/saveValidation.js";
+  import { noticeEntry } from "./lib/game/log.js";
   import { PLAYER_THEMES, emblemPath } from "./lib/theme.js";
   import { platform } from "./lib/platform/adapter.js";
   import { resetTool, ui } from "./lib/stores/ui.svelte.js";
   import { animationScale, settings } from "./lib/stores/settings.svelte.js";
-  import GameScreen from "./lib/components/GameScreen.svelte";
   import NewGame from "./lib/components/NewGame.svelte";
   import SettingsDialog from "./lib/components/SettingsDialog.svelte";
   import Modal from "./lib/components/Modal.svelte";
-  import OnlineLobby from "./lib/online/OnlineLobby.svelte";
   import NoticeBanner from "./lib/online/NoticeBanner.svelte";
   import { dismissNotice, watchNotices } from "./lib/online/notices.svelte.js";
   import { primeWatching } from "./lib/online/turnNotices.js";
@@ -24,11 +25,36 @@
   import TitleVignette from "./lib/components/TitleVignette.svelte";
   import ToolIcon from "./lib/components/ToolIcon.svelte";
 
-  type Screen = "title" | "new" | "game" | "online";
+  type Screen = "title" | "new" | "game" | "online" | "replay";
+  // Parts a first view does not need, fetched when they are opened. The
+  // service worker precaches every chunk, so they also work offline once loaded.
+  const gameScreen = lazyPart(async () => {
+    // The tutorial coach (in the match view's chunk) reads tutorial.* texts:
+    // wait for them here, so the coach never shows raw keys and a texts
+    // failure surfaces as this part's error instead of an unhandled rejection.
+    await ensureLazyTexts();
+    const m = await import("./lib/components/GameScreen.svelte");
+    return m.default;
+  });
+  const lobby = lazyPart(() => import("./lib/online/OnlineLobby.svelte").then((m) => m.default));
+  const replayScreen = lazyPart(() => import("./lib/components/ReplayScreen.svelte").then((m) => m.default));
+  const rulesContent = lazyPart(async () => {
+    // The dialog's texts (tutorial.*) come with it, in their own chunk.
+    await ensureLazyTexts();
+    return (await import("./lib/components/RulesReference.svelte")).default;
+  });
+  $effect(() => {
+    if (screen === "game" && gameScreen.status === "idle") void gameScreen.load().catch(() => {});
+    if (screen === "online" && lobby.status === "idle") void lobby.load().catch(() => {});
+    if (screen === "replay" && replayScreen.status === "idle") void replayScreen.load().catch(() => {});
+    if (showRules && rulesContent.status === "idle") void rulesContent.load().catch(() => {});
+  });
   // Invite links (#/join/CODE) open the online lobby directly (spec §86), and
   // a match address (#/match/ID, e.g. after a reload) reopens that match.
   let screen: Screen = $state(location.hash.startsWith("#/join/") || location.hash.startsWith("#/match/") ? "online" : "title");
   let session: GameSession | null = $state(null);
+  /** The finished match being watched again (read-only, spec §62). */
+  let replaySave: SaveFile | null = $state(null);
   let tutorial = $state(false);
   let saves: SaveEntry[] = $state([]);
   let savesListedAt = $state(Date.now());
@@ -46,9 +72,15 @@
   onMount(initializeAudio);
   $effect(() => configureAudio({ sound: settings.sound, music: settings.music, soundVolume: settings.soundVolume, musicVolume: settings.musicVolume }));
 
+  /** Why a well-formed save still cannot be opened (an i18n key), or null. */
+  function saveCheckReason(save: SaveFile): string | null {
+    const check = checkSave(save);
+    return check.ok ? null : check.reason;
+  }
+
   async function refreshSaves() {
     try {
-      saves = describeSaves(await platform.listSaves());
+      saves = describeSaves(await platform.listSaves(), saveCheckReason);
       savesUnavailable = false;
     } catch {
       saves = [];
@@ -96,12 +128,15 @@
    * coach. `autosaveSlot` is the autosave being resumed, if any; any other
    * save continues in a new autosave row (see saves.ts).
    */
-  function openSave(data: SaveFile, autosaveSlot?: string) {
+  function openSave(data: SaveFile, autosaveSlot?: string, warning?: string | null) {
     showLoad = false;
     loadError = null;
     confirmDelete = null;
     const isTutorial = isTutorialSave(data);
-    openSession(GameSession.fromSave(data, isTutorial ? { autosave: false } : autosaveSlot ? { autosaveSlot } : {}), isTutorial);
+    const session = GameSession.fromSave(data, isTutorial ? { autosave: false } : autosaveSlot ? { autosaveSlot } : {});
+    // A save from another rules version opens as it was saved; the Chronicle says so.
+    if (warning) session.log = [...session.log, noticeEntry(t(warning, { version: data.rulesetVersion }), null)].slice(-300);
+    openSession(session, isTutorial);
   }
   async function readSave(id: string): Promise<SaveFile | null> {
     try {
@@ -115,7 +150,26 @@
   }
   async function loadSave(id: string) {
     const data = await readSave(id);
-    if (data) openSave(data, isAutosave(id) ? id : undefined);
+    if (!data) return showLoadError();
+    // Stored saves are untrusted: check before opening, so a corrupt row is
+    // reported instead of crashing or opening a stuck game.
+    const check = checkSave(data);
+    if (!check.ok) return showLoadError(t(check.reason));
+    try {
+      openSave(data, isAutosave(id) ? id : undefined, check.warning);
+    } catch {
+      showLoadError(t("ui.save_unreadable"));
+    }
+  }
+  /**
+   * A save that could not be opened: say why where the player is looking. From
+   * the title screen's Continue that means the Load dialog, which lists the
+   * other saves too — an older, undamaged one may still open.
+   */
+  function showLoadError(message?: string) {
+    if (message) loadError = message;
+    showLoad = true;
+    void refreshSaves();
   }
   async function exportSave(id: string) {
     const data = await readSave(id);
@@ -140,14 +194,31 @@
     await refreshSaves();
   }
   async function importFile(e: Event) {
-    const file = (e.target as HTMLInputElement).files?.[0];
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
     if (!file) return;
+    // Re-arm the input, so picking the same file again fires onchange.
+    input.value = "";
+    let data: SaveFile;
     try {
-      const data = JSON.parse(await file.text()) as SaveFile;
-      if (!isSaveFile(data)) throw new Error("not a save");
-      openSave(data);
+      data = JSON.parse(await file.text()) as SaveFile;
     } catch {
       loadError = t("ui.not_a_save_file");
+      return;
+    }
+    if (!isSaveFile(data)) {
+      loadError = t("ui.not_a_save_file");
+      return;
+    }
+    const check = checkSave(data);
+    if (!check.ok) {
+      loadError = t(check.reason);
+      return;
+    }
+    try {
+      openSave(data, undefined, check.warning);
+    } catch {
+      loadError = t("ui.save_unreadable");
     }
   }
   // Notices about online matches that are not on screen (spec §85): heard
@@ -221,6 +292,25 @@
     exit();
     screen = plan.kind === "lobby" ? "online" : "new";
   }
+  /** Watch a finished local match again (read-only replay, spec §62). */
+  function openReplay(save: SaveFile) {
+    const reason = saveCheckReason(save);
+    if (reason || save.state.status !== "finished") return showLoadError(t(reason ?? "ui.save_unreadable"));
+    replaySave = save;
+    showLoad = false;
+    loadError = null;
+    screen = "replay";
+  }
+  /** Back to where the replay came from: the game if one is open, else the title. */
+  function exitReplay() {
+    replaySave = null;
+    screen = session ? "game" : "title";
+  }
+  /** The Load list's Watch replay button, for finished saves only. */
+  async function watchReplay(id: string) {
+    const data = await readSave(id);
+    if (data) openReplay(data);
+  }
   $effect(() => {
     document.documentElement.style.setProperty("--text-scale", String(settings.textScale));
     document.documentElement.classList.toggle("high-contrast", settings.highContrast);
@@ -231,9 +321,50 @@
 </script>
 
 {#if screen === "game" && session}
-  {#key session}
-    <GameScreen {session} {tutorial} onexit={exit} onrematch={rematch} />
-  {/key}
+  {#if gameScreen.status === "ready" && gameScreen.value}
+    {@const GameView = gameScreen.value}
+    {#key session}
+      <GameView {session} {tutorial} onexit={exit} onrematch={rematch} onreplay={openReplay} />
+    {/key}
+  {:else}
+    <!-- The match view's chunk is still loading (or failed): keep a full-screen
+         placeholder with a status, never an empty screen. -->
+    <div class="title-screen">
+      <section class="hero">
+        <p class="version" role="status">{gameScreen.status === "error" ? t("ui.part_failed") : t("ui.part_loading")}</p>
+        {#if gameScreen.status === "error"}
+          <!-- A failed module stays failed in this page's module map, so
+               re-importing cannot recover; reload instead. Nothing is lost:
+               a new game autosaves at once, a save stays in the Load list,
+               an online match reopens from #/match/ID (only the unsaved
+               tutorial restarts from the title). -->
+          <button class="primary" onclick={() => location.reload()}>{t("ui.reload_page")}</button>
+        {/if}
+      </section>
+    </div>
+  {/if}
+{:else if screen === "replay" && replaySave}
+  {#if replayScreen.status === "ready" && replayScreen.value}
+    {@const ReplayView = replayScreen.value}
+    {#key replaySave}
+      <svelte:boundary>
+        <ReplayView save={replaySave} onexit={exitReplay} />
+        {#snippet failed()}
+          <p role="alert">{t("ui.save_unreadable")}</p>
+          <button onclick={exitReplay}>{t("replay.leave")}</button>
+        {/snippet}
+      </svelte:boundary>
+    {/key}
+  {:else}
+    <div class="title-screen">
+      <section class="hero">
+        <p class="version" role="status">{replayScreen.status === "error" ? t("ui.part_failed") : t("ui.part_loading")}</p>
+        {#if replayScreen.status === "error"}
+          <button class="primary" onclick={() => location.reload()}>{t("ui.reload_page")}</button>
+        {/if}
+      </section>
+    </div>
+  {/if}
 {:else}
   <div class="title-screen">
     <TitleVignette animate={animationScale() > 0} />
@@ -273,9 +404,19 @@
     {:else if screen === "new"}
       <NewGame onstart={(o) => start(o)} onback={() => (screen = "title")} />
     {:else if screen === "online"}
-      {#key lobbyKey}
-        <OnlineLobby onopen={openSession} onback={() => (screen = "title")} />
-      {/key}
+      {#if lobby.status === "ready" && lobby.value}
+        {@const LobbyView = lobby.value}
+        {#key lobbyKey}
+          <LobbyView onopen={openSession} onback={() => (screen = "title")} />
+        {/key}
+      {:else}
+        <section class="panel" aria-busy={lobby.status === "loading"}>
+          <p role="status">{lobby.status === "error" ? t("ui.part_failed") : t("ui.part_loading")}</p>
+          {#if lobby.status === "error"}
+            <button class="primary" onclick={() => location.reload()}>{t("ui.reload_page")}</button>
+          {/if}
+        </section>
+      {/if}
     {/if}
   </div>
 {/if}
@@ -307,6 +448,7 @@
             {/if}
             <span class="facts">
               <span class="kind" class:auto>{auto ? t("ui.autosave") : t("ui.manual_save")}</span>
+              {#if s.check}<span class="error">{t(s.check)}</span>{/if}
               {#if s.meta}
                 <span>{s.meta.winner ? t("ui.won_by", { name: s.meta.winner }) : t("ui.round_n", { n: s.meta.round })}</span>
                 <span>{rulesetLabel(s.meta.rulesetName)}</span>
@@ -323,10 +465,18 @@
               <button use:focusNow onclick={() => (confirmDelete = null)}>{t("ui.keep")}</button>
             </div>
           {:else}
-            <button class="ghost icon" aria-label={t("ui.export_save")} title={t("ui.export_save")} onclick={() => exportSave(s.id)}>
-              <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9m-4-4 4 4 4-4M4 14v2.5h12V14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-            </button>
-            <button class="ghost icon" aria-label={t("ui.delete_save")} title={t("ui.delete_save")} onclick={() => (confirmDelete = s.id)}><ToolIcon name="close" size={20} /></button>
+            <div class="icons">
+              <!-- Replays are for finished local matches. -->
+              {#if !s.check && s.meta?.status === "finished"}
+                <button class="ghost icon" aria-label={t("ui.watch_replay")} title={t("ui.watch_replay")} onclick={() => void watchReplay(s.id)}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 L19 12 L8 19 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
+                </button>
+              {/if}
+              <button class="ghost icon" aria-label={t("ui.export_save")} title={t("ui.export_save")} onclick={() => exportSave(s.id)}>
+                <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9m-4-4 4 4 4-4M4 14v2.5h12V14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </button>
+              <button class="ghost icon" aria-label={t("ui.delete_save")} title={t("ui.delete_save")} onclick={() => (confirmDelete = s.id)}><ToolIcon name="close" size={20} /></button>
+            </div>
           {/if}
         </li>
       {/each}
@@ -340,22 +490,18 @@
 <UpdatePrompt />
 
 {#if showRules}
+  <!-- The dialog's frame opens at once and focuses as before; its content
+       chunk loads behind it, so there is never an empty dialog. -->
   <Modal title={t("ui.how_to_play")} onclose={() => (showRules = false)} wide>
-    <ol class="rules">
-      {#each [1, 2, 3, 4, 5, 6, 7, 8, 9] as n}<li>{t(`tutorial.${n}`)}</li>{/each}
-    </ol>
-    <p>{t("ui.card_income_hint", { count: BALANCE.initialCards, rounds: BALANCE.cardDrawEveryRounds })}</p>
-    <p>{t("ui.levy_rules", { round: BALANCE.crownLevy.proclaimByRound + 1, price: BALANCE.crownLevy.price, renown: BALANCE.crownLevy.renown, more: BALANCE.crownLevy.highGoalRenown, goal: BALANCE.crownLevy.highGoal })}</p>
-    <h3>{t("ui.costs")}</h3>
-    <ul>
-      <li>{t("action.build_route")}: {t("cost.route")}</li>
-      <li>{t("action.build_manor")}: {t("cost.manor")}</li>
-      <li>{t("action.upgrade")}: {t("cost.stronghold")}</li>
-      <li>{t("action.buy_card")}: {t("cost.card")}</li>
-      <li>{t("action.royal_writ")}: {t("cost.writ")}</li>
-      <li>{t("action.warden")}: {t("cost.warden")}</li>
-      <li>{t("action.trade")}: {t("help.market", { give: BALANCE.market.give, receive: BALANCE.market.receive, limit: BALANCE.market.maxTradesPerTurn })}</li>
-    </ul>
+    {#if rulesContent.status === "ready" && rulesContent.value}
+      {@const Rules = rulesContent.value}
+      <Rules />
+    {:else if rulesContent.status === "error"}
+      <p class="error" role="alert">{t("ui.part_failed")}</p>
+      <button class="primary" onclick={() => location.reload()}>{t("ui.reload_page")}</button>
+    {:else}
+      <p role="status">{t("ui.part_loading")}</p>
+    {/if}
   </Modal>
 {/if}
 
@@ -570,7 +716,12 @@
   }
   .saves li {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.3rem;
+    align-items: stretch;
+  }
+  .saves .icons {
+    display: flex;
     gap: 0.3rem;
     align-items: stretch;
   }
@@ -645,12 +796,9 @@
     background: #c02414;
   }
   @media (max-width: 560px) {
-    /* Stack the row's two icon buttons so the names keep the width. */
+    /* Stack the row's icon buttons so the names keep the width. */
     .saves li {
       grid-template-columns: minmax(0, 1fr) auto;
-    }
-    .saves .open {
-      grid-row: span 2;
     }
     .saves li.confirming {
       grid-template-columns: minmax(0, 1fr);
@@ -671,8 +819,5 @@
   }
   .error {
     color: #a3190c;
-  }
-  .rules li {
-    margin-bottom: 0.4rem;
   }
 </style>

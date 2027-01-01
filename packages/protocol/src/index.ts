@@ -1,6 +1,6 @@
 // Shared client/server protocol types (spec §104) and save-file schema (§63).
 
-import type { GameCommand, GameCommandType, GameEvent, GameState, PlayerId, RuleError, RulesetConfig } from "@manors-menaces/rules";
+import type { GameCommand, GameCommandType, GameEvent, GameState, PlayerId, RngState, RuleError, RulesetConfig } from "@manors-menaces/rules";
 
 // ------------------------------------------------------------------ seats
 
@@ -41,6 +41,8 @@ export interface SaveFile {
    * schema version 1 files without it stay valid.
    */
   pendingCommands?: GameCommand[];
+  /** Local computer players' next decision, separate from the rules engine's RNG. */
+  aiRngState?: RngState;
 }
 
 export function isSaveFile(x: unknown): x is SaveFile {
@@ -55,7 +57,12 @@ export function isSaveFile(x: unknown): x is SaveFile {
     !!s.state &&
     !!s.initialState &&
     Array.isArray(s.commandHistory) &&
-    (s.pendingCommands === undefined || Array.isArray(s.pendingCommands))
+    (s.pendingCommands === undefined || Array.isArray(s.pendingCommands)) &&
+    (s.aiRngState === undefined ||
+      (Array.isArray(s.aiRngState) &&
+        s.aiRngState.length === 4 &&
+        s.aiRngState.every((n) => Number.isInteger(n) && n >= 0 && n <= 0xffffffff) &&
+        s.aiRngState.some((n) => n !== 0)))
   );
 }
 
@@ -208,7 +215,16 @@ export interface ApiErrorBody {
 }
 
 /** Why a player hears about a match they may not have open (spec §85). */
-export type NoticeKind = "your_turn" | "match_over";
+export type NoticeKind = "your_turn" | "match_over" | "quest_claimed";
+
+/**
+ * Whether a notice may also go out by turn email. Turn emails were agreed as
+ * turn emails, so Quest claims stay on the open app and Web Push (spec §85
+ * lists them without naming email); widen this if the operator wants them mailed.
+ */
+export function emailableNotice(kind: NoticeKind): boolean {
+  return kind !== "quest_claimed";
+}
 
 /**
  * A notice for one player: over their WebSocket while the app is open
@@ -321,6 +337,8 @@ export interface GiveawayResponse {
 export type ServerMessage =
   | { type: "hello"; userId: string }
   | { type: "match_update"; match: MatchView; events: GameEvent[] }
+  /** The match was deleted under its members (its lobby's creator left); stop showing it. */
+  | { type: "match_deleted"; matchId: string }
   | { type: "notice"; notice: MatchNotice }
   /**
    * Background connections only: the turns waiting for this player, sent once

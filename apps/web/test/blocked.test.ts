@@ -4,6 +4,7 @@ import {
   BALANCE,
   checkBuildRoute,
   clone,
+  getActionAvailability,
   getPlayerBanners,
   getRenown,
   standardRuleset,
@@ -289,5 +290,61 @@ describe("setup placements", () => {
     const away = ctx.board.topology.routes.find((r) => r.siteA !== site && r.siteB !== site)?.id as string;
     await ix.onPick(session, legalOf(session), { kind: "route", id: away });
     expect(store.ui.blocked).toEqual({ title: t("blocked.title.setup_route"), text: t("blocked.setup_route.NOT_CONNECTED") });
+  });
+});
+
+describe("an unavailable tool, Undo and the phase button", () => {
+  it("explains an unaffordable tool with its shortfall and the trade that fixes it", () => {
+    // 4 Timber: a Route needs 1 Timber + 1 Stone, and one Market trade
+    // (3 Timber -> 1 Stone) would afford it.
+    const s = edit((c) => {
+      (c.players[actor] as Player).resources = { grain: 0, timber: 4, stone: 0, iron: 0, essence: 0 };
+    });
+    const { session, performed } = fakeSession(s);
+    const avail = getActionAvailability(ctx, s, actor);
+    expect(avail.route.reason).toBe("NEED_RESOURCES");
+    expect(avail.route.fixByTrade?.length).toBeGreaterThan(0);
+
+    const notice = ix.unavailableToolNotice(session, "route", avail.route);
+    expect(notice).toEqual({
+      title: t("action.build_route"),
+      text: t("why.NEED_RESOURCES", { list: "1 Stone" }),
+      fix: "route",
+    });
+    // Building the notice performs nothing: no resources move by accident.
+    expect(performed).toEqual([]);
+    expect((s.players[actor] as Player).resources.timber).toBe(4);
+  });
+
+  it("explains a tool whose limit is reached, with no way there", () => {
+    const s = edit((c) => {
+      (c.players[actor] as Player).marketTradesThisTurn = c.ruleset.market.maxTradesPerTurn;
+    });
+    const { session } = fakeSession(s);
+    const avail = getActionAvailability(ctx, s, actor);
+    expect(avail.market.reason).toBe("LIMIT_REACHED");
+    expect(ix.unavailableToolNotice(session, "market", avail.market)).toEqual({
+      title: t("action.trade"),
+      text: t("why.LIMIT_REACHED.market"),
+    });
+  });
+
+  it("explains a Warden when every Menace is guarded", () => {
+    const s = edit((c) => {
+      for (const m of Object.values(c.menaces)) m.state.guardedBy = rival;
+      (c.players[actor] as Player).resources = { ...plenty };
+    });
+    const { session } = fakeSession(s);
+    const avail = getActionAvailability(ctx, s, actor);
+    expect(avail.warden.reason).toBe("NO_TARGET");
+    expect(ix.unavailableToolNotice(session, "warden", avail.warden)).toEqual({
+      title: t("action.warden"),
+      text: t("why.NO_TARGET.warden"),
+    });
+  });
+
+  it("says why Undo is unavailable, busy or nothing to take back", () => {
+    expect(ix.undoBlockedNotice("busy")).toEqual({ title: t("blocked.title.undo"), text: t("undo.busy") });
+    expect(ix.undoBlockedNotice("empty")).toEqual({ title: t("blocked.title.undo"), text: t("undo.empty") });
   });
 });

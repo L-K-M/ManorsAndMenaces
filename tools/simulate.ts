@@ -2,7 +2,12 @@
 // telemetry the spec asks for, checked against the §68 targets.
 //
 // Usage: pnpm simulate [--games N] [--players 2|3|4] [--rules mvp|standard] [--level easy|normal|hard] [--max-rounds N] [--equal-turns]
-//                       [--exclude-cards a,b] [--override JSON] [--map ID|drawn|drawn:ISLAND] [--target N]
+//                       [--seats easy,normal,...] [--rotate] [--exclude-cards a,b] [--override JSON] [--map ID|drawn|drawn:ISLAND] [--target N]
+//
+// --seats gives each seat its own AI level (one value applies to all, like
+// --level); --rotate rotates the seat levels each game, so seat order cannot
+// decide a level comparison. The report adds per-level decision latency
+// (chooseAction p50/p95/max) and a Wilson 95% interval on the seat win rates.
 //
 // --target sets the Renown needed to win, one of the goals a new game offers
 // for these rules and players (default: the rules' default). --override can
@@ -44,6 +49,12 @@ const GAMES = Number(arg("games", "40"));
 const PLAYERS = Number(arg("players", "3"));
 const RULES = arg("rules", "standard");
 const LEVEL = arg("level", "normal") as AiLevel;
+// Per-seat levels: --seats easy,normal,... (a single value covers every seat,
+// same as --level). --rotate shifts the assignment each game so seat order
+// cannot decide a level comparison.
+const SEATS = arg("seats", LEVEL).split(",").map((s) => s.trim()) as AiLevel[];
+const ROTATE = args.includes("--rotate");
+for (const s of SEATS) if (!["easy", "normal", "hard"].includes(s)) throw new Error(`unknown AI level in --seats: ${s}`);
 const MAX_ROUNDS = Number(arg("max-rounds", "60"));
 const EQUAL_TURNS = args.includes("--equal-turns");
 // Extra ruleset overrides as JSON, e.g. --override '{"enableQuests":false}'.
@@ -157,8 +168,12 @@ interface GameStats {
   harvestLate: number[];
 }
 
+/** Per-level decision latency (chooseAction ms), collected across all games. */
+const latencies: Record<string, number[]> = {};
+
 function playOne(i: number): GameStats {
   const seed = `sim-${RULES}-${PLAYERS}-${i}`;
+  const seatLevels = Array.from({ length: PLAYERS }, (_, k) => SEATS[(k + (ROTATE ? i : 0)) % SEATS.length] as AiLevel);
   const mapId = mapIdFor(seed);
   const engine = engineFor(mapId);
   const ctx = engine.ctx;
@@ -240,11 +255,16 @@ function playOne(i: number): GameStats {
     if (leader === null || getRenown(ctx, s, best) > getRenown(ctx, s, leader)) leader = best;
   };
   for (let step = 0; step < 20000 && s.status !== "finished" && s.round <= MAX_ROUNDS; step++) {
-    const r = runAiUntilHuman(engine, s, () => true, () => ({ level: LEVEL, rng }), 1);
-    if (r.commands.length === 0) break;
     const before = s;
+    const actor = before.pending?.kind === "reaction" ? before.pending.eligiblePlayerIds[0] : before.pending ? before.pending.playerId : before.activePlayerId;
+    const actorLevel = actor ? (seatLevels[before.turnOrder.indexOf(actor)] ?? LEVEL) : LEVEL;
+    const r = runAiUntilHuman(engine, s, () => true, (id) => ({ level: seatLevels[before.turnOrder.indexOf(id)] ?? LEVEL, rng }), 1, () => performance.now());
+    if (r.commands.length === 0) break;
     s = r.state;
-    const events: GameEvent[] = engine.applyCommand(before, r.commands[0]!).events;
+    // Each command is applied once, inside runAiUntilHuman; its events come back with it.
+    const events: GameEvent[] = r.events[0] ?? [];
+    const ms = r.decisionMs[0];
+    if (ms !== undefined) (latencies[actorLevel] ??= []).push(ms);
     for (const e of events) {
       if (e.type === "royal_writ_issued") stats.writs++;
       if (e.type === "warden_hired") stats.wardens++;
@@ -336,12 +356,24 @@ const results: GameStats[] = [];
 const t0 = Date.now();
 for (let i = 0; i < GAMES; i++) results.push(playOne(i));
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
-const pct = (n: number) => `${Math.round((100 * n) / Math.max(1, results.length))}%`;
+const minOf = (xs: number[]) => (xs.length ? Math.min(...xs) : 0);
+const maxOf = (xs: number[]) => (xs.length ? Math.max(...xs) : 0);
+const pct = (n: number, of = results.length) => `${Math.round((100 * n) / Math.max(1, of))}%`;
+/** Wilson 95% interval for `wins` of `n`, as [lo, hi] in percent (0 of 5 -> [0, 43]). */
+function wilsonInterval(wins: number, n: number): [number, number] {
+  if (n === 0) return [0, 0];
+  const z = 1.96;
+  const p = wins / n;
+  const denom = 1 + (z * z) / n;
+  const centre = (p + (z * z) / (2 * n)) / denom;
+  const half = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / denom;
+  return [Math.max(0, Math.round(100 * (centre - half))), Math.min(100, Math.round(100 * (centre + half)))];
+}
 const finished = results.filter((r) => r.finished);
 const seatWins = Array.from({ length: PLAYERS }, (_, k) => finished.filter((r) => r.winnerSeat === k).length);
 const produced = Object.fromEntries(RESOURCE_TYPES.map((r) => [r, Math.round(avg(results.map((x) => x.produced[r] ?? 0)))]));
 
-console.log(`\n${GAMES} games · ${PLAYERS} players · ${RULES} · ${RULESET.targetRenown} Renown to win · AI ${LEVEL} · map ${MAP} · ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+console.log(`\n${GAMES} games · ${PLAYERS} players · ${RULES} · ${RULESET.targetRenown} Renown to win · AI seats ${SEATS.join(",")}${ROTATE ? " (rotated)" : ""} · map ${MAP} · ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 console.log(`finished:            ${finished.length}/${GAMES} (stalled at round ${MAX_ROUNDS}: ${GAMES - finished.length})`);
 for (const r of results.filter((x) => !x.finished)) console.log(`  stalled:           seed ${r.seed} on ${r.mapId}`);
 const fullBoards = results.filter((r) => r.fullBoardRound !== null);
@@ -354,7 +386,7 @@ if (lastRounds.length) {
   const short = lastRounds.filter((r) => r.winnerRenown < r.targetRenown).length;
   console.log(`last round:          ended ${lastRounds.length}/${GAMES} (round ${RULESET.lastRound}, winner below target in ${short})`);
 }
-console.log(`rounds (turns/player): avg ${avg(finished.map((r) => r.rounds)).toFixed(1)}  min ${Math.min(...finished.map((r) => r.rounds))}  max ${Math.max(...finished.map((r) => r.rounds))}   target 12–16`);
+console.log(`rounds (turns/player): avg ${avg(finished.map((r) => r.rounds)).toFixed(1)}  min ${minOf(finished.map((r) => r.rounds))}  max ${maxOf(finished.map((r) => r.rounds))}   target 12–16`);
 console.log(
   `winner renown:       avg ${avg(finished.map((r) => r.winnerRenown)).toFixed(1)} (holdings ${avg(finished.map((r) => r.renownSources.holdings)).toFixed(1)}, quests ${avg(finished.map((r) => r.renownSources.quests)).toFixed(1)}, levy ${avg(finished.map((r) => r.renownSources.levy)).toFixed(1)}, charges ${avg(finished.map((r) => r.renownSources.charges)).toFixed(1)}, bonus less lost ${avg(finished.map((r) => r.renownSources.bonus)).toFixed(1)}, favour ${avg(finished.map((r) => (r.winnerSeat === null ? 0 : (r.favour[r.winnerSeat] ?? 0)))).toFixed(1)})`,
 );
@@ -390,7 +422,14 @@ function printChargeTelemetry(): void {
   console.log(`sealed charges:      kept ${perPlayer(kept)} per player, revealed ${perPlayer(revealed)} (${Math.round((100 * revealed) / Math.max(1, kept))}% of kept); recommissions ${avg(results.map((r) => r.recommissions)).toFixed(2)} per game`);
   console.log(`charges met / kept:  ${kinds}`);
 }
-console.log(`seat win rates:      ${seatWins.map((w, k) => `seat${k + 1} ${pct(w)}`).join("  ")}   target: none > ${PLAYERS === 4 ? "30" : "45"}%`);
+console.log(`seat win rates:      ${seatWins.map((w, k) => { const [lo, hi] = wilsonInterval(w, finished.length); return `seat${k + 1} ${pct(w, finished.length)} (95% CI ${lo}–${hi}%)`; }).join("  ")}   target: none > ${PLAYERS === 4 ? "30" : "45"}%`);
+// Per-level decision latency of chooseAction (ms), over every decision of every game.
+for (const level of [...new Set(Object.values(latencies).length ? Object.keys(latencies) : SEATS)].sort()) {
+  const xs = [...(latencies[level] ?? [])].sort((a, b) => a - b);
+  if (!xs.length) continue;
+  const q = (p: number) => xs[Math.min(xs.length - 1, Math.floor((p / 100) * xs.length))] as number;
+  console.log(`decision latency ${level.padEnd(6)} n=${xs.length}  p50 ${q(50).toFixed(1)}ms  p95 ${q(95).toFixed(1)}ms  max ${xs[xs.length - 1]?.toFixed(1)}ms`);
+}
 console.log(`harvest per turn:    early ${avg(results.flatMap((r) => r.harvestMid)).toFixed(2)}  later ${avg(results.flatMap((r) => r.harvestLate)).toFixed(2)}   target mid 3–5, late 4–7`);
 console.log(`per game:            writs ${avg(results.map((r) => r.writs)).toFixed(1)}  wardens ${avg(results.map((r) => r.wardens)).toFixed(1)}  trades ${avg(results.map((r) => r.trades)).toFixed(1)}  cards bought ${avg(results.map((r) => r.bought)).toFixed(1)} played ${avg(results.map((r) => r.cards)).toFixed(1)}  quests ${avg(results.map((r) => r.quests)).toFixed(1)}`);
 console.log(`produced per game:   ${JSON.stringify(produced)}`);
