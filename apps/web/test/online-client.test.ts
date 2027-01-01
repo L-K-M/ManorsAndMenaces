@@ -122,6 +122,30 @@ describe("OnlineClient socket reconnect", () => {
     stop();
   });
 
+  it("retries a failed handshake even if no close event follows the error", () => {
+    const statuses: boolean[] = [];
+    const stop = client().subscribe("m_1", () => {}, (c) => statuses.push(c), () => 14);
+    const first = FakeWebSocket.instances[0]!;
+    first.openNow();
+    first.drop();
+    vi.advanceTimersByTime(500);
+    const retry = FakeWebSocket.instances[1]!;
+    retry.close = () => {}; // No close event even if the client requests one.
+    retry.onerror?.(); // A refused handshake can leave readyState at CONNECTING.
+    vi.advanceTimersByTime(999);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    vi.advanceTimersByTime(1);
+    expect(FakeWebSocket.instances).toHaveLength(3);
+    const restored = FakeWebSocket.instances[2]!;
+    restored.openNow();
+    expect(restored.sent).toEqual([JSON.stringify({ type: "subscribe", matchId: "m_1", since: 14 })]);
+    retry.onclose?.();
+    vi.advanceTimersByTime(10_000);
+    expect(FakeWebSocket.instances).toHaveLength(3);
+    expect(statuses).toEqual([true, false, false, true]);
+    stop();
+  });
+
   it("keeps the doubling backoff when nothing wakes it, capped at 10 s", () => {
     const stop = client().subscribe("m_1", () => {}, () => {});
     FakeWebSocket.instances[0]?.drop();
