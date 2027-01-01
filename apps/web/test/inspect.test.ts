@@ -82,3 +82,21 @@ describe("the Site inspector", () => {
     expect(siteLines(s, manor.siteId, p1)).toContain(t("inspect.site_open"));
   });
 });
+
+describe("the Menace inspector", () => {
+  it("says when a Warden guards the Menace, and that cards can still move it", () => {
+    const menace = Object.values(base.menaces)[0]!;
+    const guarder = base.turnOrder[0]!;
+    const guarded = clone(base);
+    guarded.menaces[menace.id]!.state.guardedBy = guarder;
+
+    const lines = describePick(map, guarded, { kind: "menace", id: menace.id })?.lines ?? [];
+    // The guard is public (§26.1), so every viewer's inspector says it, and
+    // says what gets past it: cards, for every card, not just one.
+    expect(lines.some((l) => /guard/i.test(l) && /cards still can/i.test(l))).toBe(true);
+    expect(lines.some((l) => l.includes(guarded.players[guarder]!.displayName))).toBe(true);
+
+    const plain = describePick(map, base, { kind: "menace", id: menace.id })?.lines ?? [];
+    expect(plain.some((l) => /guard/i.test(l))).toBe(false);
+  });
+});

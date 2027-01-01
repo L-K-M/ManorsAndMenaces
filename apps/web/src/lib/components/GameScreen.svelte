@@ -5,6 +5,7 @@
   // never rescales between phases or as the hand grows.
   import { onDestroy, tick, untrack } from "svelte";
   import { innerHeight, innerWidth } from "svelte/reactivity/window";
+  import type { SaveFile } from "@manors-menaces/protocol";
   import { getHarvestPreview } from "@manors-menaces/rules";
   import { t } from "../i18n.js";
   import { FeedbackController } from "../game/feedback.svelte.js";
@@ -17,6 +18,7 @@
   import { nudge, resetView, zoomBy, zoomTo } from "../stores/viewport.svelte.js";
   import ActionBar from "./ActionBar.svelte";
   import Announcer from "./Announcer.svelte";
+  import BannerDraftAnnouncer from "./BannerDraftAnnouncer.svelte";
   import BannerWarningDialog from "./BannerWarningDialog.svelte";
   import BlockedDialog from "./BlockedDialog.svelte";
   import Board from "./Board.svelte";
@@ -37,6 +39,7 @@
   import QuestPanel from "./QuestPanel.svelte";
   import ResourcePurse from "./ResourcePurse.svelte";
   import RivalQuips from "./RivalQuips.svelte";
+  import RulesReference from "./RulesReference.svelte";
   import ScoreStrip from "./ScoreStrip.svelte";
   import CrownsVoiceChip from "./CrownsVoiceChip.svelte";
   import CrownsVoiceDialog from "./CrownsVoiceDialog.svelte";
@@ -46,7 +49,13 @@
   import SettingsDialog from "./SettingsDialog.svelte";
   import TutorialCoach from "./TutorialCoach.svelte";
 
-  let { session, tutorial = false, onexit, onrematch }: { session: GameSession; tutorial?: boolean; onexit: () => void; onrematch: () => void } = $props();
+  let {
+    session,
+    tutorial = false,
+    onexit,
+    onrematch,
+    onreplay,
+  }: { session: GameSession; tutorial?: boolean; onexit: () => void; onrematch: () => void; onreplay?: (save: SaveFile) => void } = $props();
 
   // "What just happened": shown over the board (BoardHud) and, for a
   // swapped hand, on the hand itself.
@@ -73,8 +82,9 @@
   const roundEndings = $derived(lastRound > 0 ? t("ui.round_endings", { target: gs.ruleset.targetRenown, last: lastRound }) : null);
   let panelOpen = $state(false);
   let savedNote: string | null = $state(null);
-  /** Settings opened from the game menu return to it when closed. */
+  /** Settings or the rules opened from the game menu return to it when closed. */
   let settingsFromMenu = false;
+  let rulesFromMenu = false;
 
   // Cards other players played wait for the viewer's OK (plays.svelte.ts).
   const plays = untrack(() => new PlayQueue(session));
@@ -123,10 +133,30 @@
     }
   });
 
+  const PANEL_TABS = ["players", "quests", "log"] as const;
+  type PanelTab = (typeof PANEL_TABS)[number];
+
   async function openPanel() {
     panelOpen = true;
     await tick();
     sidePanel?.querySelector<HTMLElement>("[role='tab'][aria-selected='true']")?.focus();
+  }
+
+  /** Arrow keys move between tabs (WAI-ARIA tabs pattern); Home/End jump. */
+  function tabKeydown(e: KeyboardEvent) {
+    const idx = PANEL_TABS.indexOf(ui.panel as PanelTab);
+    let next: PanelTab | undefined;
+    if (e.key === "ArrowLeft") next = PANEL_TABS[(idx - 1 + PANEL_TABS.length) % PANEL_TABS.length];
+    else if (e.key === "ArrowRight") next = PANEL_TABS[(idx + 1) % PANEL_TABS.length];
+    else if (e.key === "Home") next = PANEL_TABS[0];
+    else if (e.key === "End") next = PANEL_TABS[PANEL_TABS.length - 1];
+    if (next === undefined) return;
+    e.preventDefault();
+    e.stopPropagation();
+    ui.panel = next;
+    tick().then(() => {
+      sidePanel?.querySelector<HTMLElement>(`[role='tab'][data-panel='${next}']`)?.focus();
+    });
   }
   function closePanel() {
     panelOpen = false;
@@ -201,7 +231,8 @@
       ui.inspect = null;
     } else if ((e.key === "z" || e.key === "Z") && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
-      session.undo();
+      // canUndo also covers a submit in flight, which undo() refuses meanwhile.
+      if (session.canUndo) session.undo();
     } else if (e.key === "+" || e.key === "=") zoomBy(1.2);
     else if (e.key === "-") zoomBy(1 / 1.2);
     else if (e.key === "0") resetView();
@@ -222,6 +253,11 @@
 {/snippet}
 
 <div class="game" inert={!!session.curtainFor} data-layout={layout} class:no-cards={!cardsEnabled} class:tray-open={trayOpen} style="--sheet-overlap: {sheetOverlap}px">
+  <!-- Skip link: the board has 111+ tab stops before the action bar. Keyboard
+       users jump straight to the actions. Visible on focus only. The click
+       handler explicitly focuses the target because browser anchor navigation
+       does not move focus reliably across browsers. -->
+  <a href="#actions" class="skip-link" onclick={(e) => { e.preventDefault(); document.getElementById("actions")?.focus(); }}>{t("ui.skip_to_actions")}</a>
   <header class="topbar" class:with-voice={!!gs.crownsVoice}>
     <button class="ghost icon" onclick={() => (ui.dialog = "menu")} aria-label={t("ui.main_menu")} aria-haspopup="dialog"><ToolIcon name="menu" /></button>
     <img class="brand-mark" src={`${import.meta.env.BASE_URL}art/manor-troll.png`} alt="" width="40" height="40" />
@@ -287,19 +323,49 @@
     <BoardHud {session} {feedback} />
     <CardMagic {session} />
     <RivalQuips {session} />
-    <Overlays {session} {tutorial} {onexit} {onrematch} />
-    {#if tutorial}<TutorialCoach {session} onfinish={onexit} />{/if}
+    <Overlays {session} {tutorial} {onexit} {onrematch} {onreplay} />
+    {#if tutorial}<TutorialCoach {session} onfinish={onexit} onplay={onrematch} />{/if}
   </main>
 
   <aside id="side-panel" class="side" class:open={panelOpen} inert={slideOver && !panelOpen} bind:this={sidePanel}>
-    <div class="tabs" role="tablist">
-      <button role="tab" aria-selected={ui.panel === "players"} onclick={() => (ui.panel = "players")}>{t("ui.players")}</button>
-      <button role="tab" aria-selected={ui.panel === "quests"} onclick={() => (ui.panel = "quests")}>
-        {t("ui.quests")}{#if legal?.claimableQuests.length}<span class="badge" title={t("status.claimable_quests", { count: legal.claimableQuests.length })}>{legal.claimableQuests.length}</span>{/if}
+    <!-- svelte-ignore a11y_interactive_supports_focus (the tablist container is not focusable; the tabs inside it are) -->
+    <div class="tabs" role="tablist" aria-label={t("ui.panels")} onkeydown={tabKeydown}>
+      <button
+        role="tab"
+        id="tab-players"
+        data-panel="players"
+        aria-selected={ui.panel === "players"}
+        aria-controls={ui.panel === "players" ? "panel-players" : undefined}
+        tabindex={ui.panel === "players" ? 0 : -1}
+        onclick={() => (ui.panel = "players")}
+      >{t("ui.players")}</button>
+      <button
+        role="tab"
+        id="tab-quests"
+        data-panel="quests"
+        aria-selected={ui.panel === "quests"}
+        aria-controls={ui.panel === "quests" ? "panel-quests" : undefined}
+        tabindex={ui.panel === "quests" ? 0 : -1}
+        onclick={() => (ui.panel = "quests")}
+      >
+        {t("ui.quests")}{#if legal?.claimableQuests.length}<span class="badge" title={t(legal.claimableQuests.length === 1 ? "status.claimable_quests.one" : "status.claimable_quests", { count: legal.claimableQuests.length })}>{legal.claimableQuests.length}</span>{/if}
       </button>
-      <button role="tab" aria-selected={ui.panel === "log"} onclick={() => (ui.panel = "log")}>{t("ui.chronicle")}</button>
+      <button
+        role="tab"
+        id="tab-log"
+        data-panel="log"
+        aria-selected={ui.panel === "log"}
+        aria-controls={ui.panel === "log" ? "panel-log" : undefined}
+        tabindex={ui.panel === "log" ? 0 : -1}
+        onclick={() => (ui.panel = "log")}
+      >{t("ui.chronicle")}</button>
     </div>
-    <div class="tabpanel">
+    <div
+      class="tabpanel"
+      role="tabpanel"
+      id="panel-{ui.panel}"
+      aria-labelledby="tab-{ui.panel}"
+    >
       {#if ui.panel === "players"}
         <PlayersPanel {session} />
       {:else if ui.panel === "quests"}
@@ -346,22 +412,42 @@
 
 <PrivacyCurtain {session} />
 <Announcer {session} />
+<BannerDraftAnnouncer {session} />
 <Dialogs {session} {legal} holdDecisions={playWaiting} />
 {#if playShown && plays.current}
   {#key plays.current}<PlayedCardDialog {session} {plays} notice={plays.current} />{/key}
 {/if}
-{#if ui.dialog === "menu"}<GameMenu {session} {tutorial} {onexit} onsettings={() => ((settingsFromMenu = true), (ui.dialog = "settings"))} onclose={() => (ui.dialog = null)} />{/if}
+{#if ui.dialog === "menu"}<GameMenu {session} {tutorial} {onexit} onsettings={() => ((settingsFromMenu = true), (ui.dialog = "settings"))} onrules={() => ((rulesFromMenu = true), (ui.dialog = "rules"))} onclose={() => (ui.dialog = null)} />{/if}
 {#if ui.dialog === "banner_warning"}<BannerWarningDialog {session} {legal} />{/if}
 {#if ui.dialog === "round_endings" && roundEndings}
   <Modal title={t("ui.round_endings_title")} onclose={() => (ui.dialog = null)}><p class="endings">{roundEndings}</p></Modal>
 {/if}
 {#if ui.dialog === "settings"}<SettingsDialog onclose={() => ((ui.dialog = settingsFromMenu ? "menu" : null), (settingsFromMenu = false))} />{/if}
+{#if ui.dialog === "rules"}<Modal title={t("ui.how_to_play")} onclose={() => ((ui.dialog = rulesFromMenu ? "menu" : null), (rulesFromMenu = false))} wide><RulesReference {session} /></Modal>{/if}
 {#if ui.renownOf}<RenownDialog {session} playerId={ui.renownOf} onclose={() => (ui.renownOf = null)} />{/if}
 {#if ui.dialog === "crowns_voice"}<CrownsVoiceDialog {session} onclose={() => (ui.dialog = null)} />{/if}
 <BlockedDialog />
 {#if ui.showDebug}<DebugPanel {session} onclose={() => (ui.showDebug = false)} />{/if}
 
 <style>
+  /* Skip link: hidden until focused, then visible at the top-left. */
+  .skip-link {
+    position: absolute;
+    left: -9999px;
+    top: 0;
+    z-index: 100;
+    padding: 0.5rem 1rem;
+    background: var(--paper);
+    color: var(--ink);
+    border: 2px solid var(--accent);
+    border-radius: var(--radius-m);
+    font: 600 0.9rem var(--font-body);
+  }
+  .skip-link:focus {
+    left: 0.5rem;
+    top: 0.5rem;
+  }
+
   /* Sizes of the dock. They depend only on the layout and on whether the game
      uses cards, never on the phase or the hand, so the board keeps its size.
      They are in rem, so the Text size setting scales them; the dock is still

@@ -1,6 +1,6 @@
 {
   "name": "@manors-menaces/server",
-  "version": "0.3.0",
+  "version": "0.4.2",
   "private": true,
   "license": "Unlicense",
   "type": "module",
@@ -16,10 +16,10 @@
     "@manors-menaces/protocol": "workspace:*",
     "@manors-menaces/rules": "workspace:*",
     "nodemailer": "^10.0.11",
-    "ws": "^8.22.0"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
-    "@types/node": "^26.6.3",
+    "@types/node": "^26.6.5",
     "@types/ws": "^8.18.2"
   }
 }

@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > LLM disclosure: This codebase was written with substantial help from large language models: AI coding agents working from the [`AGENTS.md`](AGENTS.md) brief in this repo.
 
-**Latest release:** v<!-- version -->0.3.0<!-- /version --> · [Download](https://github.com/L-K-M/ManorsAndMenaces/releases/latest)
+**Latest release:** v<!-- version -->0.4.2<!-- /version --> · [Download](https://github.com/L-K-M/ManorsAndMenaces/releases/latest)
 
 The macOS desktop build is unsigned and not notarized. After moving
 **Manors & Menaces** to Applications, run:
@@ -12,12 +12,23 @@ The macOS desktop build is unsigned and not notarized. After moving
 xattr -dr com.apple.quarantine "/Applications/Manors & Menaces.app"
 ```
 
+On Linux, install the package that fits your distribution:
+
+```bash
+sudo apt install ./Manors.Menaces_<version>_amd64.deb                             # Debian, Ubuntu
+sudo dnf install ./Manors.Menaces-<version>-1.x86_64.rpm                          # Fedora
+sudo zypper install --allow-unsigned-rpm ./Manors.Menaces-<version>-1.x86_64.rpm  # openSUSE
+flatpak install --user ./ManorsAndMenaces-<version>-linux.flatpak                 # with Flathub set up
+```
+
+The AppImage needs no installation: make the file executable and run it.
+
 *Build wisely. Trouble wanders.*
 
 A competitive turn-based fantasy strategy board game for 2–4 players. Build roads and manors across a cheerful fantasy realm, plant **Banners** to choose exactly what you will harvest next turn — no production dice — and use Royal Writs, Wardens, knights, wizards, trolls and dragons to make everyone else's plans slightly worse.
 
 - **Play modes:** hot-seat pass-and-play, humans vs. AI (easy/normal/hard), online private matches (live or asynchronous) with invite links.
-- **Platforms:** web (static hosting, offline-capable), Windows/macOS/Linux via Tauri; the server runs anywhere Node 22 or Docker runs.
+- **Platforms:** web (static hosting, offline-capable), Windows/macOS/Linux via Tauri; the server runs anywhere Node 22.14+ or Docker runs.
 - **Design document:** [`manors_and_menaces_project_spec.md`](manors_and_menaces_project_spec.md) (revision v0.2; §129 lists what changed and why).
 
 ## Quick start
@@ -154,7 +165,7 @@ To update to the latest code:
 ./update.sh
 ```
 
-It pulls `main`, rebuilds the image on the current Node 22 base image, so that Node and Debian security fixes arrive too, and restarts the server. Open games reconnect by themselves, and computer players carry on.
+It pulls `main`, rebuilds the image on the current Node base image, so that Node and Debian security fixes arrive too, and restarts the server. Open games reconnect by themselves, and computer players carry on.
 
 Everything the server keeps (matches, players, invites, the Web Push keys) is in one SQLite database in the `manors-data` Docker volume. Back it up regularly. Stop the server for a moment while you copy it, so the copy is consistent:
 

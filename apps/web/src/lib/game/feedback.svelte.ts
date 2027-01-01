@@ -56,6 +56,8 @@ export interface Token {
 export interface Digest {
   viewerId: PlayerId;
   items: FeedItem[];
+  /** Something in it happened while the viewer was not watching. */
+  missed: boolean;
 }
 
 interface Held {
@@ -206,7 +208,7 @@ export class FeedbackController {
     if (!digest) return;
     // The toasts collapse into the digest, which lists them too.
     this.toasts = this.toasts.filter((t) => t.self);
-    this.digest = { viewerId: actor, items: digest };
+    this.digest = { viewerId: actor, items: digest.items, missed: digest.missed };
   }
 
   // ------------------------------------------------------------------ effects

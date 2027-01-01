@@ -25,6 +25,10 @@ import type { Transport } from "../game/session.svelte.js";
 
 const KEY = "mm.online.v1";
 
+// WebSocket readyState values, as named constants because tests stub the class.
+const WS_CONNECTING = 0;
+const WS_OPEN = 1;
+
 interface Saved {
   serverUrl: string;
   token: string | null;
@@ -152,6 +156,14 @@ export class OnlineClient {
   joinMatch(inviteCode: string, displayName: string): Promise<JoinMatchResponse> {
     return this.call("/api/matches/join", { inviteCode, displayName });
   }
+  /** Leaves a match: in the lobby frees the seat (the creator deletes it); during play the seat becomes a computer player. */
+  leaveMatch(matchId: string): Promise<{ ok: true }> {
+    return this.call(`/api/matches/${encodeURIComponent(matchId)}/leave`, {});
+  }
+  /** The creator fills a lobby's open seats with computer players, starting the match. */
+  fillWithAi(matchId: string): Promise<MatchView> {
+    return this.call(`/api/matches/${encodeURIComponent(matchId)}/fill-ai`, {});
+  }
   getMatch(matchId: string): Promise<MatchView> {
     return this.call(`/api/matches/${encodeURIComponent(matchId)}`);
   }
@@ -173,18 +185,21 @@ export class OnlineClient {
   /**
    * Subscribe to a match; reconnects with backoff until `close()`. With
    * `since` (the revision on screen), each (re)connection's first update
-   * carries the events missed meanwhile.
+   * carries the events missed meanwhile. `onGone` fires when the server
+   * deletes the match (its lobby's creator left).
    */
   subscribe(
     matchId: string,
     onUpdate: (match: MatchView, events: GameEvent[]) => void,
     onStatus: (connected: boolean) => void,
     since?: () => number,
+    onGone?: () => void,
   ): () => void {
     return this.socket(
       (ws) => ws.send(JSON.stringify({ type: "subscribe", matchId, ...(since ? { since: since() } : {}) } satisfies ClientMessage)),
       (msg) => {
         if (msg.type === "match_update" && msg.match.matchId === matchId) onUpdate(msg.match, msg.events);
+        else if (msg.type === "match_deleted" && msg.matchId === matchId) onGone?.();
       },
       onStatus,
     );
@@ -218,25 +233,56 @@ export class OnlineClient {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const open = () => {
       if (closed || !this.token) return;
+      // A socket that is still connecting or open already serves this
+      // subscription; a CLOSING one does not (its close frame is in flight),
+      // so it is replaced right away.
+      if (ws && (ws.readyState === WS_CONNECTING || ws.readyState === WS_OPEN)) return;
       const url = this.serverUrl.replace(/^http/, "ws").replace(/\/$/, "") + `/api/ws?token=${encodeURIComponent(this.token)}`;
       const socket = new WebSocket(url);
       ws = socket;
       socket.onopen = () => {
+        // A newer socket has replaced this one: its events are not ours.
+        if (ws !== socket) return;
         delay = 500;
         onStatus(true);
         onOpen(socket);
       };
-      socket.onmessage = (e) => onMessage(JSON.parse(String(e.data)) as ServerMessage);
+      socket.onmessage = (e) => {
+        if (ws !== socket) return;
+        onMessage(JSON.parse(String(e.data)) as ServerMessage);
+      };
       socket.onclose = () => {
+        // A late close from a replaced socket must not report "disconnected"
+        // while the current one is connected, nor schedule another reconnect.
+        if (ws !== socket) return;
         onStatus(false);
         if (closed) return;
         timer = setTimeout(open, delay);
         delay = Math.min(delay * 2, 10_000);
       };
     };
+    const win = typeof window === "undefined" ? undefined : window;
+    const doc = typeof document === "undefined" ? undefined : document;
+    // Backoff alone can leave a phone waiting up to 10 s after its network
+    // comes back, or a hidden tab after it is shown again: reconnect at once
+    // then, unless a socket is already connecting or open.
+    const wake = (): void => {
+      if (closed) return;
+      if (ws && (ws.readyState === WS_CONNECTING || ws.readyState === WS_OPEN)) return;
+      if (timer) clearTimeout(timer);
+      delay = 500;
+      open();
+    };
+    const onVisible = (): void => {
+      if (doc?.visibilityState === "visible") wake();
+    };
+    win?.addEventListener("online", wake);
+    doc?.addEventListener("visibilitychange", onVisible);
     open();
     return () => {
       closed = true;
+      win?.removeEventListener("online", wake);
+      doc?.removeEventListener("visibilitychange", onVisible);
       if (timer) clearTimeout(timer);
       ws?.close();
     };
@@ -279,6 +325,21 @@ export class OnlineClient {
   }
 }
 
+/**
+ * Statuses that mean "try again later", not a verdict: the request may have
+ * been committed before the server died (500) or a proxy refused it (502-504).
+ * Retrying the same command ids is safe — the server treats them
+ * idempotently (§60).
+ */
+const RETRYABLE_STATUS = new Set([500, 502, 503, 504]);
+
+/**
+ * The session's transport for an online match. A definitive HTTP answer is
+ * reported as itself (so the UI can say what happened and the session does not
+ * retry it); only a lost connection or a retryable status becomes NETWORK,
+ * which the session retries idempotently (§60). A 429 becomes RATE_LIMITED,
+ * which the session retries with a longer pause.
+ */
 export function onlineTransport(client: OnlineClient, matchId: string, onClose: () => void): Transport {
   return {
     kind: "online",
@@ -287,7 +348,25 @@ export function onlineTransport(client: OnlineClient, matchId: string, onClose: 
         const res = await client.submit(matchId, expectedRevision, commands);
         if (res.accepted && res.state) return { ok: true, state: res.state, events: res.events };
         return { ok: false, code: res.error?.code ?? "INVALID_COMMAND", ...(res.state ? { state: res.state as GameState } : {}) };
-      } catch {
+      } catch (e) {
+        if (e instanceof ApiError) {
+          // A second tab of a player who left gets 403: not a network problem.
+          if (e.status === 403) return { ok: false, code: "NOT_A_MEMBER" };
+          if (RETRYABLE_STATUS.has(e.status)) return { ok: false, code: "NETWORK" };
+          if (e.status === 429) return { ok: false, code: "RATE_LIMITED" };
+          if (e.code === "COMMAND_ID_CONFLICT") {
+            // §60: a rejected batch reloads the authoritative state, but the
+            // 409 carries none — fetch the match so the reload really happens.
+            try {
+              const m = await client.getMatch(matchId);
+              if (m.state) return { ok: false, code: e.code, state: m.state };
+            } catch {
+              // Report the conflict without a state; the socket still delivers one.
+            }
+          }
+          return { ok: false, code: e.code ?? (e.status === 401 ? "INVALID_SESSION" : `HTTP_${e.status}`) };
+        }
+        // fetch itself failed: no connection, DNS, CORS, aborted.
         return { ok: false, code: "NETWORK" };
       }
     },

@@ -22,6 +22,123 @@ This is written for agents (human or LLM) picking up work.
 6. **Follow `AGENTS.md`**: branch from the latest `origin/main`, keep legality in `packages/rules`, route randomness through the match RNG, put user-facing text through `t()`, add a regression test and see it fail before a fix, and finish only when the PR is merged.
 7. **Do not re-investigate** anything in [Refuted or already-implemented claims](#refuted-or-already-implemented-claims) without new evidence.
 
+## Review of 2026-12-29
+
+Twelve reviewers worked the whole monorepo in parallel against `origin/main` at `4dbc20a` (v0.4.2) on 2026-12-29: each read the spec and the old entries of this document against the current code, wrote its findings to its own notes file, opened draft PRs (#111 to #165) and adversarially cross-checked other drafts (verdicts: MERGE / FIX FIRST / CLOSE, published in the review's checks folder). This section summarises that round; the backlog entries below carry the details, and line numbers in entries added or re-verified on 2026-12-29 refer to `4dbc20a`. At the end of the round #151 and #164 are closed; the other 53 drafts are still open — see "End-of-round state" below the decisions.
+
+Caveat for the record: Playwright runs before 15:05 that day could have been answered by a leftover dev server from another checkout (`reuseExistingServer` is on outside CI, see `tooling-e2e-stale-server`); affected screenshots and measurements were re-captured on private ports. Treat pre-15:05 numbers from other checkouts with that in mind.
+
+### Drafts of this round
+
+These drafts came into `main` together, through the branch
+`review/all-drafts-2026-12`. The text below describes them as they were during
+the review.
+
+55 drafts against `main` (#111 to #165); "decision" marks the ones that need an owner call (see below). End of round: #151 and #164 are closed (see the rows and "End-of-round state"), the rest are open.
+
+| PR | Title | Area | Decision |
+|---|---|---|---|
+| #111 | Gate board transitions and animations on animation being on | board, performance | — |
+| #112 | Block duplicate player names in New Game | screens, New Game | — |
+| #113 | Say what burning a Holding does to its Banners | card texts | — (one leftover text, see Follow-ups) |
+| #114 | Report online submit errors properly and show submit/connection state | web session, online | — |
+| #115 | Add protocol command guard regression tests | tests, protocol | — |
+| #116 | Explain the Warden's guard and what Buy Card does | help texts | — |
+| #117 | Reject malformed map relationships | tools, map validation | — |
+| #118 | Add unsettled Banner flutter and drifting fog to the board | board, delight | — |
+| #119 | Bound offline navigation fallback | PWA | — |
+| #120 | Simulate mixed AI levels per seat and report decision latency | AI tooling | — |
+| #121 | Validate saves before opening them instead of failing silently | web session, saves | — (one gap, see Follow-ups) |
+| #122 | Tap the empty sea to cancel an armed tool | screens, UX | — |
+| #123 | Render the Dragon's hoard as SVG resource glyphs instead of emoji | board, visuals | — |
+| #124 | Add AI expansion choice regression tests | tests, AI | — |
+| #125 | Align hosting docs with the Node base image | docs | — |
+| #126 | Honor explicit map generator seeds | tools, generator | — |
+| #127 | Give named rivals distinct play styles via evaluator weight overrides | AI | — (online column still open; balance impact measured small, see End-of-round state) |
+| #128 | Fix side panel tabs: WAI-ARIA pattern with arrow-key navigation | accessibility | — |
+| #129 | Name places and Banner assignments in the Chronicle | Chronicle wording | yes (D2) |
+| #130 | Reduce screen-reader noise: drop HarvestPreview live region, mark active player | accessibility | — |
+| #131 | Add Skip to my turn button for AI pacing | screens, UX | — (one race, see Follow-ups) |
+| #132 | Pin the viewer's card first in Players panel with You tag and Renown bar | screens, UX | — |
+| #133 | Guard undo during a submit and make debug commands drive the game | web session | — |
+| #134 | Add saved-history replay regression tests | tests, saves | — |
+| #135 | Detach menace_moved events from the game state | rules engine | — |
+| #136 | Draw unambiguous match invite codes and sanitize seat names | online | — |
+| #137 | Reconnect the online socket at once on network return or tab show | online client | — (one race, see Follow-ups) |
+| #138 | Let players leave a match; the computer takes the seat over | online, protocol | yes (D1) |
+| #139 | Notify on major Quests and re-send the waiting turn after a restart | online, notifications | yes (D8) — newest tip also counts a clean close (any code but 1006) as delivered |
+| #140 | Give the SQLite store a busy timeout, schema version and user index | online, store | — |
+| #141 | Give board Sites and Routes unique accessible names | accessibility | — |
+| #142 | Fix "(s)" plurals and state the market's receive amount | wording | — |
+| #143 | Draw the owner's heraldic emblem on owned Routes | accessibility, CVD | yes (D6) |
+| #144 | Make Chronicle event coverage exhaustive | tests, Chronicle | — |
+| #145 | Beam Hard's one-step deepening to cut its decision latency | AI, performance | yes (D3) — ships beam 20, protected by a work-counting test |
+| #146 | Close the remaining rules engine test gaps | rules tests | — |
+| #147 | Keyboard-only play: skip link, turn-change focus, shortcut docs, e2e test | accessibility | — |
+| #148 | Watch a finished local match again: read-only replay viewer | web session, replays | — |
+| #149 | Explain unavailable tools, Undo and End Turn on tap | screens, UX, a11y | — |
+| #150 | Add seeded replay fixtures and per-command invariants | tests, replay | — |
+| #151 | Precompute Banner-Region values once in the banner search | AI, performance | closed — bit-identical, no speed-up (see End-of-round state) |
+| #152 | Test the AI's reaction, prophecy and discard decisions | tests, AI | — |
+| #153 | New Game on a phone: collapse computer seats, keep Begin in reach, remember the setup | screens, New Game | — (one mismatch with #112, fixed; adds the test helper `e2e/seats.ts` that opens folded seats, see End-of-round state) |
+| #154 | Play whole matches over a bad connection (fault-injected integration test) | tests, online | — |
+| #155 | Coach the tutorial only when the player can act | tutorial | yes (D5) |
+| #156 | Pack the player cards so a table fits the side panel | whole-match flow, layout | — |
+| #157 | Make Trading Post badges readable at every zoom | board, visuals | — |
+| #158 | Open How to play from the game menu | whole-match flow, teaching | — |
+| #159 | Call the recap what it is when the player watched | whole-match flow, UX | — |
+| #160 | Lay out New Game to fit a wide screen | whole-match flow, layout | — (cross-review: FIX FIRST, see Follow-ups) |
+| #161 | Add distinct island coast templates (The Crescent Lagoon, The Narrows) and a chunk of its own for the map geometry | tools, maps | yes (D4) |
+| #162 | Offer a real game at the end of the tutorial | tutorial | yes (D5) |
+| #163 | Fix small words: singular/plural counts and 'Your hand' title | accessibility, wording | — |
+| #164 | Fit the board above the purse overlay in the wide layout | board, layout | closed — the board shrink hides region names at 1280x720 and moves taps; the covered land stays open (`resp-wide-purse-covers-board`) |
+| #165 | Make room in the first-view chunk: match view, online lobby, rules, licences and tutorial texts load when they are opened | web client, build | — |
+
+### Decisions for the owner
+
+- **D1 — Leaving a match changes the protocol (#138).** Options: (a) a dedicated `match_deleted` socket message plus `POST /api/matches/:id/leave` and `/fill-ai` (what #138 does; older clients ignore the unknown message type and already handle 404/403 on poll); (b) reuse `match_update` with a `status: "deleted"` field, which keeps deleted matches in every list until the next poll. Advice: (a); the PR documents old-client behaviour and the delete-under-members semantics.
+- **D2 — Chronicle wording (#129).** Place names and per-player Banner grouping landed. Still open: clickable Chronicle entries that pan the camera, and moving the log/feed naming (`siteName`/`routeName`/`placeName`) to the same short unique scheme as #141's board labels — both touch `log.ts`, so do them as one follow-up after #129 and #141 merge.
+- **D3 — Hard with a narrower search (#145).** The branch ships beam 20 (`HARD_DEEPEN_BEAM` in `packages/ai/src/index.ts`), pinned by a test that counts work instead of milliseconds (a `<150 ms` assertion failed on a busy CI machine at 230 ms while a quiet machine measured 55 ms): on the saved heaviest 2p position (`tests/fixtures/hard-heavy-position.json`) 167 main-phase candidates are deepenable and exactly 20 are deepened — without the beam all 167 would be. Worst case measured 858 ms → 128 ms (2p max; fixture position 212–255 ms → 34–55 ms alternating on a quiet machine); strength within ±12 pp noise at 60 games. Advice: ship 20 as the branch does — the earlier "ship 12" advice is superseded (12 and 20 differ only within noise), and the work-counting test protects the value on any machine. Server-side blocking (`perf-server-ai-event-loop`) is unaffected by the beam width choice at this sample.
+- **D4 — New islands.** Published islands keep their ids and topology. #161 (open) adds two explicit-choice coast-template islands without touching the random pool — that is the right pattern. Measured for The Narrows (fixed seeds, normal AI): in 80 four-player games the seats win 19/28/23/31 % and whoever holds the neck at the end wins 34 %; in 120 three-player games 33/28/40 % and 45 %. That is good enough for a map one chooses, not yet for the random draw. Advice: add islands only as fresh geometry plus content, validated by `map:check` and the new `content-map-setup-dominance-check`; never edit a published map in place.
+- **D5 — The tutorial cannot be finished because the easy computer wins first.** #162 (open) fixes the dead end ("Play a real game" at the last lesson). Still open, observed 2026-12-29 by playing it end to end: the Core tutorial ends 11–2 in round 13 while the coach is on step 7 of 9, and from round 5 the Toll Troll can sit on the beginner's Timber Region. Options: (a) raise the tutorial Renown target (needs a spec §55.9 change), (b) gentler tutorial AI (no Warden sabotage, slower building), (c) a victory-screen note "tutorial unfinished" with a restart action, (d) reword lessons 7–8 to scope cards/Quests to the standard game (spec §55.7/§55.8 tension with the MVP tutorial). Advice: (b)+(c)+(d); only (a) with the spec owner's agreement.
+- **D6 — Violet and Azure for colour-blind players.** Under deuteranopia Azure `#2f6fd6` and Violet `#7d43b0` differ by ΔE2000 5.8, and Gold clashes with Grain terrain. #143 adds the emblem shape channel on Routes; the palette itself is unchanged (`apps/web/src/lib/theme.ts:66`). Advice: replace Violet (seat 4) with Ivory `{color:"#f4f0e4", light:"#ffffff", dark:"#5a5040", shape:"square"}` — minimum pair distance rises to ≥ 15 under deuteranopia/protanopia/tritanopia — keep seat indices so saves stay valid, and add a vitest with Machado matrices asserting every pair ΔE2000 ≥ 15.
+- **D7 — `role="application"` on the board** (`apps/web/src/lib/components/Board.svelte:542`). It traps screen-reader users in application mode; removing it means board navigation falls back to the virtual cursor, and the entities already have `role="button"` plus unique names after #141. Advice: decide only with a real screen-reader pass; do not change blind.
+- **D8 — Quest notices by email (§85, #139).** §85 lists "an opponent completed a major Quest" without naming a channel; #139 keeps them on the open app and Web Push only (`emailableNotice(kind)`). Advice: keep as is — turn emails were agreed as turn emails; widening is a one-line change if you disagree. End of round: #139's newest tip also counts a clean socket close (any code but 1006) as proof the notices were delivered, so a "goodbye" against a dead line is no longer mistaken for a lost notice; the crash-window duplicate remains the documented at-least-once bound (`MAX_NOTICE_TRIES` = 5). Advice unchanged.
+- **D9 — Open rules questions from the engine review** (each re-verified against `4dbc20a`, unchanged): Highwayman Routes count for Quest connectivity against a strict §13.2/§27 reading (`rules-highwayman-quest-connectivity`); one Teleportation Mishap counts as two Menace moves for The Safer Road (`rules-safer-road-swap-double-count`); a Warden guard survives card moves until the hirer's next turn, matching §26.1 as written (`rules-warden-guard-survives-card-move`); the reaction window and `reaction_requested` reveal that someone holds a Counterspell (`packages/rules/src/views.ts:49` trims `eligiblePlayerIds` to one entry but keeps the window), and a standard online match whose eligible human never answers has no auto-pass deadline, so it can wait forever; `react()` only understands Counterspell (`rules-react-hardcodes-counterspell`, latent until a second reaction card exists). Advice: adopt `reactionEligibility: "any_hand"` for server matches plus a ~5 s auto-pass — it fixes the leak and the stall together; decide the other three against the spec first, then change code.
+- **D10 — Security advice from the online review** (all still true on `4dbc20a`; none changed): validate `PORT`/`HOST`/`AI_DELAY_MS` at startup like `TRUST_PROXY` is; default `CORS_ORIGIN` to same-origin instead of `*`; move WebSocket auth off `?token=` (it lands in proxy logs) to a first `hello` message, keeping `?token=` as a deprecated fallback; static server: HEAD, ETag, deny dotfiles and `*.map`; Android release APK cleartext (`online-tauri-android-default-server`). Advice: take all of these in one hardening PR; the hello-message switch is a protocol change, so land it with an old-client fallback like #138's.
+- **D11 — Druid's Blessing wording.** Engine and card text check the Region's *original* resource (after a Bog Witch conversion, a Grain Region still gives +1 of the original, i.e. Essence); spec §19.4 says "if it produces Grain or Timber", which implies no bonus after conversion. Advice: pick the engine behaviour as authoritative (the more interesting one) and reword §19.4, or change the engine to current production — one sentence either way, but decide before the next balance pass.
+- **D12 — Royal Insurance Policy wording.** The engine covers 9 cards (Fire Bolt, Plague, Changeling, Dragon's Landing, Disgrace, Siege Engines, Raiders, Stolen Glory, Siege Fireball); the card text (`packages/content/src/i18n/en.ts:92`) names 3 plus "card costing you Renown". Advice: reword to "…or an attack on your Renown or Holdings that would hit you doesn't.", matching §19.19's note.
+- **D13 — Smaller product calls:** a "Watch AI vs AI" new-game mode instead of blocking all-computer games (`ux-watch-ai-vs-ai`); hot-seat rematch opens with the next player (`flow-idea-rematch-rotates`); legal notices working offline in the PWA (`pwa-precache-notices`); recording debug commands in saves behind a `debugUsed` flag (`spec-debug-commands-break-replay`); making the exported protocol guard total for cyclic/BigInt inputs (`tests-protocol-guard-total`); version skew on old online matches: soft warning only, never hard-reject (`spec-versioning-never-enforced`).
+
+
+#### D5 measurement (2026-12-29 simulation, 60 games per variant)
+
+Core tutorial as on `4dbc20a` (fixed seed `tutorial-1` → stagmoor@2883275577, MVP 2p, easy computer), human side played by random legal moves; "lesson 9" = the coach reached the last lesson (9/9) before the game ended:
+
+| variant | target | lesson 9 reached | round of reaching (mean) | human wins | game end round (mean) |
+|---|---|---|---|---|---|
+| as is | 10 | 3/60 (5%) | 13.3 (range 10–15) | 0% | 14.2 |
+| target 13 | 13 | 2/60 (3%) | 15.0 (12–18) | 0% | 16.9 |
+| target 15 | 15 | 3/60 (5%) | 16.7 (16–18) | 0% | 18.6 |
+| computer never moves the Warden against the player | 10 | 6/60 (10%) | 12.5 (9–18) | 0% | 14.6 |
+| computer skips every third building | 10 | 1/60 (2%) | 8.0 | 0% | 16.1 |
+
+Reading: the easy computer wins every simulated game (mean end round 14–19); a random-play beginner reaches the last lesson in 2–10% of games. Raising the target to 13/15 does not help — it only prolongs the game. The biggest single lever is keeping the Warden off the player's Regions (harvests blocked → the beginner cannot afford the third Holding/Stronghold). Advice: combine the Warden handicap with the slower-building handicap, plus the victory-screen "tutorial unfinished" note and restart action (#162 already offers "Play a real game" at the end); do not raise the target (no measurable effect, and §55.9 would need changing). Caveat: the human side is random, so real beginners score somewhat better; a hand-played run reached step 7/9 by round 13, matching the simulated coach depth (mean 6.1, max 8).
+
+#### End-of-round state (2026-12-29, evening)
+
+What changed after this section was first drafted (16:27). Decisions D1, D2, D4–D7 and D9–D13 were re-checked against the newest PR state: all their PRs are still open drafts and the advice above stands unchanged. D3 and D8 are updated in place above.
+
+- **#151 closed.** The banner-search rewrite (precomputed (Banner, Region) table plus suffix-max bound) was proven bit-identical — complete command logs and the final state hash of 220 all-AI games (100 2p + 120 3p, fixed seeds, drawn islands) matched main exactly, 0 mismatches — and brought no speed-up: the same 63 hard positions measured alternating twice give main p95 82–101 ms / max 172–194 ms vs branch p95 84–85 ms / max 185–188 ms. Do not redo it; `ai-banner-search-cost` keeps the (small) real cost.
+- **#164 closed.** The CSS-only board shrink (board SVG 4 rem shorter in the wide layout) was measured to have unacceptable side effects: at 1400x900 the board height went 515 → 451 px and the camera scale k 0.518 → 0.453 (−12.5%), and at 1280x720 the smaller scale pushes `labelLod(k)` past the threshold where `.region-name` is not rendered at all, while taps aimed at one Site land on a neighbour (`board.spec.ts:130`, "Too close to a Holding"). The original problem is real and measured on main: at 1366x657 the purse overlay's top edge is at y=359 and 3 Sites sit below it (bottoms 363, 400, 373); 1280x800 likewise. `resp-wide-purse-covers-board` stays open with those numbers and better approaches.
+- **#127 measured — the balance question is smaller than first written.** 200 paired same-seed 2-player games per rival (in each pair the same rotated seat plays once with the rival's weights and once with defaults, same AI rng stream; 400 games per rival, all finished): the mean Renown difference is within ±3 for all six rivals — lord_mumble +0.15, grum +0.27, madame_quill −2.78, sir_brash +0.43, tally_nib −0.78, lady_fennick −0.14, each with 95% CI half-width ≤ 0.5. The earlier unpaired readings (Quill −21, Fennick +16 over 100 rotated games) were map variance between the two arms (per-game Renown sd across drawn islands ≈ 56, inferred from those intervals' widths), not the weights — an unpaired rerun cannot resolve differences below ~±8 at 100 games no matter how the weights are tuned. No weight changes were needed; only the online `rival_id` column remains open.
+- **#145 ships beam 20, protected by counting, not milliseconds** — see D3. The work counter (`AiWorkStats` through `AiOptions.stats`) measures 167 deepenable / 20 deepened on the saved heavy position; the PR body carries the millisecond numbers.
+- **#139 newest tip:** a clean socket close (any code but 1006) now counts as proof the socket notices were delivered, so a "goodbye" against a dead line is no longer mistaken for a crash-window loss. Still open from the end-of-round checks: two tabs whose clocks agree can mint the same command id — see `web-command-id-two-tabs`.
+- **App chunk headroom — solved by #165, and the content chunk by #161.** With 42 drafts merged the app chunk reached **498.77 kB of the 500 kB limit** (main alone: 466.27 kB), so all drafts together would have broken `pnpm build:check`. #165 loads the match view, the online lobby, the rules dialog, the licences and the tutorial texts only when they are opened: the first-view chunk falls from 466,317 to about 138,700 bytes, a first visit on slow 4G with a 4x slower processor shows the New game button after about 1.5 s instead of 2.0 s (median of three), and `scripts/check-build.mjs` now fails above 200,000 bytes. A browser may keep a module that failed to load as failed for the life of the page, so the error message offers "Reload the page", not a retry. #161 adds 43,970 bytes of map geometry, which would have pushed the content chunk (484,510 bytes on main) over the limit; its own chunk `map-geometry` leaves content at 180,386 bytes. Land #165 before #161; both entries in `vite.config.ts` stay.
+- **Complete merge at the end of the round.** All 53 open drafts were merged into one tree on `main` 4dbc20a (165 files, +16,844/−843, never pushed). Typecheck, lint, 2,151 unit and integration tests and `pnpm build:check` pass; the entry chunk of that tree is 153 kB (budget 200 kB), `content` 185 kB and `map-geometry` 348 kB. The browser specs touched last pass too (board, board art, layout, New Game layout, lazy parts, offline, rivals, banner draft, hot seat). Two desktop tests of `card-art.spec.ts` (the peek) failed on the machine used, with and without the drafts, and pass on GitHub. Merging needs care in `NewGame.svelte` (#112, #153, #160), `PlayersPanel.svelte` (#130, #132, #163), `vite.config.ts` (#161, #165) and `chronicle-output-baseline.json` (#129, #142, #144); a test stub of #138 must return `true` once #139 is in.
+- **`hotseat.spec.ts` and #127.** With the play styles the computer more often casts a Spell that the second player can answer. That player then gets a curtain and a prompt of their own, which three tests took for the next player's: 2 of 12 runs failed with #127, 0 of 20 on `main`. The game was right, the test was not; #127 carries the repaired test (54 of 54 repeats pass in the merged tree, and a planted leak is still caught). Note for new browser tests: the computer's random numbers are seeded with the match id (`aiRngState`), not with the board seed, so a fixed seed does not make its moves repeatable.
+- **Board combination observations** (second-pass board check on the combined tree): #153's ≤480 px seat fold removes the "Player N type" select while folded, which broke that helper in 19 spec files; #153's last commit adds `e2e/seats.ts`, a helper that opens folded seats, and uses it everywhere. Its own rivals:125 compared a name's width with 60 px, which short names never reach; it now checks that no name is cut off, and that found a real fault: "Emperor Mumble" was cut at 360 px with 150 % text and now wraps. When #130, #131 and #132 land together, the board shows three redundant whose-turn indicators; #132's turn-position numbers disagree with its viewer-first pinned order; and with 4 players the phone top bar truncates seat names (#153). Details in the review's checks folder.
+
 ## Status snapshot
 
 - Date: 2026-09-25 (third-pass consolidation edit).
@@ -272,6 +389,7 @@ The previous analysis's build order, kept for reference and mapped to open PRs o
 #### Rules engine and hidden information
 
 ##### rules-reaction-window-leaks-counterspell: Reaction window reveals who holds a Counterspell
+- 2026-12-29 review: re-verified on `4dbc20a`, still true — `packages/rules/src/views.ts:49` trims `eligiblePlayerIds` to the first entry but keeps the window itself, and `reaction_requested` carries the card id. The engine fuzz of 2026-12-29 (150 random games, 544 reaction windows) found no legality disagreement; the leak is the remaining issue. Online stall without auto-pass noted; see decision D9.
 - Also covers: `online-reaction-window-leaks-counterspell-holders`
 - Severity: medium (security) | Effort: M | Delight: 2 | Status: confirmed
 - Files: `packages/rules/src/engine.ts:695-704,707-712,726-728,741-748`, `packages/rules/src/views.ts:33-38`, `packages/rules/test/rules.test.ts:~299`, `apps/server/src/service.ts:103`, `packages/rules/src/types.ts:130-155`
@@ -294,6 +412,7 @@ The previous analysis's build order, kept for reference and mapped to open PRs o
   3. Optional follow-up: `determinize(ctx, state, viewer, rng)` built on `redactState`, so future evaluation terms cannot read hidden cards.
 
 ##### rules-react-hardcodes-counterspell: The react command only understands Counterspell
+- 2026-12-29 review: re-verified on `4dbc20a`, still latent (only Counterspell has `timing: ["reaction"]` today, so offered and accepted agree). See decision D9.
 - From the previous analysis. Severity: low (est.) | Effort: S | Delight: 0 | Status: reported, not re-verified (latent until a second reaction card exists)
 - Files: `packages/rules/src/engine.ts:728`, `packages/rules/src/legal.ts:89`
 - Evidence: `legal.ts` treats any card with `timing: ["reaction"]` as a reaction, but `react` in the engine resolves only Counterspell, so a future reaction card would be offered and then rejected.
@@ -301,6 +420,7 @@ The previous analysis's build order, kept for reference and mapped to open PRs o
 - Tests: a test-only reaction card definition is accepted by `react` and its effect runs.
 
 ##### protocol-command-field-caps: Oversized command fields reach the engine
+- Partly covered by #115 (open, 2026-12-29): direct regression and property tests for the guard. Still open: the per-field caps themselves.
 - From the previous analysis. Severity: low (est.) | Effort: S | Delight: 0 | Status: reported, not re-verified
 - Files: `packages/protocol/src/index.ts:158-165`
 - Evidence: `isWellFormedCommand` checks only the envelope and an 8 KB size cap. Oversized `assignments` maps or `order` arrays pass to the engine. #8 made the engine robust to malformed fields (structured errors, a field fuzz), but the server still does the work for absurd payloads.
@@ -310,6 +430,7 @@ The previous analysis's build order, kept for reference and mapped to open PRs o
 #### Web client
 
 ##### webstate-save-import-no-validation: Corrupt, old or seatless saves load silently into stuck games
+- Covered by #121 (open, 2026-12-29): `saveValidation.ts` with hard failures and translated reasons, wired into Continue, Load and import. Still open from the 2026-12-29 review: the file input is not reset after a rejected import (choosing the same fixed file fires no `change` event), and all failures read the same "not a save file" string.
 - Severity: medium | Effort: M | Delight: 2 | Status: partially confirmed
 - Files: `packages/protocol/src/index.ts:34-47`, `apps/web/src/App.svelte:64-82`, `apps/web/src/lib/game/session.svelte.ts:133-135`, `apps/web/src/lib/game/engine.ts:5-19`
 - Evidence: `importtest.mjs`: an old ruleset (0.0.1 vs 0.2.0) loads without a warning; a corrupt save (P1 deleted) loads stuck with "Waiting for …"; `seats: []` produces an all-AI game that plays itself. `loadSave` has no try/catch, so an unknown map id becomes an unhandled rejection. Correction: do not hard-reject old ruleset versions or gate on replay hashes, because every balance bump would wipe saves and debug commands are not recorded.
@@ -317,6 +438,7 @@ The previous analysis's build order, kept for reference and mapped to open PRs o
 - Note: #10 made the Load list tolerate unreadable rows and replays saved pending commands defensively, and #22 bumped `RULESET_VERSION` to 0.3.0, so the "different ruleset" warning now matters for every save made before #22.
 
 ##### spec-debug-commands-break-replay: Debug commands are not recorded, so exported logs cannot be replayed
+- Partly covered by #133 (open, 2026-12-29): debug commands now drive the Chronicle, cues, AI scheduling and autosave. Still open (decision D13): recording debug commands in the saved history behind a `SaveFile.debugUsed` flag so exports replay.
 - Severity: low | Effort: M | Delight: 1 | Status: confirmed
 - Files: `apps/web/src/lib/game/session.svelte.ts:415-426`, `apps/web/src/lib/components/DebugPanel.svelte`, `apps/web/src/lib/devlog.ts:5`, `packages/rules/src/engine.ts:96`
 - Evidence: `debug_grant` followed by 3 × `build_route` fails replay at command 10 with `INSUFFICIENT_RESOURCES`. The e2e test uses exactly this pattern. §100's "import replay" and "legal-action overlay" are missing. The `rules` and `render` devlog categories are never used.
@@ -324,6 +446,7 @@ The previous analysis's build order, kept for reference and mapped to open PRs o
 - Note: #18 rebuilds the Chronicle and the victory report from history and shows a note when debug commands break the replay; recording debug commands would remove that gap.
 
 ##### webstate-online-submit-errors-and-busy: HTTP 4xx/5xx retried as network errors; no in-flight indicator; Ctrl+Z skips the busy guard
+- Covered by #114 (open, 2026-12-29; typed error codes, no retry on 4xx, "Sending…" state, reconnecting pill) and #133 (open, 2026-12-29; busy guard on `undo()` and Ctrl+Z). Cross-review minors on #114 are in Follow-ups.
 - Severity: low | Effort: M | Delight: 2 | Status: confirmed
 - Files: `apps/web/src/lib/game/session.svelte.ts:176,209-217,221-259`, `apps/web/src/lib/online/client.ts:60-68,146-154`, `apps/web/src/lib/components/GameScreen.svelte:66-69`, `apps/server/src/service.ts:210-212`
 - Evidence: Every thrown error becomes `NETWORK`, which retries for 4.8 s, even on a 403 or 404. No component reads `session.busy`, so clicks during a submit are silently ignored. `undo()` has no busy guard.
@@ -332,6 +455,7 @@ The previous analysis's build order, kept for reference and mapped to open PRs o
 - #17 follow-up: the in-game transport still treats every HTTP error, including #17's new 409 `COMMAND_ID_CONFLICT` and 400 `DUPLICATE_COMMAND_ID`, as a network error and retries it. #17's `ApiError` type in `apps/web/src/lib/online/client.ts` is the natural base for the typed HttpError.
 
 ##### web-actionbar-draft-diff-null: The Banner draft diff miscounts null and undefined
+- 2026-12-29 review: re-checked on `4dbc20a` (`apps/web/src/lib/components/ActionBar.svelte:140` still compares raw values) — remains cosmetic only, as the refutation below says. No action.
 - From the previous analysis. Severity: low (est.) | Effort: S | Delight: 1 | Status: reported, not re-verified; #11 and #14 rewrote ActionBar, so check it still applies
 - Files: `apps/web/src/lib/components/ActionBar.svelte:36-38`
 - Evidence: the draft diff compares `regionId !== r`, so a Banner whose draft is `undefined` counts as changed against a stored `null`.
@@ -341,6 +465,7 @@ The previous analysis's build order, kept for reference and mapped to open PRs o
 #### Online server and tools
 
 ##### online-no-ws-heartbeat: Half-open sockets and reconnects (client side and socket cap)
+- Partly covered by #137 (open, 2026-12-29): the client reconnects at once on `online`/`visibilitychange`. Still open: the socket cap is now 8 (`apps/server/src/app.ts:129`) and the drop-oldest-if-stale idea is not implemented; cross-review found a CLOSING-state race in #137 — see Follow-ups.
 - Partly done in #17: a server ping/pong heartbeat (configurable `heartbeatMs`) terminates half-open sockets and marks the player offline.
 - Severity: medium | Effort: S | Delight: 2 | Status: confirmed (half-open behaviour not reproduced on a real network)
 - Files: `apps/server/src/app.ts:188-247,201,217,240`, `apps/web/src/lib/online/client.ts:109-140`, `apps/web/src/lib/components/PlayersPanel.svelte:26-27`
@@ -349,6 +474,7 @@ The previous analysis's build order, kept for reference and mapped to open PRs o
 - Tests: client reconnect on a dispatched `online` event (fake timers); a 6th socket with a stale oldest socket is accepted.
 
 ##### online-ai-scheduler-stale-seat: Consecutive AI seats can stall when a step returns early
+- Done on main: `scheduleAi`/`runAiStep`/`retryAiLater`/`guardAi` on `4dbc20a` (`apps/server/src/service.ts:385-430`) retry every early-return path with bounded backoff and run `fallbackIntents` before giving up; verified by reading, and #154 exercises multi-AI matches over restarts.
 - From the previous analysis. Partly done in #17 (AI seats resume after restart; retry timers are tracked and back off from 5 s to 5 minutes; a throwing step stalls only its own match) and #12 (shared `fallbackIntents`).
 - Severity: high (est.) | Effort: S | Delight: 3 | Status: reported; the null-intent path is confirmed by #12's follow-up
 - Files: `apps/server/src/service.ts:238-287`
@@ -357,6 +483,7 @@ The previous analysis's build order, kept for reference and mapped to open PRs o
 - Tests: a server test with two consecutive AI seats reaches the human's turn without any human action; a mocked null intent advances via the fallback.
 
 ##### online-tauri-android-default-server: Desktop and Android builds have no usable default server, and release Android blocks http
+- 2026-12-29 review: still true on `4dbc20a`, unchanged. Cleartext-on-Android is part of decision D10.
 - Also covers: `tooling-android-cleartext`
 - Severity: medium | Effort: S | Delight: 2 | Status: confirmed (not tested on a device)
 - Files: `apps/web/src/lib/online/client.ts:26-31`, `src-tauri/gen/android/app/build.gradle.kts:19-20,29`, `src-tauri/gen/android/app/src/main/AndroidManifest.xml:12`, `docker-compose.yml:8`, `src-tauri/tauri.conf.json:25`
@@ -364,6 +491,7 @@ The previous analysis's build order, kept for reference and mapped to open PRs o
 - Proposal: in a Tauri context (`__TAURI__`, `tauri.localhost` or the `tauri:` protocol), default to `import.meta.env.VITE_SERVER_URL ?? ''` and show the server field expanded and required. Map fetch TypeErrors to `error.server_unreachable`. Set cleartext to `true` in `defaultConfig` (the file is committed), or keep it blocked and show `online.https_required` on Android. Document the choice in AGENTS.md. Unit-test `defaultServer()` with stubbed locations; test a release APK against `http://10.0.2.2:8787`.
 
 ##### server-sqlite-busy-timeout-migrations: No busy timeout, no migrations and a missing index
+- Covered by #140 (open, 2026-12-29): `busy_timeout = 5000`, `user_version` (chosen over a `schema_migrations` table — that is the deviation from this entry's proposal), and the `match_players(user_id)` index.
 - From the previous analysis. Severity: medium (est.) | Effort: M | Delight: 0 | Status: reported, not re-verified
 - Files: `apps/server/src/store.ts:46-93`
 - Evidence: there is no `busy_timeout`, so `BEGIN IMMEDIATE` throws `SQLITE_BUSY` under concurrent commits. There is no migration table, and `match_players(user_id)` has no index (it backs the lobby list).
@@ -371,6 +499,7 @@ The previous analysis's build order, kept for reference and mapped to open PRs o
 - Tests: two concurrent commits on the same match both succeed or one gets a clean 409; migrating an old DB file adds the columns once.
 
 ##### server-replay-auth-callee-check: replayData trusts its caller for authorisation
+- 2026-12-29 review: still open on `4dbc20a` (low): `updateFor` still fabricates a `UserRow` and `replayData` still trusts its caller.
 - From the previous analysis. Severity: low (est.) | Effort: S | Delight: 0 | Status: reported, not re-verified
 - Files: `apps/server/src/service.ts:294-298`, `apps/server/src/app.ts:173-177`
 - Evidence: `MatchService.replayData` has no auth check and is safe only because the route checks first.
@@ -378,6 +507,7 @@ The previous analysis's build order, kept for reference and mapped to open PRs o
 - Tests: a non-member calling the service directly gets a 403 `HttpError`.
 
 ##### server-config-validation-and-static-hardening: Unvalidated env, permissive CORS, token in the WebSocket URL, thin static server
+- 2026-12-29 review: still open on `4dbc20a`; the recommendations are decision D10 (security). Not changed.
 - From the previous analysis. Severity: medium (est., security) | Effort: M | Delight: 0 | Status: reported, not re-verified
 - Files: `apps/server/src/main.ts:24,26`, `apps/server/src/app.ts` (CORS, WebSocket upgrade, static handler)
 - Evidence: `PORT`, `HOST` and `AI_DELAY_MS` are not validated (#17 validates only `TRUST_PROXY`). `CORS_ORIGIN` defaults to `*`. WebSocket auth uses `?token=`, which lands in proxy logs. The static server has no HEAD, Range or ETag support, misses some MIME types and serves dotfiles and source maps.
@@ -385,11 +515,13 @@ The previous analysis's build order, kept for reference and mapped to open PRs o
 - Tests: `PORT=abc` exits 1; a cross-origin request is refused by default; HEAD `/` returns headers only; `/.env` returns 404.
 
 ##### server-pushto-fake-userrow: pushTo fabricates a UserRow
+- 2026-12-29 review: still open on `4dbc20a` (cosmetic): `updateFor` in `apps/server/src/app.ts` still builds a fake row; a `viewForUserId(matchId, userId)` would be cleaner.
 - From the previous analysis. Severity: low (est.) | Effort: S | Delight: 0 | Status: reported, not re-verified
 - Files: `apps/server/src/app.ts:250-253`
 - Proposal: call the per-viewer view function with the user id directly instead of building a fake row. Coordinate with #17, which now builds each member's view once per broadcast.
 
 ##### tools-generate-map-robustness: The map generator has exponential and silent failure modes
+- Partly covered by #117 (open, 2026-12-29; rejects duplicate landmark ids, repeated Menace types, duplicate adjacency references, unknown Route kinds) and #126 (open, 2026-12-29; seed parsing accepts 0, rejects malformed). Still open from the 2026-12-29 review: the exact maximum-independent-set search is exponential for larger maps (benchmark current maps first), BFS lookups can yield `undefined`/NaN, tunables are hard-coded (`tools/generate-map.mjs`), output is not written via temp-file+rename, `goblinSite` (`tools/generate-map.mjs:356`) can fail without a fallback candidate.
 - From the previous analysis. Severity: low (est.) | Effort: M | Delight: 0 | Status: reported, not re-verified
 - Files: `tools/generate-map.mjs:322-345` and the seed parsing, BFS and `goblinSite` code
 - Evidence: the maximum independent set search is exponential; `bfs().get()` can return undefined and produce NaN; `--seed 0` silently becomes 14; tunables are hard-coded; the output is written non-atomically; `goblinSite` can throw. #16 fixed `--seed` reading the next flag's value and made `--check` compare against a fresh generation.
@@ -400,9 +532,17 @@ The previous analysis's build order, kept for reference and mapped to open PRs o
 - **#11, leftovers:** the ActionBar `.on` styling overrides `:disabled` when a Route or Manor tool stays selected after the player can no longer afford it (cosmetic); assert Buy Card is disabled before opening the Market in `turn-flow.spec.ts` (better failure message); add unit coverage for `missingAny`.
 - **#18, tutorial flag in saves:** the rematch plan recognises a tutorial by its fixed seed, so a normal game started with the custom seed "tutorial-1" gets "Play a real game". Store an explicit tutorial flag in the save file (a save-format change). Also cosmetic: `lostToMenaces` counts a Druid's Blessing Banner robbed by the dragon as 1 although it loses 2.
 
+##### online-lobby-list-pagination: The lobby list is capped at 50 matches with no cursor
+- From the 2026-12-29 review. Severity: low | Effort: S | Delight: 1 | Status: confirmed
+- Files: `apps/server/src/store.ts:380` (`matchesForUser` ends in `LIMIT 50`)
+- Evidence: a very active guest loses their older matches from the list silently; the client polls it for the lobby.
+- Proposal: `GET /api/matches?before=<updated_at>&limit=50` cursor pagination in `matchesForUser`; the client appends. Tests: 60 matches, two pages, no duplicates.
+
+
 ### Balance and rules design
 
 #### ai-seat-one-dominance: Seat order decides games (3-player and especially 2-player)
+- 2026-12-29 review: re-measured on `4dbc20a` (40-game all-AI 3p): seat wins 43/35/23 — seat 1 at 43% is just under the 45% target but within ±12 pp noise at 60 games. Watch, don't touch; re-measure with the #120 harness if it drifts.
 - Also covers: `critic-2p-balance`
 - Severity: medium | Effort: M | Delight: 3 | Status: done (ruleset 0.10.0; see below)
 - Resolved in ruleset 0.10.0 (spec §129.12): three-seat games grant the later seats starting supplies (`BALANCE.seatBonus`), and two-seat Standard and async games play `equalTurns`. Paired-seed sweeps on drawn islands at Normal: Standard 3p 43/33/24 to 33/35/33%, Standard 2p 54/46 to 50/50%, Core 3p 46/29/25 to 35/32/33%; 4-seat games needed nothing. Map topology was falsified as the cause (flattening every Site to three Regions left seat 1 at 58%). The per-island skew the bonus amplified (Greenvale's seat 3, 46% to 64%) traced to the fixed setup draft and is resolved in ruleset 0.11.0 (spec §129.13): three-seat games draw which seat opens the placement draft, cutting Greenvale's seat 3 to ~40% (paired runs). Two- and four-seat games keep the fixed snake — rotating it moved the skew rather than removing it (2p Greenvale 50/51 → 61/40). Still open: the second seat wins ~32% of 4-player Core games (200 games), noted in §129.12.
@@ -417,6 +557,7 @@ The previous analysis's build order, kept for reference and mapped to open PRs o
 - Update from #21: the baseline moved. 3p Normal seat 1 now wins 38% instead of 68%, while Hard mirror games are still degenerate (one seat wins 100% in 3p, now a different seat). #22's simulator runs showed 3p seat 1 at 63% (Normal, before #21). Re-measure on top of both.
 
 #### content-quest-slots-clog: Unclaimable Royal Quests sit in the revealed slots (default rule)
+- 2026-12-29 review: the AI part was tried and dropped (see Refuted); fix the unclaimable Quests in content instead (`content-kings-highway-unclaimable`). The revealed-slots UX part stays open.
 - Partly done in #22: an opt-in `questExpiryRounds` rule (spec §27.2, off by default). A Quest nobody claims for N rounds swaps with the top of the Quest deck as a new round begins (no new randomness), with a `quest_expired` event, `GameState.revealedQuestRounds` (present only when the option is on), a "Leaves in N rounds" line in QuestPanel and a New Game checkbox under Advanced.
 - Done after the consolidation: the owner made expiry the Standard default. `standardRuleset()` sets `questExpiryRounds` to `BALANCE.questExpiryRounds` (4), so online matches use it too, `RULESET_VERSION` is 0.4.0, §27 and §27.2 say so, and the New Game checkbox is on by default. Saves and matches keep the ruleset they started with. Re-run on the merged code, 40 AI games per setting: Quests claimed per game 2.1 to 3.1 (2p), 3.3 to 4.1 (3p) and 2.8 to 4.3 (4p); average rounds 12.9 to 12.0, 14.0 to 13.3 and 14.6 to 13.5; longest game 18 to 19, 20 to 16 and 25 to 17.
 - Left: online matches cannot turn it off (step (2) below), and the AI ignores the countdown, so it does not hurry for a Quest about to leave.
@@ -427,6 +568,7 @@ The previous analysis's build order, kept for reference and mapped to open PRs o
 - Tests: `card-quest-legality.test.ts` covers the default and the 0 setting; `game.spec.ts` covers the New Game checkbox. No seed-pinned fixture changed.
 
 #### content-kings-highway-unclaimable: King's Highway is almost never claimable on Greenvale
+- 2026-12-29 review: confirmed in code on `4dbc20a` (reached/connected Sites ignore the Highwayman, `packages/rules/src/quests.ts:27,42` — itself decision D9).
 - Severity: medium | Effort: M | Delight: 3 | Status: partially confirmed (the AI confounds the telemetry)
 - Files: `packages/content/src/maps/greenvale.ts:1074-1076`, `tools/generate-map.mjs:301-307`, `packages/rules/src/quests.ts:17-27,55-57`, `packages/ai/src/evaluate.ts:143-146`, `packages/rules/src/selectors.ts:107-112`
 - Evidence: The endpoints `site_19` and `site_23` are 6 apart. Removing `{site_17, site_31}`, which are opened in every 3p and 4p game, disconnects them. Every landmark pair has only 2 vertex-disjoint paths. The quest was claimed 0 times in 45 to 60 games. Its progress is binary 0/1, so the AI gets no gradient toward it.
@@ -480,6 +622,19 @@ The previous analysis's build order, kept for reference and mapped to open PRs o
 - Evidence: the 2-player Menace set has no Young Dragon, so the deck filters `dragon_whisperer`. #22 generalised the filter (`isCardUsableInRuleset`) and also drops Teleportation Mishap in 2p, so the 2p deck is now 20 cards with 3 Heroes.
 - Proposal: document it as intentional in the spec (and in How to play), or rotate Menace and card pools together once `rules-random-menace-selection-missing` lands.
 
+#### rules-prophecy-deck-reshuffle-text: Very Minor Prophecy can reveal reshuffled discards
+- From the 2026-12-29 review. Severity: low | Effort: S | Delight: 1 | Status: confirmed
+- Files: `packages/rules/src/cards.ts` (`drawCard` reshuffles the discard pile mid-effect), `packages/content/src/i18n/en.ts` (`card.very_minor_prophecy.rules` says "top 3 cards of the draw pile")
+- Evidence: the text promises the deck's top 3, but when the deck runs out mid-effect the player sees reshuffled discards, which `why.card.no_target.very_minor_prophecy` already half-acknowledges.
+- Proposal: either mention the reshuffle in the rules text, or make the prophecy draw only from the deck. Tests: empty-deck prophecy case in `new-cards.test.ts` (engine-level `DECK_EMPTY` is already covered by #146).
+
+#### balance-crown-levy-rarely-answered: The Crown's Levy is almost never answered
+- From the 2026-12-29 review. Severity: medium | Effort: M | Delight: 2 | Status: confirmed by measurement
+- Files: `packages/rules/src/balance.ts` (`crownLevy = { price: 5, renown: 1, proclaimByRound: 15 }`), `packages/ai/src/*` (answer logic)
+- Evidence: 40-game all-AI telemetry on `4dbc20a`: games average 13.7 rounds, so the Levy rarely even proclaims, and the AI answers 1 of 31 chances (3%) — with price 5 it almost never holds 5 of the levied resource.
+- Proposal: balance pass with the #120 simulator first (lower price, earlier proclamation, or Renown-scaled answer); do not change the proclaim cycle semantics that were probed correct. Tests: simulator win/answer-rate report before and after.
+
+
 ### Map and content
 
 Common constraint: regenerating `greenvale` renumbers every id, and `isSaveFile` checks only `mapId`. Ship map fixes under a new map id (for example `greenvale2`, registered in `MAPS` and set as the default in `session.svelte.ts:120` and `service.ts:48`), or add `MapDefinition.version` stored in the save and the matches table and reject mismatches.
@@ -505,6 +660,7 @@ Common constraint: regenerating `greenvale` renumbers every id, and `isSaveFile`
 - Proposal: define `slots(site) = Σ adjacent capacity`. Retry the rich-cell shuffle until `max(slots) ≤ 5` and no 4-Region site includes a rich Region. Print the top-8 opening scores and a per-third west-coverage stat, and warn when any third has fewer than 3 sites with slots ≥3. Start the Troll on the most central non-rich Grain Region. Acceptance: no site opened in more than 80% of games.
 
 #### content-single-map: Only one hand-committed map, although the generator can already make more
+- Done on main: 13 committed islands plus seeded drawn layouts exist on `4dbc20a`; the old "only one map" claim is stale (see Refuted). New islands are decision D4.
 - Also covers: `og-random-maps`
 - Severity: medium | Effort: L | Delight: 5 | Status: done (13 islands, a new layout every game); seat fairness on drawn layouts open
 - Files: `packages/content/src/index.ts:15,42,53`, `tools/generate-map.mjs:19,45,61-69,167,360-366,407-408,426,434-435`, `apps/server/src/service.ts:48,72,106`, `apps/web/src/lib/game/session.svelte.ts:120,124`, `apps/web/src/lib/game/engine.ts:6-17`, `apps/web/src/lib/components/NewGame.svelte:61-66`, `packages/protocol/src/index.ts:26,41`, `packages/content/src/validate.ts`, `manors_and_menaces_project_spec.md:288-300`
@@ -549,11 +705,25 @@ Common constraint: regenerating `greenvale` renumbers every id, and `isSaveFile`
 - Proposal: "Look at the top 3, put 1 into your hand, return the rest in any order." Add `keep: CardId` to `ResolveProphecyCommand`, validate it and move the card to the hand. `prophecy_resolved` must not reveal the kept card. The hand limit applies at end of turn. Update the Dialogs keep choice, the server auto-resolve and the AI (worth about 0.8 of a purchase; keep the best card). Test: hand +1, deck -1, and the remaining order applies.
 - See also the "Prophecy fan" idea. (`web-prophecy-order-reset` was refuted: the keyboard reorder survives.)
 
+#### content-map-setup-dominance-check: validateMap does not reject maps whose setup draft can dead-end
+- From the 2026-12-29 review. Severity: low | Effort: M | Delight: 0 | Status: confirmed (probe)
+- Files: `packages/content/src/validate.ts` (exports `maximumIndependentSet`, `packages/content/src/index.ts:18`), `tools/generate-map.mjs`
+- Evidence: the 3×3 test board dead-ends a 3-player setup draft (its maximum independent set is 4, below the 6 Manors a 3-player draft places, so a `place_manor` step can end with zero legal Sites). 2520 random setup drafts over all 14 published islands × 2–4 players produced 0 stuck drafts, so published islands are safe today.
+- Proposal: in `validateMap`, reject a map when some independent set of 2p−1 Sites dominates all Sites (for the largest supported player count); reuse `maximumIndependentSet`. Tests: the 3×3 board fails validation; all published islands pass.
+
+#### content-highwayman-text-owner: The Highwayman's text says "its owner" where the builder pays
+- From the 2026-12-29 review. Severity: low | Effort: S | Delight: 1 | Status: confirmed
+- Files: `packages/content/src/i18n/en.ts:191` (`menace.highwayman.rules`: "building through it costs its owner 1 extra resource"); spec §22.2 uses the same wording, so text and spec agree — the ambiguity is the point
+- Evidence: "its owner" reads as the Route's owner, but the builder pays the surcharge.
+- Proposal: reword to "costs the builder 1 extra resource" (one string, guard test). Decide together with `rules-highwayman-quest-connectivity` (decision D9).
+
+
 ### AI
 
 AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [Performance](#performance), with the other latency work.
 
 #### ai-difficulty-not-distinct: Hard is not measurably stronger than Normal; §57.4 features are missing
+- 2026-12-29 review: re-measured on `4dbc20a` with a 60-game rotated-seat harness — the ladder targets now pass (Hard 53% in 3p against two Normals, target ≥45%; 67% in 2p, target ≥60%; Normal 67% against Easy, target ≥60%), so the strength gap is closed on main; the remaining difference is speed, not strength (Hard max decision 858 ms, see `perf-server-ai-event-loop` and #145). The §57.4 opponent-reply estimate for Hard stays open as decision D3/D9-adjacent. Seat 1 at 43% in 3p Normal is within noise — watch, don't touch.
 - Also covers: `spec-ai-hard-not-stronger`
 - Severity: medium | Effort: L | Delight: 4 | Status: partially confirmed ("Hard is weaker" is noise; pooled, Hard won 32 of 60 in 2p and 21 of 60 in 3p)
 - Files: `packages/ai/src/index.ts:89,96-110,169,176-178,183,204,212`, `packages/ai/src/evaluate.ts:143-161`, `manors_and_menaces_project_spec.md:2342`
@@ -576,6 +746,8 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - Third-pass note (from #26's AI test): `potentialHarvest` values production by *current* need, so taking a resource the AI already produces lowers the apparent value of its own output — a mixed Hoard's "Iron" take scored *below* "Grain" for a player with an Iron banner and no Iron stock. Any `cardHeuristics` work should value takes by absolute scarcity, not post-take need, or the AI will keep skipping takes it wants.
 
 #### ai-idea-personalities-advisor: AI rivals play identically (personality weights)
+- Partly covered by #127 (open, 2026-12-29): play-style weight profiles wired to `SeatConfig.rivalId` for local games. Still open: the online `rival_id` column (needs #140's `user_version` ladder), so online AI seats play default weights.
+- End of round (2026-12-29 evening): the balance impact was measured small — 200 paired same-seed 2p games per rival (same rotated seat, once with the rival's weights and once with defaults, same AI rng stream; 400 games per rival, all finished) put every rival's mean Renown difference from default within ±3 (worst −2.8, 95% CI −3.3…−2.3; all CI half-widths ≤ 0.5). Unpaired 100-game readings of −21/+16 are map variance between the arms (per-game sd ≈ 56 across drawn islands), not the weights. No weight tuning needed.
 - Also covers: `og-ai-personalities`, `delight-idea-ai-personalities`
 - Partly done in #24: six named rivals (Lord Mumble, Grum, Madame Quill, Sir Brash, Tally Nib the Goblin Accountant, Lady Fennick) with titles, mottos, SVG portraits and 3 to 4 quips for each of 7 moments, a rival picker in New Game, a "Rival banter" setting, quips from a UI-only seeded PRNG (at most one per batch and one per rival per turn), and an optional `SeatConfig.rivalId`. The advisor part is `og-steward-hint`.
 - Severity: low | Effort: M | Delight: 4 | Status: confirmed
@@ -587,6 +759,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
   4. Tests: two personalities on the same seed diverge within 3 rounds; each stays at a 15 to 45% win share against Normal (`simulate --personality`); unknown ids are rejected.
 
 #### og-steward-hint: "Ask the Steward" hint button built from the AI search
+- 2026-12-29 review: still open, unchanged.
 - Also covers: `ai-idea-personalities-advisor` (the advisor part)
 - Severity: low | Effort: M | Delight: 4 | Status: confirmed
 - Files: `packages/ai/src/index.ts:48,80-110`, `apps/web/src/lib/components/ActionBar.svelte:94-99`, `packages/rules/src/views.ts`
@@ -597,6 +770,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 ### Performance
 
 #### ai-latency-beam: Hard decisions reach 130 to 450 ms; the search repeats a lot of work
+- Covered by #145 (open, 2026-12-29): beam of 20 (`HARD_DEEPEN_BEAM`) on Hard's deepening, worst case measured 858 ms → 128 ms (2p max), strength within noise. The beam is pinned by a test that counts work instead of milliseconds (a time assertion measured the CI machine, not the code): on the saved heaviest 2p position 167 candidates are deepenable, exactly 20 are deepened. Beam width is decision D3.
 - Also covers: `perf-ai-search-hotspots`
 - Severity: medium | Effort: M | Delight: 3 | Status: confirmed / partially confirmed
 - Files: `packages/ai/src/index.ts:89-122,141,160-185`, `packages/ai/src/candidates.ts:35-36,70-78`, `packages/ai/src/evaluate.ts:40-65,141,155-162`, `packages/rules/src/legal.ts:150,228-235`, `packages/rules/src/selectors.ts:44-47`, `packages/rules/src/errors.ts:53`
@@ -612,6 +786,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - Note: #21 changed decision costs (Hard 3p mean 12.7 to 9.7 ms, Hard 2p p95 54 to 106 ms because of larger networks). Re-profile on top of #21 and #12.
 
 #### perf-server-ai-event-loop: The server runs AI search on its only event loop and re-parses the match 4+N times per step
+- 2026-12-29 review: still open on `4dbc20a`. Measured there: Hard p95 64–119 ms, max 858 ms (3p/2p), which blocks the only event loop; #145 (open) cuts the worst case client-side. Still missing: per-user match quotas (one guest made 500 lobbies), hourly cleanup of stale lobbies, prepared statements / `matchState(id)` without `initial_state`, and a single-file-bundle-compatible worker-thread AI.
 - Also covers: `online-ai-blocks-event-loop`
 - Severity: medium | Effort: M | Delight: 2 | Status: partially confirmed
 - Files: `apps/server/src/service.ts:82-88,99-122,202,238,254-263`, `apps/server/src/store.ts:103-215,153-154`, `apps/server/src/app.ts:189,249-252`
@@ -624,11 +799,13 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - From the previous analysis: server fan-out is O(S×(DB + redact + stringify)) per move; `presenceChanged` is O(M×S); `listMatches` is N+1 (about 100 queries); `DatabaseSync` is synchronous with a full-snapshot stringify on every read and write; the rate-bucket sweep has gaps. Its suggested order: exempt health and trust the proxy IP (done in #17 and #29), a per-match view cache per revision, batched `seats()` for the list, `busy_timeout` (`server-sqlite-busy-timeout-migrations`), and snapshot diffing or compression later. #17 already builds each member's view once per broadcast.
 
 #### ai-banner-search-cost: optimizeBanners recomputes values at every DFS node; Easy's noise breaks the bound
+- Closed as #151 (2026-12-29, end of round) — do not redo: the precomputed (Banner, Region) value table plus suffix-max bound was proven bit-identical (command logs and final hash of 220 all-AI games, fixed seeds, 0 mismatches) and not faster (same 63 hard positions alternating: main p95 82–101 ms / max 172–194 ms vs branch p95 84–85 ms / max 185–188 ms). The real cost stays as measured below.
 - Severity: low | Effort: S | Delight: 1 | Status: partially confirmed (costs are usually under 1 ms; 28.7 ms at 12 Banners)
 - Files: `packages/ai/src/index.ts:196-229,238-240`
 - Proposal: precompute a table of (Banner, Region) values once, drawing Easy's noise once per pair, plus `suffixMax` so `upperBound` is O(1). Tests: Normal equals brute force on a small state; Easy's rng call count equals the number of pairs; 12 Banners in under 20 ms.
 
 #### perf-board-derived-churn: The board rebuilds derived maps on every draft change
+- 2026-12-29 review: still open. Note added: split obstacle construction from note placement in `Board.svelte` (~line 280) so the obstacle list can be cached while notes re-place.
 - From the previous analysis. Partly done in #7 (`holdingBySite`, `bannerCountByRegion`) and #12 (legal actions, highlights and the harvest preview derived once in GameScreen).
 - Severity: low (est.) | Effort: S | Delight: 1 | Status: reported; re-profile after the Board PRs merge
 - Files: `apps/web/src/lib/components/Board.svelte:17-22` and `bannerPositions`
@@ -637,6 +814,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - Tests: a performance trace of a drag assignment shows one preview computation per drop, not per move.
 
 #### perf-token-transitions: Every Banner and Menace carries a transition
+- Covered by #111 (open, 2026-12-29): transitions and the `.glow` breathe animation are gated on `dur > 0`. On `4dbc20a` the breathe animation at `apps/web/src/lib/components/Board.svelte:1108` is still unguarded, so the entry is still true on main.
 - From the previous analysis. Severity: low (est.) | Effort: S | Delight: 2 | Status: reported, not re-verified
 - Files: `apps/web/src/lib/components/Board.svelte:504-510`
 - Evidence: transitions on every `.banner` and `.menace` animate mass layout shifts all at once, and `dur = 0` still creates a transition. #15's `.reduce-motion` class caps durations but does not remove the transitions.
@@ -644,6 +822,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - Tests: after loading a save, no running animations on `.banner`; one moved Banner animates alone.
 
 #### perf-engine-singleton-audit: Shared engine instance per map id
+- 2026-12-29 review: still open (audit).
 - From the previous analysis. Severity: low (est.) | Effort: S | Delight: 0 | Status: audit, not verified
 - Files: `apps/web/src/lib/game/engine.ts:4-13`
 - Evidence: one engine (and its content context) is cached per `mapId` and shared by every session.
@@ -655,6 +834,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 #### Game setup, rules and teaching
 
 ##### rules-random-menace-selection-missing: Random Menace selection (§118) and house rules cannot be reached from the UI; Goblin Tinkers never appears in play
+- 2026-12-29 review: still open on `4dbc20a`.
 - Also covers: `spec-menace-pool-and-house-rules-unreachable`, `og-house-rules`
 - Severity: medium | Effort: M | Delight: 4 | Status: confirmed (§118 marks random selection as "Later")
 - Files: `packages/rules/src/balance.ts:34-44,56-87`, `packages/rules/src/types.ts:128-155`, `packages/rules/src/engine.ts:142-152,159,197`, `apps/web/src/lib/components/NewGame.svelte:10-27,55-73`, `apps/server/src/service.ts:100-103`, `packages/protocol/src/index.ts:57-64`, `packages/content/src/maps/greenvale.ts:1066`
@@ -669,6 +849,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - #22 added `isCardUsableInRuleset` (with `requiresMenacePair`), which already filters cards by the active Menace set; reuse it for the random set.
 
 ##### spec-tutorial-incomplete: The tutorial teaches 5 of the 9 §55 points interactively, and the coach covers the board
+- Partly covered by #155 (open, 2026-12-29): the Royal Writ lesson advances on an issued Writ, the coach waits during AI turns, task 3 asks for each flag. Still open: the tutorial can end before the coach finishes (decision D5), lessons 7–8 mention cards/Quests the MVP tutorial does not have (spec §55.7/§55.8 tension), and on phones the coach panel covers the lower half of the board (`resp-tutorial-coach-covers-board`).
 - Also covers: `vis-tutorial-coach-occludes`
 - Severity: medium | Effort: L | Delight: 4 | Status: confirmed
 - Files: `apps/web/src/lib/components/TutorialCoach.svelte:16-60`, `apps/web/src/App.svelte:42-62`, `packages/content/src/i18n/en.ts:162,256-264`
@@ -677,6 +858,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - Related: #6 adds an explicit Finish button to the last tutorial step; #14 places the coach by layout but notes it still covers part of a small board in rail and sheet layouts; #18 and #10 recognise a tutorial resumed from a save by its fixed seed (`TUTORIAL_SEED`). A New Game started with the seed "tutorial-1" typed by hand is treated as a tutorial by Play again (#18 follow-up).
 
 ##### critic-no-ingame-rules: No rules reference during a game; "How to play" leaves out the phases and 4 of the 5 Menaces
+- Covered by #158 (open, 2026-12-29): How to play opens from the game menu. Still open: a `?` button in the top bar with the `?`/F1 shortcuts, a Cards section and the keyboard shortcuts inside `RulesReference.svelte`.
 - Severity: medium | Effort: M | Delight: 3 | Status: confirmed
 - Files: `apps/web/src/App.svelte:149-165`, `apps/web/src/lib/components/GameScreen.svelte:79-93`, `apps/web/src/lib/stores/ui.svelte.ts:15`, `packages/content/src/i18n/en.ts:98-110,149-155,256-264`
 - Evidence: The modal is 1,143 characters and exists only on the title screen. It never mentions Highwayman, Dragon, Witch, Goblin, "settled", the phases or the per-turn limits. The `'rules'` dialog id is declared but never rendered. §52 says "tooltips not required to discover essential rules".
@@ -686,6 +868,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 #### Replays and history
 
 ##### spec-replay-viewer-missing: No replay viewer, although saves hold full histories and the server exposes /replay
+- Partly covered by #148 (open, 2026-12-29): read-only replay viewer for finished local matches (387-command match builds in ~14 ms, seek ~0.20 ms). Still open: replays of running local saves and online matches (need per-step per-viewer redaction, §105), shareable replay links, spectator codes, per-command slider granularity.
 - Also covers: `og-replay-viewer`, `online-spectator-and-replay-viewer`
 - Severity: medium | Effort: L | Delight: 4 | Status: confirmed / partially confirmed
 - Files: `apps/server/src/app.ts:173-177`, `apps/server/src/service.ts:161-166,293-298`, `packages/rules/src/engine.ts:87-95`, `packages/rules/src/views.ts:17-21`, `apps/web/src/lib/game/session.svelte.ts:360-383`, `apps/web/src/lib/components/Overlays.svelte:85-103`, `apps/web/src/App.svelte:132-145`
@@ -697,6 +880,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 #### Online play
 
 ##### online-no-absent-player-resolution: No leave, resign, timer or AI stand-in, so one absent human blocks a match forever
+- Covered by #138 (open, 2026-12-29): leave/fill-ai routes, AI takeover of the seat, `match_deleted` message; protocol decision D1. Cross-review verdict: MERGE. In-game Leave button still missing (see `web-leave-match-button`).
 - Also covers: `og-online-presence-qol`
 - Severity: high | Effort: L | Delight: 4 | Status: confirmed
 - Files: `apps/server/src/app.ts:3-12,150-179`, `apps/server/src/service.ts:124-136,231-252,282`, `apps/server/src/store.ts:210-212`, `packages/protocol/src/index.ts:124-127`, `apps/web/src/lib/online/OnlineLobby.svelte:143-150`, `apps/web/src/lib/components/PlayersPanel.svelte:28-32`, `manors_and_menaces_project_spec.md:3688`
@@ -713,6 +897,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - From the previous analysis: lobby leave, kick and delete-match endpoints, one endpoint at a time.
 
 ##### online-lobby-ux-gaps: Bare lobby and waiting room
+- Partly covered by #136 (open, 2026-12-29: unambiguous codes, name sanitising/dedupe) and #138 (open, 2026-12-29: translated statuses, Copy/Share, hashchange prefill). Still open: the list is `LIMIT 50` with no cursor (`online-lobby-list-pagination`).
 - Severity: medium | Effort: M | Delight: 4 | Status: confirmed
 - Files: `apps/web/src/lib/online/OnlineLobby.svelte:22,143-150,176-187`, `apps/web/src/App.svelte:17`, `apps/server/src/service.ts:57,105,133,231-236`, `apps/web/src/lib/game/session.svelte.ts:59`
 - Evidence: There is no Copy or Share button. Statuses are raw English ("Open seat - waiting", "playing · code X7GDGQ", "your turn!") and `yourTurn` ignores reactions. The invite landing does not say you were invited and needs two clicks. Hash navigation to an invite in an open tab does nothing. Codes include O/0 and I/1, and a collision gives a 500. Two players can both be named "Alice". `cleanName` does not strip bidi or zero-width characters.
@@ -732,6 +917,8 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - #19 follow-up: the refresh button sits inside the `<h3>` heading in `OnlineLobby.svelte`; move it next to the heading.
 
 ##### online-async-notifications-gap: Async play gives no way to learn it is your turn unless the match is open
+- Partly covered by #139 (open, 2026-12-29): `quest_claimed` notices and re-send of the waiting turn after a restart, remembered durably. Still open: no auto-pass deadline for an unanswered reaction window (decision D9). Cross-review found a crash-window duplicate in #139 — see Follow-ups.
+- End of round (2026-12-29 evening): #139's newest tip counts a clean socket close (any code but 1006) as proof the notices were delivered, so a "goodbye" against a dead line is no longer mistaken for a lost notice. Still open from the checks: two tabs with the same clock can mint the same command id — `web-command-id-two-tabs`.
 - Severity: medium | Effort: L | Delight: 5 | Status: done (turn and match end, push and email); major-Quest notices and document title open
 - Done: after every commit the server compares who must act before and after (`apps/server/src/notices.ts`), so turns, setup placements, reactions and prophecies notify, and everyone hears when the match ends. A guest with the app open anywhere gets a `notice` over their WebSocket: a banner with Open on any screen, and a system notification when the page is hidden. Otherwise the server sends Web Push (RFC 8291 encryption and VAPID on node:crypto, `apps/server/src/push.ts`) to the browsers enabled with the lobby's "Notify me when it's my turn" toggle; the service worker shows it and a click opens the match. Push needs the production web build over HTTPS; the desktop app and the dev server get notices only while open. The lobby list refreshes on each notice. Presence now means "has the app open" rather than "has this match open". Turn emails (`apps/server/src/mail.ts`) follow the same rule as push, for guests who confirmed an address in the lobby; the server sends them over SMTP (nodemailer) when `SMTP_HOST`, `MAIL_FROM` and `PUBLIC_URL` are set. `docs/notifications.md` covers setup, with Android in detail. The Android app keeps one background connection while closed (a `specialUse` foreground service, `turnwatch/` in `src-tauri/gen/android`): the server pings it every `BACKGROUND_PING_SECONDS` (default 600) with a visible keepalive, sends the waiting turns on each connect, and does not count it as presence.
 - Files: `apps/web/src/lib/game/session.svelte.ts:323-331`, `apps/web/src/lib/platform/adapter.ts:84-88`, `apps/web/src/lib/online/OnlineLobby.svelte:46-52,175`, `apps/server/src/app.ts:238`, `manors_and_menaces_project_spec.md:3008-3021`
@@ -740,6 +927,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - From the previous analysis: presence is tracked but unused in the UI; turn start notifies only inside an open online session (`session:329-331`). Wanted: a badge, a sound and an optional email or push hook.
 
 ##### spec-async-online-catchup: Reopening or reconnecting to a match shows no missed events
+- 2026-12-29 review: reconnect catch-up (`since` → `eventsSince`) is implemented on `4dbc20a` and exercised end-to-end by #154 (open, 2026-12-29), whose fault-injected whole matches all converge. Mark verified in practice; keep the entry until #154 merges.
 - Also covers: `online-reconnect-event-gap`
 - Severity: medium | Effort: M | Delight: 4 | Status: done (Chronicle); away digest open
 - Done: `GET /api/matches/:id/history` returns every command's events, redacted for the viewer, by replaying the history (about 8 ms for a full 4-player match) instead of a new column. `subscribe` takes `since` and sends the events after it. The client keeps the last seen revision per match (`online/seen.ts`), rebuilds the Chronicle from the history, and puts a "Since your last visit" divider before the missed moves, opening the Chronicle there. Still open: feeding the missed moves into the "While you were away" digest (`FeedbackController` starts with no batches on reopen).
@@ -748,12 +936,14 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - #23's away digest (`game/feed.ts`, digest rules) is the natural renderer for the missed events.
 
 ##### online-no-resume-after-reload: Reloading drops you out of an online match; no deep link
+- 2026-12-29 review: not re-verified in depth this round (the deep-link work was not picked up); still listed as open.
 - Severity: medium | Effort: S | Delight: 4 | Status: done (reload, link); connection pill and title-screen resume open
 - Done: the open match lives in the address as `#/match/ID` (`online/route.ts`); a reload or the link reopens it when a session token exists, and leaving the match clears it. Still open: the separate `session.connection` pill and a "Resume online match" button on the title screen.
 - Files: `apps/web/src/App.svelte:17`, `apps/web/src/lib/online/OnlineLobby.svelte:95-122`
 - Proposal: `launch()` writes `#/match/<id>`. App routes that hash (when a token exists) to the lobby with `autoOpen`, and `exit()` clears it. Add a separate `session.connection` state rendered as a "Reconnecting…" pill (`ui.reconnecting`) rather than overwriting `session.error`. On the title screen, show "Resume online match: your turn". E2E: reload mid-game and the board is visible.
 
 ##### online-guest-identity-device-bound: Guest identity is stuck in one browser
+- 2026-12-29 review: still open; proposal unchanged (link codes via `POST /api/me/link-code`, a `user_tokens` table).
 - Severity: low | Effort: M | Delight: 3 | Status: confirmed
 - Files: `apps/web/src/lib/online/client.ts:17-58`, `apps/server/src/service.ts:82-95`, `apps/server/src/store.ts:53,110-112`
 - Proposal: add a `link_codes` table (6 characters, 10 minutes), `POST /api/me/link-code` and `POST /api/link`, and a `user_tokens(user_id, token_hash UNIQUE)` table migrated from `users.token_hash` with `INSERT OR IGNORE`. Add "Use on another device" with a QR code for `#/link/CODE`. `POST /api/me {displayName}` should use the currently unused `renameUser`. Tests: linking works; an expired code returns 410.
@@ -762,6 +952,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 #### Versioning and consistency
 
 ##### spec-versioning-never-enforced: Ruleset and save versions are recorded but never compared
+- 2026-12-29 review: still open on `4dbc20a`. Recommendation (decision D13): save migration ladder + soft warning only, never hard-reject old online matches; add a protocol version on `/api/health` and the WS hello.
 - Also covers: `online-version-skew-unchecked`
 - Severity: medium | Effort: M | Delight: 1 | Status: confirmed
 - Files: `packages/protocol/src/index.ts:20,34-47`, `apps/web/src/lib/game/session.svelte.ts:126,133-135,375`, `apps/web/src/App.svelte:64-82`, `apps/server/src/service.ts:106,150,202-227`, `apps/server/src/app.ts:152`, `apps/web/src/lib/online/OnlineLobby.svelte:95-121`, `packages/rules/src/balance.ts:31`
@@ -774,6 +965,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - #22 bumps `RULESET_VERSION` from 0.2.0 to 0.3.0 and notes that command histories recorded under 0.2.0 that fog an unowned or own Route are now rejected on replay. That makes step 4 (load old saves with a notice, disable replay) concrete.
 
 ##### spec-state-hash-not-used-online: §107 state hash never used to detect desync
+- 2026-12-29 review: still open; proposal refined: compare `hashState(redactState(...))` on submit responses only for batches that touched no RNG (buy/prophecy/discard), to avoid false alarms from redacted `rngState`.
 - Severity: low | Effort: S | Delight: 0 | Status: partially confirmed
 - Files: `packages/rules/src/hash.ts:15-27`, `packages/rules/src/views.ts:17-41`, `apps/server/src/service.ts:204-205`, `apps/web/src/lib/game/session.svelte.ts:231-250`
 - Evidence: A redacted state zeroes `rngState`, so any client-side command that consumes randomness diverges legitimately. A naive comparison would raise false alarms.
@@ -782,6 +974,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 ### Visual and layout
 
 #### resp-board-touch-targets-microscopic: Phone tap targets are 5 to 16 px
+- 2026-12-29 review: needs re-measurement after #13/#14/#15 (not re-measured this round); the phone tour still shows thin highlighted Routes at 412 px.
 - Severity: high | Effort: L | Delight: 5 | Status: partially confirmed (sites measure 16 px and Banners 12x13 px once the `.hit` stroke is counted; Route targets are 5.7 px)
 - Files: `apps/web/src/lib/components/Board.svelte:145-148,275,314,367,433-437,490-496,518-522`
 - Evidence: SVG scale is 0.2575 at 412x915 and 0.225 at 360x740. The shortest Route is 41 board units. Pinch zoom exists but makes building a zoom-tap-zoom routine.
@@ -794,6 +987,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - Status after the open PRs: #14 enlarged the HUD targets but not board targets; #13 brings off-screen targets into view but does not auto-zoom; #15's labels scale with zoom. Re-measure on-screen target sizes after they merge.
 
 #### vis-contrast-and-high-contrast-gaps: Remaining contrast, high-contrast and small visual defects
+- 2026-12-29 review: still open on `4dbc20a` — high-contrast mode does not remap player theme colours (`playerTheme()` in `Board.svelte` ignores `settings.highContrast`), and `ActionBar.svelte` has `opacity: 0.75` small text. Recommendation: an axe-core contrast pass over the main screens plus player-colour remapping in high-contrast mode.
 - From the previous analysis. Severity: medium (est.) | Effort: M | Delight: 2 | Status: reported; several items may have changed with #14, #19 and #25, so re-check each
 - Files: `apps/web/src/lib/components/ActionBar.svelte` (small text), `HandPanel.svelte` (card meta), `apps/web/src/app.css` (high contrast), `Board.svelte` (coast stroke)
 - Evidence: borderline contrast on ActionBar `small` (opacity .68 and .75), hand card meta and `#7a1d10` at .8rem; the high-contrast theme does not remap wood, map fills or player themes; the busy spinner has no `role=status`; topbar ghost buttons look washed out on wood; side tabs are weak; the coast stroke (`stroke-width: 18`, centred) covers near-shore edges (#25 redrew the coast); hand cards (10.5rem) scroll with `overflow-x: auto` and no snap or peek (#14 made compact cards).
@@ -807,9 +1001,16 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - Proposal: a drawer (from the "?" button of `critic-no-ingame-rules` or a key) listing player colours with their emblem shapes, each resource's colour, glyph and terrain motif, the Menace figures with their effects, and what highlights, veils and badges mean. Building it doubles as an audit of the dual-channel rule.
 - Tests: every player, resource and active Menace has a legend row.
 
+#### resp-wide-purse-covers-board: In the wide layout the floating purse covers the southern Regions
+- From the 2026-12-29 review. Severity: medium | Effort: S | Delight: 2 | Status: confirmed (browser test on main: at 1366x657 three Sites sit below the purse's top edge; 1280x800 likewise; sheet/rail layouts unaffected)
+- Files: `apps/web/src/lib/components/GameScreen.svelte` (camera fit centres the island in the full board height, including the covered strip)
+- Proposal: as in #164 — shrink the board SVG by 4 rem in the wide layout only, so the camera fit centres the island in the uncovered area.
+- #164 (closed, end of round 2026-12-29) tried exactly that shrink and was closed for measured side effects: at 1400x900 the board height went 515 → 451 px and the camera scale k 0.518 → 0.453 (−12.5%); at 1280x720 the smaller scale pushes `labelLod(k)` past the threshold where `.region-name` is not rendered at all, and taps aimed at one Site land on a neighbour (`board.spec.ts:130`, "Too close to a Holding"). The problem itself is unchanged and measured on main: at 1366x657 the purse's top edge is at y=359 with 3 Sites below it (bottoms 363, 400, 373); 1280x800 likewise. Better approaches, in the order tried next: teach the camera fit about the purse overlay (the naive version broke 4 unit tests), move the purse out of the board area, or make it collapsible/semi-transparent. Entry stays open.
+
 ### UX
 
 #### vis-disabled-no-reason: Touch users still cannot read why a tool is disabled
+- Covered by #149 (open, 2026-12-29): unavailable tools, Undo and End Turn open the blocked dialog with the reason on tap/Enter.
 - Also covers: `og-affordability-shortfall`, `resp-hover-only-help`
 - Partly done in #11: `getActionAvailability(ctx, state, playerId)` in `legal.ts` with reason codes (`WRONG_PHASE`, `FEATURE_DISABLED`, `LIMIT_REACHED`, `NO_TARGET`, `DECK_EMPTY`, `NO_TRADE_GIVE`, `NEED_RESOURCES`), missing resources and the shortest trade fix; have/need cost chips; a one-line reason under each disabled action; a Trade button that opens the Market with the trade preselected.
 - Severity: medium | Effort: S | Delight: 3 | Status: confirmed
@@ -819,6 +1020,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - Tests: e2e on the phone project: long-pressing Build Manor shows the reason; no hover lift on touch.
 
 #### vis-opponent-actions-invisible: The Chronicle is still vague and not linked to the board
+- Partly covered by #129 (open, 2026-12-29): places are named and Banner assignments grouped per player with Regions named. Still open: clickable Chronicle entries that pan the camera (decision D2).
 - Also covers: `og-turn-recap`, `delight-idea-away-digest`
 - Partly done in #23: opponents' actions appear as stacked toasts worded from the viewer's side, the affected piece pulses, and a "What happened while you were away" digest collapses 4 or more missed actions (also for hot-seat actions behind the curtain).
 - Severity: medium | Effort: M | Delight: 3 | Status: partially confirmed
@@ -828,6 +1030,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - Tests: a log unit test for grouping; e2e: clicking an entry centres the camera on its Region.
 
 #### vis-harvest-feedback-weak: No lasting harvest summary and no screen-reader harvest status
+- Partly covered by #130 (open, 2026-12-29): HarvestPreview's `aria-live` removed. Still open: the lasting harvest summary.
 - Also covers: `og-harvest-feedback-lost`, `spec-harvest-summary-invisible-hotseat`, `delight-idea-harvest-flight`
 - Partly done in #23: harvested resources fly from each producing Region to the owner's counter (yours, a rival's card or a toast), counters tick up as tokens land, Regions changed by a Menace or Druid's Blessing get a badge, a hot-seat harvest dealt behind the curtain is held and plays on reveal, and with animation off counters update at once with a highlight. The 1.6 s floater is gone.
 - Severity: medium | Effort: S | Delight: 3 | Status: confirmed on `main`; remaining parts derived from #23's description (not re-measured on its branch)
@@ -837,6 +1040,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - Tests: e2e after a hot-seat curtain wait of 3 s: the "Last harvest" line is visible and matches the counters, and stays until End Turn; the status region contains the harvest once; a unit test for the summary builder (3 Banners, 1 blocked gives 2 gains).
 
 #### vis-own-resources-hud: Your own card is not pinned, and there is no Renown progress
+- Partly covered by #132 (open, 2026-12-29: viewer's card pinned first with You tag and Renown bar when one person watches) and #156 (open, 2026-12-29: panel packs so three players fit).
 - Partly done in #23: on wide screens your resources sit over the bottom centre of the board as a purse with `data-res` targets, used by the harvest flights. #14 adds a dock resource row for its rail and sheet layouts.
 - Severity: low | Effort: S | Delight: 3 | Status: confirmed on `main`
 - Files: `apps/web/src/lib/components/PlayersPanel.svelte:15-45`, `apps/web/src/lib/components/GameScreen.svelte:83-87,178-181,293-295`
@@ -844,6 +1048,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - Tests: e2e at 1400x900: the first player card is the viewer's and carries "You"; the progress bar's value equals Renown/target; with Renown set to target-2 via debug, "Almost there!" is shown.
 
 #### ai-turn-pacing-dead-time: No way to skip ahead while the AI plays
+- Covered by #131 (open, 2026-12-29): "Skip to my turn" measured 4845 ms → 1335 ms. Cross-review found a focus-recovery race in #131 — see Follow-ups.
 - Partly done in #12: AI steps are decide-then-pace; steps that change nothing get no wait, handing over the turn gets half a beat and visible moves a full beat, thinking time counts toward the wait, and the beat follows the animation speed. A 3-AI round fell from 6.0 to 7.5 s to 2.9 to 4.5 s at normal speed. #12 declined the proposed under-4 s e2e gate (its range reaches 4.5 s and wall-clock gates are flaky on shared runners); unit tests on `aiStepPace` and `aiPaceDelayMs` guard the pacing instead.
 - Severity: low | Effort: S | Delight: 3 | Status: confirmed (the button is absent from #12's description)
 - Files: `apps/web/src/lib/game/session.svelte.ts` (#12's AI scheduler), #12's `apps/web/src/lib/game/aiStep.ts`, `apps/web/src/lib/components/ActionBar.svelte`, `packages/content/src/i18n/en.ts`
@@ -851,6 +1056,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - Tests: unit test that `aiPaceDelayMs` returns 0 while fast-forwarding; e2e with 3 Normal AIs: after pressing the button, the human's turn starts and the button is gone.
 
 #### og-quest-race-visibility: Rival quest progress is hidden, and quests are not linked to the board
+- 2026-12-29 review: still open on `4dbc20a` (bare 0% bar, rivals' progress hidden, quests not linked to the board).
 - Also covers: `vis-quests-not-linked`
 - Severity: medium | Effort: M | Delight: 4 | Status: partially confirmed
 - Files: `apps/web/src/lib/components/QuestPanel.svelte:26-45`, `packages/rules/src/quests.ts:50-117,120-122`, `packages/rules/src/types.ts:42`, `packages/rules/src/views.ts:20`
@@ -858,6 +1064,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - From the previous analysis ("Quest wax-seal stamp and progress pips"): show Monster Problems style progress as pips (1/3, 2/3) on the quest card and stamp a wax seal when it is claimed (the stamp animation is in `delight-idea-build-juice`).
 
 #### vis-silent-toll-payment: Toll and surcharge resources are chosen silently by an AI heuristic
+- 2026-12-29 review: still open on `4dbc20a`.
 - Also covers: `ai-payment-choice`
 - Severity: medium | Effort: S | Delight: 3 | Status: confirmed
 - Files: `apps/web/src/lib/game/interaction.ts:4,182-185,230-251`, `packages/ai/src/candidates.ts:24-35,42-68`, `apps/web/src/lib/components/Dialogs.svelte:111`
@@ -868,12 +1075,14 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
   3. Tests: an AI unit test (`{stone:3, grain:2}` with Stone needed pays Grain); a Playwright test where a Route under the Highwayman opens the picker and choosing Iron spends Iron.
 
 #### critic-newgame-validation: New Game accepts duplicate names and forgets the last setup
+- Partly covered by #112 (open, 2026-12-29: duplicate names block Begin with a reason) and #153 (open, 2026-12-29: last setup remembered, sticky Begin on phones). Note: the island is deliberately not remembered (`game.spec.ts` asserts it resets). Cross-review minors on #112/#153 in Follow-ups.
 - Severity: low | Effort: S | Delight: 1 | Status: confirmed
 - Files: `apps/web/src/lib/components/NewGame.svelte:9-26,44-45`
 - Proposal: mark duplicate names (after trim and lowercase) with `aria-invalid`, show `ui.names_must_differ` and disable Begin. Persist the form in `mm.newgame.v1` (inside try/catch). With no human seats, Begin reads "Watch AI game". E2E for both.
 - Conflict to resolve: #6 blocks Begin when no seat is human, while this entry proposes "Watch AI game". Pick one (and check #12's all-AI e2e test).
 
 #### web-undo-lock-unexplained: Undo disappears after a locking action with no explanation
+- Covered by #149 (open, 2026-12-29) together with #133: the disabled Undo now explains itself ("Nothing to undo", "One moment…", turn-locked reason) on tap.
 - From the previous analysis. Severity: low (est.) | Effort: S | Delight: 2 | Status: reported, not re-verified
 - Files: `apps/web/src/lib/game/session.svelte.ts:251-252`, `apps/web/src/lib/components/ActionBar.svelte`
 - Evidence: once a locking command (draw, play, a committed trade) is sent, Undo stays disabled with no reason.
@@ -881,6 +1090,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - Tests: e2e: buy a card, Undo shows the reason.
 
 #### ux-buy-card-two-step: Buy Card fires at once while every build is preview-then-confirm
+- 2026-12-29 review: still open on `4dbc20a` (Buy Card spends in one tap while builds preview-then-confirm). Effort S.
 - From the previous analysis. Severity: low (est.) | Effort: S | Delight: 2 | Status: reported, not re-verified
 - Files: `apps/web/src/lib/components/ActionBar.svelte`, `apps/web/src/lib/components/HandPanel.svelte`
 - Evidence: builds arm a tool and wait for a target; Buy Card spends immediately and cannot be undone (it draws hidden information).
@@ -888,6 +1098,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - Tests: e2e: one click does not change resources; confirming buys.
 
 #### ux-card-unplayable-reason: Unplayable cards give no reason, and the discard quota is buried
+- 2026-12-29 review: partly improved (cards explain themselves in a dialog when tapped, #149 extends this to the action bar); the discard-quota header is still buried. Still open.
 - From the previous analysis. Severity: low (est.) | Effort: S | Delight: 2 | Status: reported, not re-verified
 - Files: `apps/web/src/lib/components/HandPanel.svelte`
 - Evidence: clicking a non-playable card does nothing visible; when over the hand limit, "discard N" is easy to miss.
@@ -895,6 +1106,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - Tests: e2e: an unplayable card shows its reason; the discard header counts down.
 
 #### ux-targeting-locks-exploration: Targeting freezes the board and loses focus; clicking the sea does not cancel
+- Partly covered by #122 (open, 2026-12-29): tapping the empty sea cancels an armed tool. Still open: keep non-targets focusable for keyboard inspection while targeting.
 - From the previous analysis. Severity: medium (est.) | Effort: S | Delight: 3 | Status: reported; re-check after #15
 - Files: `apps/web/src/lib/components/Board.svelte` (targeting styles and handlers)
 - Evidence: while a tool is armed, non-targets get `pointer-events: none` and `tabindex=-1`, so players cannot inspect the board, keyboard focus is lost, and a click on empty sea does not cancel the tool. #15 adds a dimming veil over non-targets, which keeps this behaviour.
@@ -902,14 +1114,100 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - Tests: e2e: arm Build Route, click the sea, the tool is disarmed; hovering a non-target shows its card.
 
 #### resp-android-back-button: The Android back button leaves the game instead of closing a dialog or panel
+- 2026-12-29 review: still open on `4dbc20a`.
 - Severity: medium | Effort: M | Delight: 3 | Status: confirmed (from code; Tauri's AppPlugin finishes the activity when the WebView cannot go back)
 - Files: `apps/web/src/App.svelte:15-17,100-129`, `apps/web/src/lib/components/GameScreen.svelte:62-73`
 - Proposal: add `backstack.svelte.ts`. `pushLayer(name, close)` calls `history.pushState`, one `popstate` listener closes the top layer, and a normal close calls `history.back()` behind a flag. Register a layer from Modal, the slide-over panel, an armed tool, and the game screen (which asks "Leave game? It is autosaved."). Choose this or a `PlatformAdapter.onBack` wrapper around Tauri's `onBackButtonPress`, but not both. E2E: open the Market, `goBack()`, the dialog closes and the game stays.
 - #10's game menu and #14's slide-over already handle Escape; register the same close handlers as back-stack layers.
 
+#### web-leave-match-button: No in-game Leave match button
+- From the 2026-12-29 review. Severity: medium | Effort: S | Delight: 2 | Status: confirmed
+- Files: `apps/web/src/lib/components/GameMenu.svelte`, `apps/web/src/lib/components/PlayersPanel.svelte` (buttons live here); the server route `POST /api/matches/:id/leave` is added by #138 (open)
+- Evidence: leaving is possible only from the lobby list / waiting room; during play the only way out is leaving the page, which #138 turns into an AI takeover but the player cannot trigger it from the game menu.
+- Proposal: a Leave entry in the game menu (and PlayersPanel) that calls `client.leaveMatch(matchId)` with the same two-click confirm as #138's lobby; online only. Tests: e2e from the menu during play; the seat becomes `ai` in the view.
+
+#### web-title-unread-badges: No "(your turn)" document title or per-match unread badges
+- From the 2026-12-29 review. Severity: low | Effort: S | Delight: 2 | Status: confirmed
+- Files: `apps/web/src/App.svelte` (title), `apps/web/src/lib/online/OnlineLobby.svelte` (list rows)
+- Evidence: a player with several matches open in tabs has no at-a-glance signal which one waits for them.
+- Proposal: set `document.title` to "(your turn) <match> — Manors & Menaces" while the due seat is the viewer's and the page is hidden; an unread dot on the lobby rows. Tests: unit on the title setter; e2e not required.
+
+#### resp-feed-toasts-overlap-board: Action-feed toasts cover the middle of the board on phones
+- From the 2026-12-29 review. Severity: medium | Effort: M | Delight: 2 | Status: confirmed (screenshots at 360x740)
+- Files: `apps/web/src/lib/components/ActionFeed.svelte` (sheet layout), `apps/web/src/lib/components/GameScreen.svelte`
+- Evidence: during setup the toasts sit over Regions and Sites on a 360 px phone.
+- Proposal: on the sheet layout render the feed as a single-line ticker at the top of the board area, or the most recent entry plus a count. Tests: e2e at 360x740 asserting no toast overlaps a Site's bounding box.
+
+#### resp-settings-grouping: The Settings dialog is one long column on phones
+- From the 2026-12-29 review. Severity: low | Effort: S | Delight: 1 | Status: confirmed (screenshot at 360x740)
+- Files: `apps/web/src/lib/components/Settings.svelte`
+- Proposal: group into titled sections (Display, Audio, Gameplay, About). Tests: e2e that each section header is present at 360 px.
+
+#### flow-you-possessive: A seat named "You" produces "YOU'S HAND"
+- From the 2026-12-29 review. Severity: low | Effort: S | Delight: 2 | Status: confirmed
+- Files: `packages/content/src/i18n/en.ts` (`ui.players_hand`, `log.card_cancelled`), `apps/web/src/lib/game/log.ts`
+- Evidence: the tutorial's own seat is named "You", giving "YOU'S HAND" and "Dame Brash countered You's Siege Fireball!"; the feed already has a viewer-aware variant (`feed.card_cancelled_you`).
+- Proposal: a small `possessive(name, viewer)` helper in `log.ts` returning "your" for the viewer; unit test. Also bites any player who types "You" as a name.
+- Covered by #163 (open, 2026-12-29): HandPanel now says "Your hand" when one person watches (player name kept in hot-seat), with unit tests; #163 also adds the count-aware `.one` keys for Manors/Strongholds/Routes/cards in the Players panel.
+
+#### flow-dock-empty-states: Empty-hand text shows a buy price during setup and rivals' turns; Harvest preview lists five chips with +0
+- From the 2026-12-29 review. Severity: low | Effort: S | Delight: 1 | Status: confirmed
+- Files: `packages/content/src/i18n/en.ts:1011` (`hand.empty`), `apps/web/src/lib/components/HandPanel.svelte:177`, `apps/web/src/lib/components/HarvestPreview.svelte`
+- Evidence: "No cards in hand. Buy a card for: 1 Grain, 1 Iron, 1 Essence" during setup, on a rival's turn and in the tutorial, when buying is impossible; Next Harvest lists five chips before the first Banner is placed, three reading "+0".
+- Proposal: say "You start with no cards; everyone gets 2 after setup" during setup and drop the price outside your own Main phase; mute the +0 chips or list only gains. Tests: e2e asserting the price is absent in setup and present in the own Main phase.
+
+#### flow-rematch-keeps-inspector: "Play again" does not clear the inspector
+- From the 2026-12-29 review. Severity: low | Effort: S | Delight: 1 | Status: confirmed
+- Files: `apps/web/src/App.svelte:89,211` (`start()` resets the tool and Banner draft; only `openSession()` clears `ui.inspect`)
+- Evidence: a card left open over the final board is shown over the new game.
+- Proposal: clear `ui.inspect` in `start()` too. Tests: e2e — open a Region, finish, Play again, no `.inspect`.
+
+#### flow-newgame-truncates-title: Rival titles ellipsize below ~1440 px with four seats
+- From the 2026-12-29 review. Severity: low (est.) | Effort: S | Delight: 0 | Status: confirmed (screenshot)
+- Files: `apps/web/src/lib/components/NewGame.svelte` (seat row)
+- Evidence: "Tally Nib, the Goblin Accounta…" below about 1440 px wide; the name itself is always whole, the dropdown lists the full title.
+- Proposal: allow the title to wrap or shrink one step before ellipsizing. Tests: e2e at 1366 px.
+
+#### flow-menu-ai-runs: Computers keep playing while the game menu is open
+- From the 2026-12-29 review (also the #10 follow-up). Severity: medium | Effort: S | Delight: 2 | Status: confirmed (screenshot: a rival's Manor placement scrolled by behind the open menu)
+- Files: `apps/web/src/lib/stores/ui.svelte.ts` (`ui.dialog`), `apps/web/src/lib/game/aiStep.ts:82` (`aiPaceDelayMs`)
+- Proposal: pause the local AI scheduler while any `ui.dialog` is set in a local game. Tests: unit with a fake timer — no AI step fires while the menu is open.
+
+#### ux-no-trade-give-post-rate: `why.NO_TRADE_GIVE` says "Need 3 of one resource" even when a Trading Post would take 2
+- From the 2026-12-29 review. Severity: low | Effort: S | Delight: 1 | Status: confirmed
+- Files: `packages/content/src/i18n/en.ts:271`, the `why.NO_TRADE_GIVE` call site in the Market dialog
+- Evidence: the Market dialog's own text (`ui.you_need_3_of_one`) is accurate; the blocked-reason string ignores a held 2:1 post.
+- Proposal: pass the effective give rate (post-aware) into the reason. Tests: unit on the reason builder with and without a post.
+
+#### web-autosave-failed-hidden: A failed autosave is only surfaced in the menu
+- From the 2026-12-29 review. Severity: low | Effort: S | Delight: 1 | Status: confirmed
+- Files: `apps/web/src/lib/game/session.svelte.ts:131,634` (`autosaveFailed`)
+- Evidence: the flag is only read by the in-game menu; when the page is hidden and the final write fails, nothing tells the player.
+- Proposal: also surface it on `visibilitychange` to visible and in the beforeunload path. Tests: unit with a failing storage stub.
+
+#### web-command-id-two-tabs: Two tabs with the same clock can mint the same command id
+- From the 2026-12-29 end-of-round checks (online area). Severity: low (forced case; ordinary tabs rarely share the exact millisecond) | Effort: S | Delight: 0 | Status: confirmed by a forced probe
+- Files: `apps/web/src/lib/game/session.svelte.ts:422-424` (the command id embeds a timestamp-based component)
+- Evidence: a probe that loads the session module twice with `Date.now` forced to one shared value made both "tabs" mint the identical id (`P1-loyw3v28-1` in both); submitting two different commands under it got the first accepted and the second rejected with `COMMAND_ID_CONFLICT`. Measured on main and on #154's branch alike.
+- Proposal: add a per-tab random component (or a persisted counter) to the command id so two tabs can never agree; keep the server's `COMMAND_ID_CONFLICT` as the backstop. Tests: two module instances with a frozen clock mint different ids.
+
+#### resp-newgame-sticky-footer-overlap: The sticky New Game footer covers content on phone and at 1366x657
+- From the 2026-12-29 review (browser-verified on the triple merge of #112+#153+#160). Severity: low | Effort: S | Delight: 1 | Status: confirmed (screenshots)
+- Files: `apps/web/src/lib/components/NewGame.svelte` (sticky footer), `#duplicate-names-note` placement
+- Evidence: on phone the "Advanced" summary looks cut off behind the sticky footer; at 1366x657 the rules hint ("Every game ends after round 30") is partially hidden behind it. Also minor: human seat cards have empty space below the type select where AI seats have difficulty/rival selects.
+- Proposal: reserve footer height in the scroll container (padding-bottom on the form) and give the hint text the same clearance; balance the seat-card heights. Tests: e2e at 360x740 and 1366x657 asserting the Advanced summary and hint are fully visible.
+
+#### resp-tutorial-coach-covers-board: On phones the tutorial coach panel covers the lower half of the island
+- From the 2026-12-29 review. Severity: medium | Effort: M | Delight: 2 | Status: confirmed (screenshots at 390x844)
+- Files: tutorial coach component, board camera fit (`--overlay-bottom` covers only the dock/camera row)
+- Evidence: highlighted Sites can hide under the coach panel and the panel intercepts their taps.
+- Proposal: fit the camera above the coach while the tutorial runs, or dock the coach into the sheet's peek row. Tests: e2e at 390x844 asserting every highlighted Site is inside the visible board area and tappable.
+
+
 ### Accessibility
 
 #### critic-a11y-keyboard-focus: Remaining keyboard gaps
+- Partly covered by #147 (open, 2026-12-29: skip link, focus on turn change, shortcut docs, e2e) and #128 (open, 2026-12-29: WAI-ARIA tabs with arrow keys). Still open: the `role="application"` question on the board (decision D7); focus after every dialog type not individually verified.
 - Partly done in #9 (the curtain is a modal: the game is `inert`, focus starts on "Tap to begin turn", Tab is trapped, focus moves to the first enabled action or board target on reveal), #15 (`.focus-ring` rings on Regions and Menaces, no focus rectangle after mouse clicks) and #11 (focus moves to the replacement button after a keyboard activation).
 - Severity: low | Effort: S | Delight: 2 | Status: partially confirmed
 - Files: `apps/web/src/lib/components/Board.svelte`, `apps/web/src/lib/components/GameScreen.svelte:62-73`
@@ -918,6 +1216,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - Tests: Playwright: after the AI's turn ends, `document.activeElement` is the primary action, not `<body>`.
 
 #### critic-sr-silent-game: Remaining screen-reader gaps
+- Partly covered by #130 (open, 2026-12-29). Still open on `4dbc20a`: hot-seat harvest/payment announcements, free setup placements not in the Chronicle, Market buttons reading "3× Stone Stone", the inspect panel's `aria-live` can be noisy. No real screen reader was used in any 2026-12-29 pass.
 - Partly done in #9: an always-present polite live region outside the inert game root announces turn changes, opponents' builds with the place, their important actions, the winner, and the local seat's harvest and payments; the Chronicle list no longer has `aria-live`.
 - Severity: medium | Effort: S | Delight: 2 | Status: confirmed
 - Files: `apps/web/src/lib/components/HarvestPreview.svelte:18,23`, `apps/web/src/lib/components/PlayersPanel.svelte:20-38`, `apps/web/src/lib/components/Dialogs.svelte:88-90`, `apps/web/src/lib/components/ResourceIcon.svelte:9`
@@ -926,6 +1225,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - Tests: unit tests in #9's `apps/web/test/announce.test.ts` for the hot-seat harvest and setup placements; Playwright: the Market button's accessible name is "3 Stone".
 
 #### critic-cvd-player-colours: Player colours collapse under colour blindness and clash with terrain
+- Partly covered by #143 (open, 2026-12-29: heraldic emblem shape on owned Routes, stepping aside for Menaces/fog). Still open: the palette change itself (Violet `#7d43b0` at `apps/web/src/lib/theme.ts:66` vs Azure, ΔE2000 5.8 under deuteranopia) — decision D6; log/feed naming scheme follow-up (decision D2).
 - Also covers: `vis-player-color-terrain-clash`
 - Severity: medium | Effort: M | Delight: 3 | Status: confirmed
 - Files: `apps/web/src/lib/theme.ts:6-12,32-40,70`, `apps/web/src/lib/components/Board.svelte:276-281,336,369-370`
@@ -934,6 +1234,7 @@ AI performance entries (`ai-latency-beam`, `ai-banner-search-cost`) are under [P
 - Note: #25 draws Holdings and Banners with new art; apply the halo and emblem sizes to #25's `HoldingFigure` and Banner rendering.
 
 #### spec-a11y-board-accessible-names: Board accessible names are ambiguous (37 of 43 Routes read "Road unowned")
+- Covered by #141 (open, 2026-12-29): unique accessible names for Sites and Routes (median length ~50 after, was ~85). Follow-up: the same scheme for log/feed names (decision D2); real-screen-reader testing still missing.
 - Severity: medium | Effort: M | Delight: 2 | Status: partially confirmed
 - Files: `apps/web/src/lib/components/Board.svelte:229,271,308-310`, `apps/web/src/lib/game/log.ts:28-39`
 - Evidence: There are 111 tab stops. Labels include "Road unowned" ×24, "Site" ×23 and "Manor of Alice" ×2. Region labels omit occupants and Menaces. The log says "road #17". A site name built from the first two adjacent Regions is not unique (5 duplicate pairs); the full sorted adjacency is.
@@ -957,6 +1258,7 @@ Performance rule for all board art, measured at 6x CPU throttle: merge decoratio
 - Tests: Playwright `toHaveScreenshot` baselines (title, main turn, Warden mode, victory at 1400x900, fixed seed, animation off). #19's `icons.test.ts` already guards against glyph icons.
 
 #### vis-menace-tokens-indistinct: Menace figures are small, the hoard is emoji, and Menace effects have no area cue
+- Partly covered by #123 (open, 2026-12-29): the hoard is SVG glyphs, not emoji. Still open: token size, area cues for Menace effects.
 - Also covers: `delight-aes-menace-figures`
 - Partly done in #25: five distinct figures (troll, highwayman, young dragon, bog witch with cauldron, goblin tinkers) with idle fidgets that stop under reduced motion; aria-labels unchanged.
 - Severity: medium | Effort: M | Delight: 4 | Status: confirmed
@@ -1131,6 +1433,7 @@ Pick one per PR. Ideas from both analyses; the previous analysis's "Harvest come
 - Tests: unit test that a Festival batch plans one Grain flight per player; e2e with animation off: no confetti elements, counters still update.
 
 #### idea-fog-drift: Fog as drifting translucency
+- Covered by #118 (open, 2026-12-29), frame cost measured as zero.
 - From the previous analysis. Severity: low | Effort: S | Delight: 3 | Status: idea
 - Files: `apps/web/src/lib/components/Board.svelte:80,285-287` (fog ellipse on the Route), `apps/web/src/app.css` (high contrast and reduced motion)
 - Proposal: draw Fog of Confusion as a slow, drifting translucent band over the Route instead of the static white ellipse `main` draws at its midpoint (the previous analysis said "dashed line"); static under reduced motion; keep a pattern for high contrast.
@@ -1143,12 +1446,14 @@ Pick one per PR. Ideas from both analyses; the previous analysis's "Harvest come
 - Tests: e2e: the Troll's Region shows the booth; a Banner blocked by the Troll shows the crumb marker; accessible names unchanged.
 
 #### idea-trading-post-pennants: Make Trading Posts visible
+- Covered by #157 (open, 2026-12-29): readable Trading Post badge at every zoom.
 - From the previous analysis. Severity: low | Effort: S | Delight: 3 | Status: idea
 - Files: `apps/web/src/lib/components/Board.svelte:310,321-326` (Trading Post badge), `apps/web/src/lib/components/Dialogs.svelte:15-30,82-103` (Market via posts)
 - Proposal: pennants and a "2:1" badge on Trading Post Sites, and posts the player can reach glow in the Market dialog. Pairs with `content-trading-posts-dead`.
 - Tests: e2e: each Trading Post Site shows a pennant and "2:1"; with a reachable post, its row in the Market dialog is marked.
 
 #### idea-banner-weather-vane: Unsettled Banners flutter
+- Covered by #118 (open, 2026-12-29), frame cost measured as zero.
 - From the previous analysis. Severity: low | Effort: S | Delight: 3 | Status: idea
 - Files: `apps/web/src/lib/components/Board.svelte:346-371` (Banner layer, `banner.settled`), `apps/web/src/app.css` (reduced motion)
 - Proposal: unsettled Banners flutter (a CSS sway on the flag), settled ones stand crisp, which teaches visually that only Settled Banners are Writ targets. Off under reduced motion. The same sway was proposed in `delight-aes-piece-elevation`; #25's description does not mention it.
@@ -1159,6 +1464,36 @@ Pick one per PR. Ideas from both analyses; the previous analysis's "Harvest come
 - Files: `apps/web/src/lib/components/ActionBar.svelte:65-66` (`confirmBanners`), `apps/web/src/lib/components/HarvestPreview.svelte`, `packages/rules/src/selectors.ts:322` (`getHarvestPreview`)
 - Proposal: at Banner-phase confirm, show the next harvest as a small postcard (Region names, resources, Menace warnings) with a Stamp button that confirms; reuses `getHarvestPreview`. Fits #11's one-click "Confirm & End Turn" as an optional preview.
 - Tests: e2e: confirming Banners shows the postcard with the same lines as HarvestPreview; Stamp ends the turn; a setting or Escape skips it.
+
+#### flow-idea-quick-match: A "Quick match" entry on the title screen
+- From the 2026-12-29 review. Severity: low | Effort: S | Delight: 2 | Status: idea
+- Files: `apps/web/src/lib/components/TitleScreen.svelte` (or equivalent), the remembered setup from #153
+- Evidence: with #160 New Game is one screen; a one-tap "start the last setup" still saves a minute for regulars.
+- Proposal: a secondary button on the title that replays the remembered setup (seats, island, mode, goal) at once. Needs the owner's call on whether it appears when no setup is remembered.
+
+#### flow-idea-rematch-rotates: Hot-seat rematch opens with the next player
+- From the 2026-12-29 review. Severity: low | Effort: S | Delight: 2 | Status: idea, needs a decision (D13-adjacent)
+- Files: `apps/web/src/lib/game/rematch.ts` (or `session.svelte.ts` rematch path)
+- Evidence: Play again keeps the seats and redraws who opens from the new seed; in hot-seat "same seats, the next player opens" would settle who goes first without an argument.
+- Proposal: in hot-seat rematches, rotate the opening seat by one. Tests: unit on the rematch config builder.
+
+#### flow-phone-board-small: In portrait the island fills only ~40% of the board area's height
+- From the 2026-12-29 review. Severity: low | Effort: M | Delight: 2 | Status: idea
+- Files: `apps/web/src/lib/stores/camera.ts`, `apps/web/src/lib/components/GameScreen.svelte` (zoom buttons at :282-285)
+- Evidence: sea above and below the island on a 390x844 phone.
+- Proposal: a slightly closer default camera on tall narrow screens, or move the camera buttons into that sea. Tests: e2e asserting the island's bounding box height share at 390x844.
+
+#### ux-idea-minor-screen-polish: Four small screen ideas from the 2026-12-29 review
+- Severity: low | Effort: S each | Delight: 1-2 | Status: ideas
+- Files: `TitleScreen.svelte`, round chip, `HarvestPreview.svelte`, victory screen
+- Evidence / proposal: (N1) the title Continue button could show the save's player portraits; (N2) the round chip could carry a thin round/lastRound progress ring; (N3) the harvest preview could show +N/−N deltas during Banner assignment; (N4) victory confetti could use each player's heraldic shape. Each is independent; pick freely.
+
+#### ux-watch-ai-vs-ai: A "Watch AI vs AI" mode instead of blocking all-computer games
+- From the 2026-12-29 review. Severity: low | Effort: M | Delight: 3 | Status: idea, needs a decision
+- Files: `apps/web/src/lib/components/NewGame.svelte` (currently blocks 0-human games), `apps/web/src/lib/game/session.svelte.ts` (all-AI games already work internally)
+- Evidence: the session supports all-AI games today; New Game refuses them (a note says all-computer games are allowed, per the #6 consolidation — verify current wording).
+- Proposal: offer "Watch" as an explicit mode with a spectator-style UI. Tests: e2e starts a watch game and the match plays itself to the victory screen.
+
 
 ### Tooling, tests, CI and release
 
@@ -1173,6 +1508,7 @@ Baseline at review time: `pnpm typecheck`, `lint` and `test` pass (50 tests in a
 - Tests: the docker job fails when the server throws at startup.
 
 #### spec-replay-fixtures-and-invariants: No replay regression fixtures; 3 of the §66.4 invariants are unchecked
+- Partly covered by #150 (open, 2026-12-29): seven seeded fixtures (195,585 bytes, 737 steps, all 28 cards and 5 Menaces) with per-command hashes and first-divergence diagnostics. Still open: an async 3p fixture, explicit Writ-settled / resource-conservation / monotonic-Renown invariant checks.
 - Severity: medium | Effort: M | Delight: 0 | Status: confirmed
 - Files: `tests/integration/playouts.test.ts:20-64,82-91`, `packages/rules/src/engine.ts:634-636`, `tools/simulate.ts:98-100`
 - Proposal: `tools/record-fixture.ts` writes `tests/replay-fixtures/<name>.json` (`{rulesetVersion, initialState, commands, finalHash, winnerId, round, checkpoints every 50}`) for MVP 3p, standard 2p/3p/4p and async 3p. `replay-fixtures.test.ts` checks `hashState` and reports the first diverging checkpoint. Add `pnpm fixtures:update`, documented as "only for intentional rule changes, bump RULESET_VERSION". Extend `playGame` with per-command invariants: a Writ targets only a Banner that was Settled; a Writ conserves resources (the players' total drops by exactly 1 with `bribeToOwner`, 2 without); `getRenown` never decreases.
@@ -1193,6 +1529,7 @@ Baseline at review time: `pnpm typecheck`, `lint` and `test` pass (50 tests in a
 - From the previous analysis: `tools/simulate.ts:92-96` applies the engine twice (`runAiUntilHuman` plus `applyCommand` for events), costing 2x CPU with a divergence risk; `MAX_ROUNDS` 60 against 80 in the playouts; `Math.min(...[])` gives Infinity and `avg([])` NaN when no game finishes (`:146`). Wanted: single-apply event capture, unified max rounds, guarded empty stats, `--jobs` and a non-zero exit on a missed target. #21 notes that `--rules core` is treated as Standard by the simulator (Core is `--rules mvp`).
 
 #### webstate-no-session-unit-tests: The web client (about 4.7k lines) has no unit tests; vitest never runs apps/web
+- 2026-12-29 review: the title is stale — vitest now runs `apps/web/test` (see Refuted). Partly covered by #114, #133, #121 and #148 (transport mapping, undo guard, save validation, replay tests). Still open: a Svelte-aware project with a fake transport covering `session.svelte.ts` transitions end to end.
 - Also covers: `tooling-web-no-unit-tests`
 - Severity: medium | Effort: M | Delight: 1 | Status: confirmed
 - Files: `vitest.config.ts:5`, `apps/web/src/lib/game/session.svelte.ts`, `apps/web/src/lib/game/interaction.ts:37-134,152-330`, `apps/web/src/lib/game/log.ts:46-155`, `apps/web/src/lib/i18n.ts:12-15`, `packages/rules/src/events.ts`
@@ -1207,17 +1544,20 @@ Baseline at review time: `pnpm typecheck`, `lint` and `test` pass (50 tests in a
 - Status: #9, #10, #12, #13, #14, #15, #18, #19, #20, #23, #24 and #25 each add `apps/web/test/**` to the root `vitest.config.ts` and `apps/web/tsconfig.json` and add pure-logic tests (privacy, saves, adapter with a fake IndexedDB, AI step and client, camera, layout, board view, log, rematch, match report, service worker, harvest flights, feed, event bus, rivals, quips, board art). None compiles Svelte runes, so `session.svelte.ts` itself still has no unit test (#8 and #12 say so). Step 1 is therefore a web vitest project with the Svelte plugin, not the include line.
 
 #### tooling-rules-untested-paths: Several engine paths have no targeted test
+- Partly covered by #146 (open, 2026-12-29): Goblin Tinkers surcharge on Manor and upgrade, Writ `bribeToOwner: false`, engine-level `DECK_EMPTY`, 3-player reaction hand-off (§109).
 - Severity: low | Effort: M | Delight: 0 | Status: confirmed (the paths work today; these tests are regression guards)
 - Files: `packages/rules/src/engine.ts:636,746-748,777-781`, `packages/rules/src/tx.ts:83-85`, `packages/rules/src/cards.ts:42-45,98-115`, `packages/rules/src/views.ts:31,48,51`, `packages/rules/src/selectors.ts:385`, `packages/rules/src/legal.ts:85,91`, `packages/rules/test/rules.test.ts:231-239,363-369`
 - Proposal: add tests for: a discard down to the hand limit, then `end_turn`; deck reshuffle and DECK_EMPTY; Arcane Exchange, Teleportation Mishap (swap and region/route rejection) and Bribe the Troll; prophecy and `card_bought` redaction for other viewers; a 3-player reaction hand-off; a Writ without `bribeToOwner`; Goblin Tinkers site destinations. Rewrite `rules.test.ts:231-239` so it actually tests the surcharge (build without the payment is rejected with INVALID_PAYMENT, then accepted with it). Add `@vitest/coverage-v8` with thresholds of 89% lines and 72% branches and a `test:coverage` script.
 
 #### tooling-ai-modes-untested: The AI's reaction, prophecy and discard decisions and the Hard level are untested
+- Partly covered by #152 (open, 2026-12-29) and #124 (open, 2026-12-29): reaction/prophecy/discard decisions and the expansion nearest/tie choice now tested. Only a full Hard playout remains as an optional check.
 - Severity: low | Effort: S | Delight: 0 | Status: partially confirmed (Easy is covered by `server.test.ts:117,164`)
 - Files: `packages/ai/src/index.ts:63-73,126-136`, `tests/integration/playouts.test.ts:46-92`, `apps/server/src/service.ts:264-283`
 - Proposal: `packages/ai/test/ai.test.ts`: Normal and Hard react when their own Banner is targeted; the prophecy result is a permutation; a discard removes exactly the excess over the hand limit; each intent is accepted by the engine. Add `[4, standardRuleset(4), 'std-4p-hard', 'hard']` to the playouts (about 3.6 s). A server test forces an illegal intent via `vi.mock` and checks that the fallback ladder advances the match.
 - #12 added `packages/ai/test/fallback.test.ts` (fallbacks for setup, main, assignment, end of turn, reaction, prophecy, discard) and #21 added `packages/ai/test/expansion.test.ts`. The Hard playout, reaction and discard choices remain.
 
 #### tooling-e2e-coverage-gaps: E2E covers only hot-seat setup
+- 2026-12-29 review: still open — no spec plays a human's turns against Normal computers past the first turns (a scripted full-match tour produced screenshots this round, not a spec). See also `tooling-e2e-stale-server`.
 - Severity: low | Effort: M | Delight: 1 | Status: confirmed
 - Files: `apps/web/e2e/game.spec.ts:15,24,43-52,67-136`, `apps/web/e2e/online.spec.ts:24-59`, `apps/web/playwright.config.ts:12,28,83-102`
 - Proposal: add `vs-ai.spec.ts` (1 human against a Normal AI, 3 turns, AI actions logged, no page errors), `cards.spec.ts` (draw `festival_at_the_inn` via debug, play it, a Market trade, a Writ), `layout.spec.ts @mobile` (Pixel 7 and 915x412: no horizontal overflow, primary button in the viewport), and the `pwa` project. Replace the 1.5 s swallowed timeout in `passCurtain` with waiting on `.curtain, .actions .status`, then clicking the curtain only if it is visible.
@@ -1229,12 +1569,14 @@ Baseline at review time: `pnpm typecheck`, `lint` and `test` pass (50 tests in a
 - Proposal: one isolated reformat PR, landed when few branches are open. Add `format:check` and include it in `check` and CI. Add the reformat commit's SHA to `.git-blame-ignore-revs` after it merges.
 
 #### tooling-server-test-gaps: Server tests never check that the AI moves, or cover restart, replay, 429 and fallbacks
+- Partly covered by #154 (open, 2026-12-29): whole matches over a bad connection with a mid-match restart, asserting redaction per viewer, idempotency, convergence and replay hash (353 matches / 57k commands / 32k faults, zero failures). Still open: a full MVP match asserted end-to-end through `/replay`.
 - Severity: low | Effort: M | Delight: 0 | Status: confirmed
 - Files: `apps/server/test/server.test.ts:90-133,158-185`, `apps/server/src/app.ts:149,173-177,236-238`, `apps/server/src/service.ts:277-283,294-298`
 - Proposal: poll until the revision increases after subscribe. Persistence: a temp-file DB closed and reopened keeps revision N and accepts the next command. Replay: extract the API-driven loop from lines 100-133 into a helper and finish an MVP match; `/replay` returns 409 before the end and 200 after, the seed reads "hidden", and replaying the commands reaches the final state. Rate limit: `rateLimitPerSecond: 1` with 10 parallel requests produces a 429. Add the fallback ladder test from `tooling-ai-modes-untested`.
 - From the previous analysis: `server.test` uses a 10000/s limiter, so rate limiting was never tested; also missing: CORS, `WEB_DIST`, a negative replay-auth test, a full lobby, AI fallback, persistence and concurrency tests. #17 added restart, flood, heartbeat, proxy, 401, 400, `EADDRINUSE` and idempotency tests in `apps/server/test/robustness.test.ts`, and #8 added `online-spells.test.ts`.
 
 #### tooling-fastcheck-unused-fuzz: fast-check is installed but unused; no fuzz tests at the input boundary
+- Partly covered by #115 (open, 2026-12-29): fast-check property tests for the protocol guards. Still open: the rules-input fuzz — see new entry `tooling-rules-fuzz-invariants`.
 - Severity: low | Effort: S | Delight: 0 | Status: partially confirmed (`COMMAND_TYPES` is not exported)
 - Files: `package.json:36`, `packages/protocol/src/index.ts:34-47,131,158-166`, `apps/server/src/app.ts:168-171`
 - Evidence: A scratch fuzz of 1197 hostile payloads produced 0 throws.
@@ -1291,9 +1633,59 @@ Baseline at review time: `pnpm typecheck`, `lint` and `test` pass (50 tests in a
 - Evidence: `codegen-units = 1`, `lto` and `opt-level = "s"` make every build slow; `bundle.targets: "all"` builds targets nobody ships.
 - Proposal: keep the heavy profile for release builds only (a separate profile or CI flag) and list the shipped bundle targets per platform.
 
+#### tooling-e2e-stale-server: `reuseExistingServer` lets a forgotten dev server answer later Playwright runs
+- From the 2026-12-29 review. Severity: medium (test validity) | Effort: S | Delight: 0 | Status: confirmed (observed live on 2026-12-29: a dev server from another checkout served port 5174 for 40+ minutes and made main/branch screenshots byte-identical)
+- Files: `apps/web/playwright.config.ts:17,34,43` (`reuseExistingServer: !process.env.CI` on all three projects)
+- Evidence: when a queued Playwright job ends, its Vite server and the two game servers (8788/8789) can survive; every later run in any checkout silently reuses them and tests that checkout's code.
+- Proposal: `reuseExistingServer: false` outside CI (fail loudly on a busy port), and let the test runner kill the whole process group. Tests: start a server on 5174, run one spec, assert it fails fast instead of reusing.
+
+#### tooling-check-build-fetch-timeout: The build check's smoke-test fetch has no timeout
+- From the 2026-12-29 review (also deferred from the 2026-09-25 consolidation, #16 follow-up). Severity: low | Effort: S | Delight: 0 | Status: confirmed
+- Files: `scripts/check-build.mjs:79`
+- Evidence: a stalled local server makes the smoke test consume the whole job timeout.
+- Proposal: a bounded fetch (e.g. `AbortSignal.timeout(10_000)`) per request. Tests: unit with a hanging server stub.
+
+#### pwa-precache-notices: Third-Party-Notices.txt is built but not precached
+- From the 2026-12-29 review. Severity: low | Effort: S | Delight: 0 | Status: confirmed (production build inspected); needs a decision (D13)
+- Files: `apps/web/pwa/serviceWorkerPlugin.ts`, `apps/web/package.json`, `scripts/third-party-notices.mjs`, the "every built file" wording in `AGENTS.md`
+- Evidence: the build writes `Third-Party-Notices.txt` after Vite finishes; `sw.js` precaches `LICENSE.txt` and app assets but not the notices file, so it 404s offline.
+- Proposal: decide whether legal notices must work offline; if yes, move notice generation into the build graph or add a post-build manifest step with an offline test; if no, narrow the AGENTS.md wording. Do not change the precache policy silently.
+
+#### pwa-sw-cache-identity: The service worker's own source is excluded from the cache identity
+- From the 2026-12-29 review. Severity: low | Effort: S | Delight: 0 | Status: confirmed
+- Files: `apps/web/pwa/serviceWorkerPlugin.ts` (`createPrecacheManifest`), `apps/web/test/serviceWorker.test.ts`
+- Evidence: a worker-template-only change with unchanged version and assets leaves the cache name unchanged, so updates that change only worker logic are not picked up.
+- Proposal: hash the worker source into the cache name while keeping it out of `urls`. Tests: unit — changing only the template changes the cache name.
+
+#### pwa-install-size-measure: Measure offline install size and time before proposing lazy caching
+- From the 2026-12-29 review. Severity: low | Effort: M | Delight: 0 | Status: idea
+- Files: `apps/web/pwa/serviceWorkerPlugin.ts` (all-files precache policy, intentional per spec)
+- Evidence: precaching every image, font and audio makes offline startup complete but first install bandwidth-heavy; no measurement exists.
+- Proposal: measure install size/time on a phone profile; only then consider runtime lazy caching. Tests: none — a measurement note.
+
+#### tooling-rules-fuzz-invariants: No in-repo fuzz at the engine boundary; the event-detachment invariant is tested for one event only
+- From the 2026-12-29 review. Severity: medium | Effort: M | Delight: 1 | Status: confirmed (throwaway harness deleted after use)
+- Files: `packages/rules/test/`, root `vitest.config.ts` (fast-check is a root devDependency), `packages/rules/src/tx.ts` (#135 covers `menace_moved` only)
+- Evidence: a throwaway 150-game fuzz on `4dbc20a` (2/3/4 players, standard/async/mvp, Sealed Charges, Crown's Voice, goal 25, Greenvale and drawn islands) found 0 `getLegalActions`/`applyCommand` disagreements, 0 invariant violations, 0 input mutations, all replay hashes equal, all games finished by round 30; 2520 setup drafts over 14 islands: 0 stuck. The harness was not committed.
+- Proposal: commit a fast-check property test at the engine boundary (hostile command payloads through main/assignment/end states; assert no throw plus capacity/adjacency/ownership/menace-location/renown-floor/no-input-mutation/replay-hash invariants), and a test asserting every emitted event shares no object with the input or the new state (the #135 aliasing class, generalized). Tests: the fuzz itself, seeded and bounded (a few seconds), in `pnpm test`.
+
+#### tests-protocol-guard-total: The exported command guard throws on cyclic objects and BigInt
+- From the 2026-12-29 review. Severity: low (defensive; not reachable through HTTP `JSON.parse`) | Effort: S | Delight: 0 | Status: confirmed by direct probe; decision D13
+- Files: `packages/protocol/src/index.ts:375-395` (`isWellFormedCommand` calls `JSON.stringify` unguarded)
+- Evidence: a direct probe shows `TypeError` for a cyclic object and for an object containing BigInt. #115 (open) covers JSON-compatible inputs only.
+- Proposal: make the guard total (try/catch or a serialization-safe check) and add cyclic/BigInt regression tests — only if the security owner wants the exported function to be total.
+
+#### rules-questroundsleft-doc-comment: `questRoundsLeft`'s doc comment describes the wrong meaning of null
+- From the 2026-12-29 review. Severity: low | Effort: S | Delight: 0 | Status: confirmed
+- Files: `packages/rules/src/quests.ts:112`
+- Evidence: the comment says null means "not leaving"; the values are right, only the comment is stale.
+- Proposal: reword the comment only. Tests: none needed.
+
+
 ### Localisation
 
 #### content-i18n-plurals: "Banner(s)" everywhere, and t() has no plural support
+- Partly covered by #142 (open, 2026-12-29): one/other key pairs for the six countable "(s)" strings and the market receive amount. Still open: `log.embers_cooled`/`log.ashes_cooled` (the `effect_expired` event carries no count) and `ui.receive_1` hardcoding 1. #163 (open, 2026-12-29) adds count-aware keys in the Players panel ("1 Manor", "1 routes" fixed).
 - Severity: low | Effort: S | Delight: 1 | Status: confirmed
 - Files: `packages/content/src/i18n/en.ts:172,218`, `apps/web/src/lib/i18n.ts:12-15`, `apps/web/src/lib/components/HarvestPreview.svelte:37`, `apps/web/src/lib/game/log.ts:52`, `apps/web/src/lib/components/PlayersPanel.svelte:42-43`
 - Proposal: add `tn(key, count, params)` using `Intl.PluralRules`, with `.one`/`.other` fallbacks. Split `harvest.unassigned` and `log.banner_assigned`, and add `ui.cards_in_hand` and `ui.routes_count`. Put the selection logic in a pure helper that vitest can reach (in packages/content or with the web vitest project) and test counts 0, 1 and 2.
@@ -1317,6 +1709,9 @@ Small leftovers that the open PRs disclosed or deferred, and declined review ite
 - **#22, `help.tradepost`:** the key hardcodes "2" and is unused; Trading Post rates vary per post in the map data. Remove the key, or have it take the post's rate once something shows it.
 - **#22, `questRoundsLeft` doc:** null means "not leaving at the coming round start" (permanent only while the deck is empty; a crowded due Quest can leave a round later). The return values are right; reword the doc comment in `packages/rules/src/quests.ts` and check the QuestPanel copy for null.
 - **#22, Patron of Heroes balance:** whether a target of 2 Heroes is too easy in 3 and 4 player games needs a simulation run (`pnpm simulate`) with card-buying AIs.
+
+- From the 2026-12-29 cross-review of #135 (MERGE): the `menace_moved` aliasing fix was verified by reverting the one-line fix (test fails with exactly the quoted `{regionId:'MUTATED'}` assertion) and by confirming all consumers of the event are read-only; #146's four planted bugs (Tinkers surcharge, Writ bribe target, reaction ask order, prophecy DECK_EMPTY) were each caught only by its new tests. The aliasing class is generalized into `tooling-rules-fuzz-invariants`.
+- From the 2026-12-29 engine review itself: 150 random games plus targeted probes on `4dbc20a` confirmed end-of-turn order (§16.4), `rankPlayers` tie-breaks, effect lifetimes (Fog, Plague under the Troll, Druid's Blessing, Warden guard), the Levy cycle, Crown's Voice (§129.10), the full-board rule, and `getLegalActions`/`applyCommand` agreement — no engine bug besides the #135 one. The open spec questions (Highwayman connectivity, Safer Road swap double-count, Warden guard on card moves, reaction-window leak + missing auto-pass, `react()` hardcode) are decision D9 with recommendations in each entry.
 
 ### Web client
 - **#10, AI while the menu is open:** AI turns keep running while the game menu is open. Pause AI stepping (the #12 scheduler in `session.svelte.ts`) while the menu or Settings is open in a local game.
@@ -1352,16 +1747,37 @@ Small leftovers that the open PRs disclosed or deferred, and declined review ite
 - **#24:** show the rivals' win and lose quips on #18's victory screen (they currently sit behind the dialog); quips are not saved, so a Chronicle rebuilt from history after loading (#18) has none (store them as client-side notices or regenerate them deterministically from the seed).
 - **#25:** a sea serpent; grain and ink paper filters (in `vis-art-direction`); painted fills and the Menace area cue (in `vis-art-direction` and `vis-menace-tokens-indistinct`).
 
+- #113's one leftover (`target.landing` without the Banner loss) was fixed in a later commit on the same branch (3b30f71, "Say the Banner loss in every destruction sentence"). Nothing left.
+- #121's Continue-path gap (loadError invisible on the title screen) was fixed in a later commit (e48dd76, "Show load failures on the Continue path too"); the validator's import of the runes module was also moved out (e961454, `currentActor` now lives in a pure module). Still open from the notes: reset the file input after a rejected import, and distinct reasons per failure kind.
+- #114's three minors were all fixed in a later commit (452da39): the 409 `COMMAND_ID_CONFLICT` message is now honest, a reconnect clears only `NETWORK` errors, and 500/429 are retried again as idempotent. Nothing left.
+- #131's focus-recovery race was fixed in a later commit (b1d8696, "Fix keyboard focus loss when Skip disappears") with a regression focus test. Key-press counts are still unmeasured (browser run pending).
+- #153's `avoidName` case-sensitivity mismatch with #112 was fixed in a later commit (30ce23f), as was the seat toggle's accessible name; a406adf also fixes name truncation at 150% text and the Advanced summary's clearance under the sticky footer. Nothing left.
+- #112's two minors (effective display names in the duplicate check, both notes in `aria-describedby`) were fixed in a later commit (7f2cdd2). The e2e still uses pointer events, not keyboard. The online-lobby naming inconsistency is addressed by #136 (open) — re-check after it merges.
+- From the 2026-12-29 cross-review of #116 (MERGE, one minor): Knight Errant's new text is now nearly identical to the Warden action's help text, so the guard exception lives only in the `help.warden` tooltip — consider keeping a clause on the card.
+- From the 2026-12-29 cross-review of #119 (MERGE, minor): the `sw.template.js` header comment does not mention the new 4 s slow-network fallback.
+- Accessibility follow-ups from the 2026-12-29 cross-reviews: none of #128/#130/#141/#143/#147 was tested with a real screen reader; #141's names can be long (a Route name includes two Site names); #147 removed its non-working turn-change focus effect (bd4b4fb) and keeps the skip link and shortcut docs — focus after an AI turn still lands on `<body>`, and focus after each dialog type is unverified; #143's emblems now scale with zoom and step aside for Menaces/fog (ba0cf32), but were not run through CVD filters. Fold the rest into the next a11y pass rather than re-opening the PRs.
+- From the 2026-12-29 browser verification of the triple merge #112+#153+#160 (throwaway local merges, never pushed): the four `NewGame.svelte` conflicts resolved by keeping both sides, plus one added rule (`.wide #duplicate-names-note` grid) — expect that when merging for real. The merged form works at 360 px, 1366, 1400@150%, 1920; the remaining nit is `resp-newgame-sticky-footer-overlap`. Two findings from that pass were refuted on re-measurement: #156's Renown-button hit area measures 46 px (not 38), and #160's `innerWidth.current` is defined from the first render (no layout flash); #160's later commits (fab030d, 3748703, 4941391) additionally give the wide layout room at large text sizes. #159 and #158 were judged MERGE.
+
 ### Online server
 - **#17, socket cap:** see `online-no-ws-heartbeat`. **Per-user rate bucket:** add a `u:${user.id}` bucket on authenticated routes (from `online-rate-limit-behind-proxy`). **Client command ids:** the client still uses predictable command ids; use `${playerId}-${random}` with a fallback where `crypto.randomUUID` is unavailable (non-HTTPS LAN origins), and when a retried batch returns ok with no events and a higher revision, keep the provisional log entries (from `online-command-id-idempotency-flaws`). **Real proxies:** `TRUST_PROXY` was not tested behind nginx, Caddy or Traefik.
 - **#16:** `eslint.config.js`, `svelte.config.js` and the `.mjs` scripts are still not type-checked; the smoke test requires `/sw.js`, so it must change if the service worker moves.
 - **#17, `aiFailures` cleanup:** entries are never removed once a match's AI is no longer due (one small entry per match whose AI step failed); clear them when the seat stops being due. **Concurrent 401s:** several requests failing with 401 at once could each start a guest-session renewal; share one in-flight renewal in the client.
+
+- #137's CLOSING-state race (a leaked duplicate socket when `online` fires while a socket is CLOSING) was fixed in a later commit (6905614): `open()` now refuses while a socket is CONNECTING/OPEN, and events from a replaced socket are ignored; a regression test reproduces the original probe (before: 3 sockets, after: exactly 2). Nothing left.
+- #139's crash-window duplicate was resolved as a documented decision in a later commit (48c4dd0): delivery is now stated as at-least-once, at most `MAX_NOTICE_TRIES` (5) times — exactly-once is impossible across a crash between send and remember, and a duplicate notice was judged better than a lost one; a test pins the bound (10 crash-after-delivery runs deliver exactly 5 times, then stop). The related minor was fixed in the same commit: a push now counts as handed over only when `sendPush` reports "sent", so a failed push is retried instead of being marked sent. Nothing left.
+- From the 2026-12-29 cross-review of #138, #136, #140, #154: verdicts MERGE with no blocking findings; #138's protocol additions were checked for hidden information (the `match_deleted` message carries only the match id; non-members get no further updates and a clean 403), mid-decision takeover atomicity, and the cascade on delete; #154's bad-connection test caught all three planted bug classes (no redaction, no idempotency, no pushes).
+- Still open from the online notes of 2026-12-29 (decisions D9/D10): the security hardening list (`server-config-validation-and-static-hardening`), the Android cleartext call (`online-tauri-android-default-server`), the guest link-codes (`online-guest-identity-device-bound`), and the in-game Leave button (`web-leave-match-button`).
 
 ### Tests and tooling
 - **Web tests environment:** several reviews asked for the Svelte plugin or a jsdom environment in the web vitest setup; declined as speculative while every web test is pure logic. Add them with the first test that imports a runes module (`webstate-no-session-unit-tests`).
 - **Shared e2e helpers:** #11's `turn-flow.spec.ts` duplicates helpers from `game.spec.ts` (declined in review as out of scope); extract an `apps/web/e2e/helpers.ts`.
 - **#21, expansion planner tests:** the test board has a single reachable Site, so nothing pins "nearest Site first" or the same-distance value tie-break. Add a board with a near low-value Site and a far rich one, and one with two equidistant Sites of different value.
 - **Windows:** #16's `build:check` and #20's icon generator were fixed for Windows (`pnpm.cmd` needs a shell; the icon script now runs the Tauri CLI entry through `process.execPath`), but neither was run on Windows.
+
+- From the 2026-12-29 cross-review of #120 (MERGE, minor): the Wilson half-width formula is exact, but the report prints `pct(wins) ± half` with the interval's own `n` while centering on the win rate, so at the extremes the printed band is not the true interval (0/38 wins prints "0% ±5pp" where the exact upper bound is 9.18%). Print the interval bounds instead. Also `--rotate` balance depends on games mod levels, not players (7 games over 3 levels gives 3/2). End of round: fixed on the branch's tip — the seat lines now print the interval bounds themselves (0/5 wins prints "0% (95% CI 0–43%)") and both the percentage and the interval divide by finished games.
+- From the 2026-12-29 cross-review of #115 (MERGE): removing the `Array.isArray` check is not caught by the tests, but an array still fails the `typeof c.type !== "string"` check, so JSON-input behaviour is identical — acceptable; noted for completeness. The cyclic/BigInt totality follow-up is `tests-protocol-guard-total`.
+- From the 2026-12-29 cross-review of #150 (MERGE, minor): if a rule change also changes which cards get played, regenerating fixtures alone leaves the coverage test red (observed: `uncovered cards: siege_fireball, unreliable_bard`); the synthetic coverage match must be extended too. The generator header could say this. CI runs the replay test but not the generator's `--check`.
+- From the 2026-12-29 review of the test area: `tests-chronicle-event-coverage` (#144) settled the silent-event policy; the remaining owner decision is whether to add the optional public-only messages (deck reshuffle, ruined Site) — and `redactEvent` has no `reaction_requested` case, so that event must stay silent in shared surfaces until a redaction decision (D9). `spec-replay-fixtures-and-invariants` still lacks the async 3p fixture and the Writ-settled/resource-conservation/monotonic-Renown checks; `webstate-no-session-unit-tests` still lacks a Svelte-aware session suite; the engine-boundary fuzz is `tooling-rules-fuzz-invariants`.
 
 ## Refuted or already-implemented claims
 
@@ -1432,3 +1848,13 @@ From the GLM rounds on PRs #8 to #25 (each checked against the code, a test or a
 - **`session.undo()` must be awaited; a "dangerous function" in `turn-flow.spec.ts`** (#11). False: `undo()` is synchronous; the flagged line is a regex `.exec()`.
 - **`GameMenu.leave()` can leave the menu disabled** (#10). False: `flushAutosave()` never rejects; e2e probes with every IndexedDB call failing still exit.
 - **Awaiting `indexedDB.deleteDatabase` in e2e setup** (raised on most PRs). Not needed: every Playwright test runs in a fresh browser context.
+
+From the 2026-12-29 round (each re-checked against `4dbc20a`):
+
+- **"Hard is not measurably stronger than Normal" (`ai-difficulty-not-distinct`).** Refuted by measurement: a 60-game rotated-seat harness on `4dbc20a` gives Hard 53% in 3p (target ≥45%) and 67% in 2p (target ≥60%), Normal 67% against Easy (target ≥60%). The entry stays only for the §57.4 opponent-reply feature and the remaining latency gap.
+- **"An AI quest-expiry urgency term reduces expired Quests" (leftover of `content-quest-slots-clog`).** Refuted by measurement: 80 games 3p Normal, expired Quests 6.38/game baseline → 6.10/game with the boost (claimed unchanged ~8.9/game), and the change broke the golden `late-4p-30` playout. The branch was not pushed; fix unclaimable Quests in content instead.
+- **"Only one hand-committed map" (`content-single-map`).** Already implemented differently on `4dbc20a`: 13 committed islands plus seeded drawn layouts. Do not repeat the old proposal; new islands are decision D4.
+- **"Vitest never runs `apps/web`" (the title of `webstate-no-session-unit-tests`).** Stale: the root vitest config includes `apps/web/test` on `4dbc20a` (900+ tests). The narrower gap — direct `session.svelte.ts` transition tests — remains in that entry.
+- **"4-player Core games exhaust the board around round 60" (the #21 note in `ai-seat-one-dominance`'s area).** Stale: `lastRound: 30` in `packages/rules/src/balance.ts:36`, so Core games end at round 30 with `endCause: "last_round"`.
+- **"The board has no camera zoom buttons" (board notes of 2026-12-29).** Stale: `GameScreen.svelte:282-285` has zoom in/out/locate buttons.
+- **"The Banner draft diff mis-sends commands" (`web-actionbar-draft-diff-null`).** Re-confirmed cosmetic-only on `4dbc20a` (`ActionBar.svelte:140` still compares raw values; only the count badge can over-report, `confirmBanners` filters by owner).

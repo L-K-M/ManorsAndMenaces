@@ -1024,15 +1024,19 @@ can merge the tested head into main without a ready-for-review event. Use
 that route only after all CI checks pass and verify that PR #59 is then
 recorded as merged. This keeps the external review waived, not passed.
 
-## Twelve more islands and a new layout every game
+## Islands and a new layout every game
 
-Goal: the board should not look the same every game. New games now draw an
-island from thirteen (The Greenvale plus twelve generated ones, listed in
-`tools/islands.mjs`) and deal its land anew from the game seed: which
+Goal: the board should not look the same every game. New games draw an
+island from the original thirteen (The Greenvale plus twelve generated ones,
+listed in `tools/islands.mjs`) and deal its land anew from the game seed: which
 Resource each Region yields, the rich Regions, Region names (a name follows
-its Resource) and the Trading Posts (`packages/content/src/layout.ts`). Coast,
-Sites, Routes and landmarks stay as generated. The tutorial and saves from
-before this change keep The Greenvale exactly as published.
+its Resource) and the Trading Posts (`packages/content/src/layout.ts`). Two
+further published islands, The Crescent Lagoon and The Narrows, are explicit
+choices with different coast templates and place names; they stay out of the
+random pool so existing seeds keep their island. Coast, Sites, Routes and
+landmarks stay as generated.
+The tutorial and saves from before this change keep The Greenvale exactly as
+published.
 
 How the islands were chosen: seeds 1 to 300 through `generate-map.mjs`, then
 the island-shape, coastal-network and sea-ornament tests (which now run on
@@ -1047,13 +1051,17 @@ left with one motif or none, and an iron Region could miss its mine. The
 scatter now retries with smaller motifs (0.55–0.75, then 0.4–0.5 of full
 size) until every Region has two, and the mine tries anywhere in the Region
 and then smaller. These passes run only where a Region would fall short, so
-The Greenvale's published art is byte-identical. Across 100 layouts per
-island no Region is bare and every iron Region has its mine; at most 2 in 100
-layouts leave one Region with a single motif.
+The Greenvale's published art is byte-identical. The Crescent Lagoon and The
+Narrows opt into compact sizes (0.25–0.35, 0.15–0.20, 0.10–0.15 and 0.05–0.08)
+and a three-motif target for sparse Regions; this per-map option leaves the
+original thirteen on the existing two-motif fallback path.
 
-Open: the generated islands share The Greenvale's bay template (rotated per
-seed) and name tables, so their silhouettes rhyme; a wider set of coast
-shapes and island-specific names would be the next step.
+The original thirteen islands retain The Greenvale's bay template
+(rotated per seed) and shared name tables. The Crescent Lagoon adds a deep
+lagoon inlet and The Narrows adds a long island with a narrow waist; each has
+its own region-name table. Both use the classic islands' small-scale coast
+relief without losing their broad outlines. Their explicit-choice-only
+registration preserves all existing random seed draws.
 
 ## Readable card text and the card viewer
 

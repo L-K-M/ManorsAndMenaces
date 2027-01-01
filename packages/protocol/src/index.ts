@@ -215,7 +215,16 @@ export interface ApiErrorBody {
 }
 
 /** Why a player hears about a match they may not have open (spec §85). */
-export type NoticeKind = "your_turn" | "match_over";
+export type NoticeKind = "your_turn" | "match_over" | "quest_claimed";
+
+/**
+ * Whether a notice may also go out by turn email. Turn emails were agreed as
+ * turn emails, so Quest claims stay on the open app and Web Push (spec §85
+ * lists them without naming email); widen this if the operator wants them mailed.
+ */
+export function emailableNotice(kind: NoticeKind): boolean {
+  return kind !== "quest_claimed";
+}
 
 /**
  * A notice for one player: over their WebSocket while the app is open
@@ -328,6 +337,8 @@ export interface GiveawayResponse {
 export type ServerMessage =
   | { type: "hello"; userId: string }
   | { type: "match_update"; match: MatchView; events: GameEvent[] }
+  /** The match was deleted under its members (its lobby's creator left); stop showing it. */
+  | { type: "match_deleted"; matchId: string }
   | { type: "notice"; notice: MatchNotice }
   /**
    * Background connections only: the turns waiting for this player, sent once

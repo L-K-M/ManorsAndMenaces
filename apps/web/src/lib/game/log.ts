@@ -43,6 +43,11 @@ export function quipEntry(text: string, playerId: string): LogEntry {
   return { id: nextId++, text, playerId, kind: "quip" };
 }
 
+/** A plain Chronicle line, not from an engine event (e.g. a seat taken over). */
+export function infoEntry(text: string, playerId: string | null = null): LogEntry {
+  return { id: nextId++, text, playerId, kind: "info" };
+}
+
 export function nameOf(state: GameState, playerId: string | null | undefined): string {
   return (playerId && state.players[playerId]?.displayName) || "?";
 }
@@ -101,21 +106,113 @@ export function routeName(map: MapDefinition, routeId: string): string {
   return shared ? regionName(map, shared) : siteName(map, ends.a.id);
 }
 
+/**
+ * Short unique accessible names for every Site on a map (spec §52). A Site is
+ * named by its landmark, else by the shortest prefix of its sorted adjacent
+ * Region names that no other Site on the same map shares. Region names are
+ * joined with an en-dash ("Cragmoor–Starwell"), which reads as one place name
+ * in both Site and Route labels. Cached per map; the computation is O(n²·k)
+ * over n Sites with k Regions each, trivial for a board map.
+ */
+const shortSiteNameCache = new WeakMap<MapDefinition, ReadonlyMap<string, string>>();
+
+export function shortSiteNames(map: MapDefinition): ReadonlyMap<string, string> {
+  const cached = shortSiteNameCache.get(map);
+  if (cached) return cached;
+
+  const result = new Map<string, string>();
+  const nonLandmark = map.sites.filter((s) => !s.landmarkId);
+
+  // Landmark Sites are already unique by name.
+  for (const site of map.sites) {
+    if (site.landmarkId) result.set(site.id, t(`landmark.${site.landmarkId}`));
+  }
+
+  // Sorted Region names per non-landmark Site.
+  const regionNames = new Map<string, string[]>();
+  for (const site of nonLandmark) {
+    regionNames.set(site.id, site.adjacentRegionIds.map((id) => regionName(map, id)).sort());
+  }
+
+  // Every name a Site could produce at any prefix length, for collision checks.
+  const allCandidates = new Map<string, Set<string>>();
+  for (const site of nonLandmark) {
+    const names = regionNames.get(site.id)!;
+    const candidates = new Set<string>();
+    for (let len = 1; len <= names.length; len++) {
+      candidates.add(names.slice(0, len).join("–"));
+    }
+    allCandidates.set(site.id, candidates);
+  }
+
+  for (const site of nonLandmark) {
+    const names = regionNames.get(site.id)!;
+    let chosen: string | null = null;
+    for (let len = 1; len <= names.length; len++) {
+      const candidate = names.slice(0, len).join("–");
+      const collision = nonLandmark.some((other) => {
+        if (other.id === site.id) return false;
+        return allCandidates.get(other.id)!.has(candidate);
+      });
+      if (!collision) {
+        chosen = candidate;
+        break;
+      }
+    }
+    // Fallback: all Regions. Two Sites with identical Region sets would
+    // collide here; that is a map design bug, not a naming bug.
+    result.set(site.id, chosen ?? names.join("–"));
+  }
+
+  shortSiteNameCache.set(map, result);
+  return result;
+}
+
+/**
+ * A Site's short unique accessible name (spec §52): its landmark, else the
+ * shortest prefix of its sorted Region names that is unique on the map.
+ */
+export function siteAriaName(map: MapDefinition, siteId: string): string {
+  return shortSiteNames(map).get(siteId) ?? "?";
+}
+
+/**
+ * A Route's short unique accessible name: its kind and both end Sites' short
+ * names, so no two Routes on an island share a name. Used for board
+ * aria-labels.
+ */
+export function routeAriaName(map: MapDefinition, routeId: string): string {
+  const ends = routeEnds(map, routeId);
+  if (!ends) return "?";
+  const r = map.routes.find((x) => x.id === routeId);
+  const kind = t(`route.${r?.kind ?? "road"}`).toLowerCase();
+  const names = shortSiteNames(map);
+  return t("aria.route_from_to", {
+    kind,
+    a: names.get(ends.a.id) ?? "?",
+    b: names.get(ends.b.id) ?? "?",
+  });
+}
+
 export function placeName(map: MapDefinition, loc: MenaceLocation): string {
   switch (loc.kind) {
     case "region":
       return regionName(map, loc.regionId);
     case "route":
-      return `${routeKindName(map, loc.routeId)} ${loc.routeId.replace("route_", "#")}`;
-    case "site": {
-      const site = map.sites.find((s) => s.id === loc.siteId);
-      return site?.landmarkId ? t(`landmark.${site.landmarkId}`) : `site ${loc.siteId.replace("site_", "#")}`;
-    }
+      return t("place.route_by", { place: routeName(map, loc.routeId) });
+    case "site":
+      return siteName(map, loc.siteId);
   }
 }
 
 export function cardName(cardId: string): string {
   return t(`card.${cardDefIdOf(cardId)}.name`);
+}
+
+/** A list in words: "A", "A and B", "A, B and C". Shared by the Chronicle and the feed. */
+export function listText(parts: readonly string[]): string {
+  if (parts.length <= 1) return parts[0] ?? "";
+  return `${parts.slice(0, -1).join(", ")} ${t("list.and")} ${parts[parts.length - 1]}`;
 }
 
 function menaceName(state: GameState, menaceId: MenaceId): string {
@@ -145,18 +242,48 @@ const ATTACK_LOG = {
   siege_engines: "log.besieged",
 } as const;
 
+/** Events deliberately omitted from the Chronicle, with the reason for each omission. */
+export const SILENT_CHRONICLE_EVENT_REASONS = {
+  banner_created: "The holding and Banner assignment lines already describe the new Banner.",
+  banner_harvested: "Per-Banner yields are summarized by harvest_completed.",
+  card_resolved: "The preceding card_played line already names the card and its action.",
+  deck_reshuffled: "Deck contents and order are hidden; reshuffling is internal deck maintenance.",
+  game_started: "The first turn_started entry and the opening screen already mark the start.",
+  phase_changed: "Turn and action lines already communicate the phase change.",
+  prophecy_resolved: "The revealed Prophecy line is enough; the chosen deck order remains private.",
+  reaction_passed: "Reaction choices are private; public play and cancellation lines carry the action.",
+  reaction_requested: "The requested Counterspell identity is private to its holder.",
+  resource_gained: "Harvest and action summaries plus the visible purses already report the gain.",
+  resource_spent: "The action line and visible purses already report the payment.",
+  royal_writ_issued: "The resulting banner_displaced line names the issuer, owner and Region.",
+  setup_step: "Setup drafting is shown by the setup interface, not the in-game Chronicle.",
+  turn_ended: "The next turn_started entry already marks the handoff.",
+} as const satisfies Partial<Record<GameEvent["type"], string>>;
+
+type SilentChronicleEvent = Extract<GameEvent, { type: keyof typeof SILENT_CHRONICLE_EVENT_REASONS }>;
+
+function isSilentChronicleEvent(event: GameEvent): event is SilentChronicleEvent {
+  return Object.hasOwn(SILENT_CHRONICLE_EVENT_REASONS, event.type);
+}
+
 /** Format one batch of events into log entries. Consecutive details are merged. */
 export function formatEvents(events: GameEvent[], state: GameState, map: MapDefinition): LogEntry[] {
   const out: LogEntry[] = [];
   const push = (text: string, playerId: string | null, kind: LogEntry["kind"] = "info", raw?: GameEvent) =>
     out.push({ id: nextId++, text, playerId, kind, ...(raw ? { raw } : {}) });
-  let assigned: { playerId: string; count: number } | null = null;
-  const flushAssigned = () => {
-    if (assigned) push(t("log.banner_assigned", { name: nameOf(state, assigned.playerId), count: assigned.count }), assigned.playerId);
-    assigned = null;
+  const planted = new Map<string, { regions: string[]; home: number }>();
+  const flushPlanted = () => {
+    for (const [playerId, b] of planted) {
+      if (b.regions.length) {
+        const key = b.regions.length === 1 ? "log.banner_planted" : "log.banners_planted";
+        push(t(key, { name: nameOf(state, playerId), regions: listText(b.regions) }), playerId);
+      }
+      if (b.home) push(t(b.home === 1 ? "log.banner_home" : "log.banners_home", { name: nameOf(state, playerId), count: b.home }), playerId);
+    }
+    planted.clear();
   };
   for (const e of events) {
-    if (e.type !== "banner_assigned") flushAssigned();
+    if (e.type !== "banner_assigned") flushPlanted();
     switch (e.type) {
       case "turn_started":
         push(t("log.turn", { name: nameOf(state, e.playerId) }), e.playerId, "turn", e);
@@ -181,13 +308,13 @@ export function formatEvents(events: GameEvent[], state: GameState, map: MapDefi
       case "holding_upgraded":
         push(t("log.holding_upgraded", { name: nameOf(state, e.playerId) }), e.playerId, "important", e);
         break;
-      case "banner_assigned":
-        if (assigned && assigned.playerId === e.playerId) assigned.count += 1;
-        else {
-          flushAssigned();
-          assigned = { playerId: e.playerId, count: 1 };
-        }
+      case "banner_assigned": {
+        const b = planted.get(e.playerId) ?? { regions: [], home: 0 };
+        if (e.toRegionId) b.regions.push(regionName(map, e.toRegionId));
+        else b.home += 1;
+        planted.set(e.playerId, b);
         break;
+      }
       case "banner_displaced":
         push(
           t(e.cause === "royal_writ" ? "log.writ" : "log.wizard", {
@@ -238,7 +365,13 @@ export function formatEvents(events: GameEvent[], state: GameState, map: MapDefi
         break;
       case "market_traded":
         push(
-          t("log.market", { name: nameOf(state, e.playerId), amount: e.giveAmount, give: t(`resource.${e.give}`), receive: t(`resource.${e.receive}`) }),
+          t("log.market", {
+            name: nameOf(state, e.playerId),
+            amount: e.giveAmount,
+            give: t(`resource.${e.give}`),
+            receiveAmount: state.ruleset.market.receive,
+            receive: t(`resource.${e.receive}`),
+          }),
           e.playerId,
           "info",
           e,
@@ -270,7 +403,8 @@ export function formatEvents(events: GameEvent[], state: GameState, map: MapDefi
       case "effect_started":
         if (e.effect === "fog") push(t("log.fog", { name: nameOf(state, e.playerId) }), e.playerId, "info", e);
         else if (e.effect === "plague") {
-          push(t("log.plague", { name: nameOf(state, e.playerId), place: siteName(map, e.siteId), count: e.bannerIds.length }), e.playerId, "important", e);
+          const key = e.bannerIds.length === 1 ? "log.plague.one" : "log.plague";
+          push(t(key, { name: nameOf(state, e.playerId), place: siteName(map, e.siteId), count: e.bannerIds.length }), e.playerId, "important", e);
         }
         break;
       case "effect_expired":
@@ -381,11 +515,16 @@ export function formatEvents(events: GameEvent[], state: GameState, map: MapDefi
         else if (e.cause === "last_round") push(t("log.won_last_round", { name: nameOf(state, e.playerId), renown: e.renown }), e.playerId, "important", e);
         else push(t("log.won", { name: nameOf(state, e.playerId), renown: e.renown }), e.playerId, "important", e);
         break;
-      default:
+      default: {
+        if (!isSilentChronicleEvent(e)) {
+          const exhaustive: never = e;
+          void exhaustive;
+        }
         break;
+      }
     }
   }
-  flushAssigned();
+  flushPlanted();
   return out;
 }
 

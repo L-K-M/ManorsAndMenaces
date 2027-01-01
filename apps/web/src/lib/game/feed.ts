@@ -6,10 +6,10 @@ import type { MapDefinition } from "@manors-menaces/content";
 import { RESOURCE_TYPES, type GameEvent, type GameState, type MenaceLocation, type PlayerId, type ResourceType } from "@manors-menaces/rules";
 import { t } from "../i18n.js";
 import { regionPoint, type Point } from "./harvestFlights.js";
-import { cardName, nameOf, regionName, routeEnds, routeName, sharedRegionId, siteName, virtueName } from "./log.js";
+import { cardName, listText, nameOf, regionName, routeEnds, routeName, sharedRegionId, siteName, virtueName } from "./log.js";
 
-// Place names now live with the Chronicle's; kept importable from here.
-export { routeName, siteName };
+// Place names and list wording live with the Chronicle's; kept importable from here.
+export { routeName, siteName, listText };
 
 export interface FeedItem {
   /**
@@ -43,6 +43,44 @@ const ATTACK_FEED = {
   siege_engines: "feed.besieged",
 } as const;
 
+/** Events deliberately omitted from the action feed, with the reason for each omission. */
+export const SILENT_FEED_EVENT_REASONS = {
+  banner_created: "Holding and Banner assignment lines already describe the new Banner.",
+  banner_harvested: "Per-Banner yields are summarized by harvest_completed.",
+  card_discarded: "The face-up discard pile and hand UI already show discards; no toast is needed.",
+  card_resolved: "The preceding card_played line already names the card and its action.",
+  charge_kept: "The kept Charge and its goal are private to its holder.",
+  charges_drawn: "Drawn Charge identities are private; the holder's choice UI shows them.",
+  crowns_voice_turned: "The persistent Crown chip and Favour lines show the new virtue; no toast is needed.",
+  deck_reshuffled: "Deck contents and order are hidden; reshuffling is internal deck maintenance.",
+  effect_expired: "Effect endings are visible in harvests and board state; the Chronicle keeps the detailed line.",
+  game_started: "The opening screen and first turn status already mark the start.",
+  game_won: "The victory screen is the end-of-game announcement.",
+  harvest_skipped: "The harvest curtain and status line already explain a skipped harvest.",
+  hoard_changed: "The Dragon hoard is visible on its card and board token.",
+  phase_changed: "The action status already communicates the phase change.",
+  prophecy_resolved: "The chosen deck order remains private; no feed line is needed.",
+  prophecy_revealed: "Revealed card identities are private to the player studying the Prophecy.",
+  quest_expired: "The Quest panel already shows expiry and returns the Quest to the deck.",
+  quest_revealed: "The Quest panel already shows newly revealed Quests.",
+  reaction_passed: "Reaction choices are private; public play and cancellation lines carry the action.",
+  reaction_requested: "The requested Counterspell identity is private to its holder.",
+  resource_gained: "Harvest and action summaries plus the visible purses already report the gain.",
+  resource_spent: "The action line and visible purses already report the payment.",
+  royal_writ_issued: "The resulting banner_displaced line names the issuer, owner and Region.",
+  setup_step: "Setup drafting is shown by the setup interface, not the action feed.",
+  site_ruined: "The ruined Site remains visible on the board; the attack line describes the action.",
+  turn_ended: "The next turn status already marks the handoff.",
+  turn_started: "The turn status and screen-reader announcer already mark the new turn.",
+  warden_hired: "The Menace movement line and board token show the Warden's effect.",
+} as const satisfies Partial<Record<GameEvent["type"], string>>;
+
+type SilentFeedEvent = Extract<GameEvent, { type: keyof typeof SILENT_FEED_EVENT_REASONS }>;
+
+function isSilentFeedEvent(event: GameEvent): event is SilentFeedEvent {
+  return Object.hasOwn(SILENT_FEED_EVENT_REASONS, event.type);
+}
+
 /** The feed line for a Favour the Crown's Voice moved, told from the viewer's side (§129.10). */
 function favourFeedKey(e: Extract<GameEvent, { type: "favour_won" }>, viewerId: PlayerId | null): string {
   const purse = e.source === "purse";
@@ -53,11 +91,6 @@ function favourFeedKey(e: Extract<GameEvent, { type: "favour_won" }>, viewerId: 
 
 /** Fewer than this many unseen actions are left to the live toasts alone. */
 export const DIGEST_MIN_ITEMS = 4;
-
-export function listText(parts: readonly string[]): string {
-  if (parts.length <= 1) return parts[0] ?? "";
-  return `${parts.slice(0, -1).join(", ")} ${t("feed.and")} ${parts[parts.length - 1]}`;
-}
 
 function sitePoint(map: MapDefinition, siteId: string): Point | null {
   const s = map.sites.find((x) => x.id === siteId);
@@ -78,7 +111,7 @@ function locationPoint(map: MapDefinition, loc: MenaceLocation): Point | null {
 function locationName(map: MapDefinition, loc: MenaceLocation): string {
   if (loc.kind === "region") return regionName(map, loc.regionId);
   if (loc.kind === "site") return siteName(map, loc.siteId);
-  return t("feed.road_by", { place: routeName(map, loc.routeId) });
+  return t("place.route_by", { place: routeName(map, loc.routeId) });
 }
 
 /** Whether a Menace arriving here lands on the viewer's Banners or Holdings. */
@@ -194,7 +227,13 @@ export function feedItemsFor(events: readonly GameEvent[], state: GameState, map
       case "market_traded":
         add(
           e.playerId,
-          t("feed.market", { name: name(e.playerId), amount: e.giveAmount, give: t(`resource.${e.give}`), receive: t(`resource.${e.receive}`) }),
+          t("feed.market", {
+            name: name(e.playerId),
+            amount: e.giveAmount,
+            give: t(`resource.${e.give}`),
+            receiveAmount: state.ruleset.market.receive,
+            receive: t(`resource.${e.receive}`),
+          }),
           e.tradePostSiteId ? sitePoint(map, e.tradePostSiteId) : null,
         );
         break;
@@ -225,7 +264,7 @@ export function feedItemsFor(events: readonly GameEvent[], state: GameState, map
       case "hands_swapped": {
         const mine = e.opponentId === viewerId;
         const text = mine
-          ? t("feed.hands_swapped_you", { name: name(e.playerId), count: e.opponentHandSize })
+          ? t(e.opponentHandSize === 1 ? "feed.hands_swapped_you.one" : "feed.hands_swapped_you", { name: name(e.playerId), count: e.opponentHandSize })
           : t("feed.hands_swapped", { name: name(e.playerId), opponent: name(e.opponentId) });
         add(e.playerId, text, null, mine);
         break;
@@ -281,7 +320,10 @@ export function feedItemsFor(events: readonly GameEvent[], state: GameState, map
         if (e.effect !== "plague") break;
         const yours = e.bannerIds.filter((id) => state.banners[id]?.ownerId === viewerId).length;
         const params = { name: name(e.playerId), place: siteName(map, e.siteId) };
-        const text = yours > 0 ? t("feed.plague_you", { ...params, count: yours }) : t("feed.plague", { ...params, count: e.bannerIds.length });
+        const text =
+          yours > 0
+            ? t("feed.plague_you", { ...params, count: yours })
+            : t(e.bannerIds.length === 1 ? "feed.plague.one" : "feed.plague", { ...params, count: e.bannerIds.length });
         add(e.playerId, text, sitePoint(map, e.siteId), yours > 0);
         break;
       }
@@ -335,8 +377,13 @@ export function feedItemsFor(events: readonly GameEvent[], state: GameState, map
         }
         break;
       }
-      default:
+      default: {
+        if (!isSilentFeedEvent(e)) {
+          const exhaustive: never = e;
+          void exhaustive;
+        }
         break;
+      }
     }
   }
   flushBanners();
@@ -368,13 +415,23 @@ export interface FeedBatch {
   seenBy: ReadonlySet<PlayerId>;
 }
 
+export interface AwayDigest {
+  items: FeedItem[];
+  /**
+   * Whether anything listed happened out of the viewer's sight (behind the
+   * hot-seat curtain, while this device showed another match). False when
+   * they watched it all and the digest only sums up a busy round.
+   */
+  missed: boolean;
+}
+
 /**
- * "What happened while you were away": the other players' actions since
- * `sinceSeq`, as `viewerId` should read them. Null when the live toasts
- * already told the viewer enough: fewer than DIGEST_MIN_ITEMS actions, all
- * of which they watched happen.
+ * The other players' actions since `sinceSeq`, as `viewerId` should read
+ * them: a catch-up after an absence, or the recap of a turn with many moves.
+ * Null when the live toasts already told the viewer enough: fewer than
+ * DIGEST_MIN_ITEMS actions, all of which they watched happen.
  */
-export function awayDigest(batches: readonly FeedBatch[], map: MapDefinition, viewerId: PlayerId, sinceSeq: number): FeedItem[] | null {
+export function awayDigest(batches: readonly FeedBatch[], map: MapDefinition, viewerId: PlayerId, sinceSeq: number): AwayDigest | null {
   let missed = false;
   const items: FeedItem[] = [];
   for (const b of batches) {
@@ -384,5 +441,5 @@ export function awayDigest(batches: readonly FeedBatch[], map: MapDefinition, vi
     items.push(...told);
   }
   if (!items.length) return null;
-  return missed || items.length >= DIGEST_MIN_ITEMS ? items : null;
+  return missed || items.length >= DIGEST_MIN_ITEMS ? { items, missed } : null;
 }

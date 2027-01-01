@@ -19,6 +19,7 @@
 const MANIFEST = self.__PRECACHE_MANIFEST__;
 
 const INDEX_URL = new URL("./index.html", self.location.href).href;
+const NAVIGATION_TIMEOUT_MS = 4000;
 const PRECACHE = new Set(MANIFEST.urls.map((url) => new URL(url, self.location.href).href));
 
 self.addEventListener("install", (event) => {
@@ -56,7 +57,7 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin || url.pathname.includes("/api/")) return;
 
   if (request.mode === "navigate") {
-    event.respondWith(fetch(request).catch((error) => fromCache(INDEX_URL).then((cached) => cached ?? Promise.reject(error))));
+    event.respondWith(networkFirstNavigation(request));
     return;
   }
   const file = url.origin + url.pathname;
@@ -90,6 +91,29 @@ self.addEventListener("notificationclick", (event) => {
     }),
   );
 });
+
+async function networkFirstNavigation(request) {
+  let timeout;
+  let network;
+  try {
+    network = fetch(request);
+    return await Promise.race([
+      network,
+      new Promise((_, reject) => {
+        timeout = setTimeout(() => reject(new Error("Navigation timed out")), NAVIGATION_TIMEOUT_MS);
+      }),
+    ]);
+  } catch (error) {
+    const cached = await fromCache(INDEX_URL);
+    if (cached) return cached;
+    // The request may still be running after the timeout. Keep waiting for it
+    // when there is no cached page to offer instead of discarding the response.
+    if (network) return network;
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 function fromCache(url) {
   return caches.open(MANIFEST.cacheName).then((cache) => cache.match(url));

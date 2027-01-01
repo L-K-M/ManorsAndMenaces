@@ -63,6 +63,46 @@ describe("card definitions (§19, §39)", () => {
     }
     expect(content.cards.filter((c) => c.setAside).map((c) => c.id)).toEqual(["ragnarok"]);
   });
+  it("tell what happens to a burned Holding's Banners, as the engine does", () => {
+    // The engine destroys a burned Manor's Banners with it (burnManor ->
+    // removeHolding -> removeBanner; a rebuilt Manor gets a fresh Banner at
+    // home) and removes one Banner when a Stronghold is knocked back to a
+    // Manor (reduceStronghold). packages/rules/test/new-cards.test.ts proves
+    // both, and spec §19.15/§19.24/§19.26 say "burns down with its Banner".
+    // Every card that burns or reduces a Holding must say so in its rules
+    // text, or players learn the loss only after it happens.
+    for (const id of ["dragons_landing", "raiders", "siege_fireball"] as const) {
+      expect(EN[`card.${id}.rules`], `${id} rules text never mentions the Banner loss`).toMatch(/banner/i);
+    }
+    // The confirmation dialog is the last thing a player reads before the
+    // card resolves (CONFIRMED_CARDS in the web ui store): every confirmation
+    // text of a card that destroys or reduces a Holding must say so too.
+    // Dragons Landing -> target.landing, Siege Fireball -> target.fireball;
+    // Ragnarök and The Plague confirm too but destroy no Holding.
+    for (const key of ["target.landing", "target.fireball"] as const) {
+      expect(EN[key], `${key} never mentions the Banner loss`).toMatch(/banner/i);
+    }
+    // The Chronicle and feed sentences for the same events carry the loss as
+    // well (log.* / feed.* asserted exactly in apps/web/test).
+    for (const key of [
+      "log.holding_destroyed",
+      "log.raided",
+      "log.fireballed",
+      "log.besieged",
+      "feed.dragon_burned",
+      "feed.dragon_burned_you",
+      "feed.dragon_reduced",
+      "feed.dragon_reduced_you",
+      "feed.raided",
+      "feed.raided_you",
+      "feed.fireballed",
+      "feed.fireballed_you",
+      "feed.besieged",
+      "feed.besieged_you",
+    ] as const) {
+      expect(EN[key], `${key} never mentions the Banner loss`).toMatch(/banner/i);
+    }
+  });
 });
 
 describe("standard decks by player count", () => {
@@ -212,6 +252,19 @@ describe("other text keys", () => {
     // help and tutorial text may not.
     const offenders = Object.entries(EN).filter(([key, text]) => key !== "route.road" && !/\.(name|flavor|motto)$/.test(key) && /\broads?\b/i.test(text));
     expect(offenders).toEqual([]);
+  });
+  it("explain the Warden's guard and what Buy Card does in the tool help texts", () => {
+    // hireWarden sets guardedBy: until the start of the hirer's next turn no
+    // rival may hire a Warden to move that Menace, while cards still can
+    // (§26.1). The Warden's help text must say so, and every action-bar tool
+    // needs a real help text (Buy Card once borrowed cost.card, which made
+    // its tooltip repeat the price and explain nothing).
+    expect(EN["help.warden"], "help.warden never mentions the guard").toMatch(/guard/i);
+    for (const key of ["help.route", "help.manor", "help.stronghold", "help.market", "help.writ", "help.warden", "help.card"]) expectKey(key);
+    // The refusal a rival sees when tapping a guarded Menace must say what
+    // gets past the guard, for every card (§26.1), not just imply it.
+    expect(EN["error.MENACE_GUARDED"], "the guard refusal never says cards can still move it").toMatch(/cards can still move/i);
+    expectKey("inspect.menace_guarded");
   });
 });
 

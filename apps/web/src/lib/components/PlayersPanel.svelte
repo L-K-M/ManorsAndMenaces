@@ -25,10 +25,30 @@
   import RivalPortrait from "./RivalPortrait.svelte";
   import CardViewer from "./CardViewer.svelte";
   import { ui } from "../stores/ui.svelte.js";
+  import { animationScale } from "../stores/settings.svelte.js";
 
   let { session }: { session: GameSession } = $props();
   const gs = $derived(session.draft);
   const actor = $derived(currentActor(gs));
+  const dur = $derived(animationScale());
+
+  // Pin the viewer's card first only when one person watches this screen:
+  // online play (each client has its own viewer) or a single human against
+  // computers. In hot-seat the viewer changes at every hand-over and is null
+  // behind the curtain, so pinning would shuffle the cards each turn and
+  // "You" would mean somebody else.
+  const singleViewer = $derived(
+    session.transport.kind === "online" ||
+    session.seats.filter((s) => s.kind === "human").length === 1
+  );
+
+  // Turn-order position per player, shown as a small number when the list is
+  // pinned (the list order no longer shows turn order).
+  const turnPosition = $derived.by(() => {
+    const map = new Map<string, number>();
+    gs.turnOrder.forEach((pid, i) => map.set(pid, i + 1));
+    return map;
+  });
 
   /** Notes that cost a rival part of their Harvest; a Druid's Blessing is a bonus, not a warning. */
   const LOSS_NOTES: ReadonlySet<HarvestNote> = new Set(["blocked_by_troll", "sick", "converted_by_witch", "taken_by_dragon"]);
@@ -51,36 +71,46 @@
   // Cards on the table are public: any of them opens in the card viewer,
   // which touch screens can reach where a tooltip cannot.
   let viewing: CardDefId | null = $state(null);
+
+  // The viewer's own card first, so "you" is always at the top of the panel.
+  // Only when a single person watches; in hot-seat the list stays in turn order.
+  const orderedPlayers = $derived.by(() => {
+    const order = [...gs.turnOrder];
+    const viewer = session.viewerId;
+    if (singleViewer && viewer && order.includes(viewer)) {
+      order.splice(order.indexOf(viewer), 1);
+      order.unshift(viewer);
+    }
+    return order;
+  });
 </script>
 
-<section class="players" aria-label={t("ui.players")}>
-  {#each setAside as id (id)}
-    {@const text = t("players.set_aside", { card: t(`card.${id}.name`) })}
-    <button class="aside" aria-haspopup="dialog" aria-label="{text} {t(`card.${id}.rules`)}" onclick={() => (viewing = id)}>
-      <ToolIcon name="sparkle" size={12} />
-      {text}
-    </button>
-  {/each}
-  {#each foretold as id (id)}
-    {@const text = t("players.foretold", { card: t(`card.${id}.name`) })}
-    <button class="omen" aria-haspopup="dialog" aria-label="{text} {t(`card.${id}.rules`)}" onclick={() => (viewing = id)}>
-      <ToolIcon name="sparkle" size={14} />
-      {text}
-    </button>
-  {/each}
-  {#each gs.turnOrder as pid (pid)}
+<section class="players" aria-label={t("ui.players")} style="--dur: {dur}">
+  {#each orderedPlayers as pid (pid)}
     {@const p = gs.players[pid]}
     {@const seat = session.seat(pid)}
     {@const theme = PLAYER_THEMES[seat?.color ?? 0] ?? PLAYER_THEMES[0]!}
     {@const rival = seatRival(seat)}
     {@const quip = quipFor(pid)}
     {@const renown = getRenown(session.ctx, gs, pid)}
+    {@const isYou = singleViewer && pid === session.viewerId}
+    {@const youLabel = t("ui.you")}
+    {@const showYouTag = isYou && p?.displayName !== youLabel}
     {#if p}
-      <article class="player" class:active={actor === pid} data-player-target={pid} style="--pc: {theme.color}; --pl: {theme.light}">
+      {@const manors = getPlayerHoldings(gs, pid).filter((h) => h.type === "manor").length}
+      {@const strongholds = getPlayerHoldings(gs, pid).filter((h) => h.type === "stronghold").length}
+      <article class="player" class:active={actor === pid} class:you={isYou} aria-current={actor === pid ? "true" : undefined} data-player-target={pid} style="--pc: {theme.color}; --pl: {theme.light}">
         <header>
           {#if rival}<RivalPortrait portrait={rival.portrait} {theme} size={46} title={t("ui.rival_portrait", { name: t(rival.nameKey), title: t(rival.titleKey), motto: t(rival.mottoKey) })} />
           {:else}<svg width="22" height="22" viewBox="-11 -11 22 22" aria-hidden="true"><path d={emblemPath(theme.shape, 8)} fill={theme.color} stroke={theme.dark} stroke-width="1.5" /></svg>{/if}
-          <strong>{p.displayName}</strong>
+          <div class="name-row">
+            <strong>{p.displayName}</strong>
+            {#if singleViewer}
+              {@const pos = turnPosition.get(pid) ?? 0}
+              <span class="turn-pos" role="img" aria-label={t("ui.turn_position", { n: pos })} title={t("ui.turn_position", { n: pos })}>{pos}</span>
+            {/if}
+          </div>
+          {#if showYouTag}<span class="tag you-tag">{youLabel}</span>{/if}
           {#if seat?.kind === "ai"}<span class="tag">{t("ui.ai_seat", { level: t(`ui.${seat.aiLevel ?? "normal"}`) })}</span>{/if}
           {#if session.transport.kind === "online" && seat?.kind === "human"}
             <span class="presence" class:on={session.presence[pid]} title={session.presence[pid] ? t("ui.online") : t("ui.offline")}>
@@ -97,6 +127,12 @@
             <span class="crown" aria-hidden="true"><ToolIcon name="crown" size={15} /></span>{renown}<small>/{gs.ruleset.targetRenown}</small>
           </button>
         </header>
+        <!-- Visual duplicate of the renown button above, which already announces
+             "{name}: {renown} of {target} Renown" plus the details action. An
+             accessible bar would read the Renown value twice. -->
+        <div class="renown-bar" aria-hidden="true">
+          <span style="width: {Math.min(100, (100 * renown) / gs.ruleset.targetRenown)}%"></span>
+        </div>
         {#if quip}<div class="quip"><QuipBubble text={quip.text} {theme} /></div>{/if}
         <div class="res" aria-label={t("ui.resources")}>
           <ResourcePurse {session} playerId={pid} />
@@ -125,10 +161,10 @@
           </div>
         {/if}
         <div class="meta">
-          <span>{getPlayerHoldings(gs, pid).filter((h) => h.type === "manor").length} {t("holding.manor")}</span>
-          <span>{getPlayerHoldings(gs, pid).filter((h) => h.type === "stronghold").length} {t("holding.stronghold")}</span>
-          <span>{t("ui.routes_count", { count: p.routeIds.length })}</span>
-          {#if gs.ruleset.enableCards}<span>{t("ui.cards_count", { count: p.hand.length })}</span>{/if}
+          <span>{t(manors === 1 ? "ui.manors_count.one" : "ui.manors_count", { count: manors })}</span>
+          <span>{t(strongholds === 1 ? "ui.strongholds_count.one" : "ui.strongholds_count", { count: strongholds })}</span>
+          <span>{t(p.routeIds.length === 1 ? "ui.routes_count.one" : "ui.routes_count", { count: p.routeIds.length })}</span>
+          {#if gs.ruleset.enableCards}<span>{t(p.hand.length === 1 ? "ui.cards_count.one" : "ui.cards_count", { count: p.hand.length })}</span>{/if}
         </div>
         {#if p.sealedCharge || p.revealedChargeIds?.length}
           <!-- Sealed Charges (§27A): that a Charge is held is public, not which; revealed ones are public. -->
@@ -162,6 +198,23 @@
         {/if}
       </article>
     {/if}
+  {/each}
+  <!-- The set-aside card and the omen (§19.13) follow the cards: the wide
+       side panel has barely room for a table, and the omen is news the feed
+       and the Chronicle carry as well. The other layouts list them first. -->
+  {#each setAside as id (id)}
+    {@const text = t("players.set_aside", { card: t(`card.${id}.name`) })}
+    <button class="aside" aria-haspopup="dialog" aria-label="{text} {t(`card.${id}.rules`)}" onclick={() => (viewing = id)}>
+      <ToolIcon name="sparkle" size={12} />
+      {text}
+    </button>
+  {/each}
+  {#each foretold as id (id)}
+    {@const text = t("players.foretold", { card: t(`card.${id}.name`) })}
+    <button class="omen" aria-haspopup="dialog" aria-label="{text} {t(`card.${id}.rules`)}" onclick={() => (viewing = id)}>
+      <ToolIcon name="sparkle" size={14} />
+      {text}
+    </button>
   {/each}
   {#if viewing}<CardViewer def={session.ctx.cardOf(viewing)} onclose={() => (viewing = null)} />{/if}
 </section>
@@ -199,10 +252,33 @@
     grid-column: 1;
     grid-row: 1 / span 2;
   }
-  header strong {
+  .name-row {
     grid-column: 2;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+  .name-row strong {
     font-family: var(--font-display);
     font-size: 1.1rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .turn-pos {
+    flex-shrink: 0;
+    display: inline-grid;
+    place-items: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 50%;
+    background: #0001;
+    border: 1px solid #8a765044;
+    font-size: 0.68rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-soft, #5a4a32);
   }
   .tag {
     grid-column: 2;
@@ -211,6 +287,26 @@
     background: #0001;
     border-radius: 4px;
     padding: 0 0.3rem;
+  }
+  .you-tag {
+    background: var(--accent);
+    color: #fff;
+    font-weight: 700;
+  }
+  .renown-bar {
+    height: 6px;
+    margin-top: 0.35rem;
+    background: #0001;
+    border-radius: 3px;
+    overflow: hidden;
+    border: 1px solid #8a765044;
+  }
+  .renown-bar span {
+    display: block;
+    height: 100%;
+    background: var(--pc);
+    border-radius: 3px;
+    transition: width calc(var(--dur, 1) * 300ms);
   }
   .presence {
     grid-column: 2;
@@ -382,5 +478,68 @@
     border-style: dashed;
     background: var(--paper);
     cursor: help;
+  }
+
+  /* Rail and sheet panels slide over most of the screen and list the notes
+     first, as before. */
+  :global(.game:not([data-layout="wide"])) .players > .omen,
+  :global(.game:not([data-layout="wide"])) .players > .aside {
+    order: -1;
+  }
+
+  /* Wide layout: the side panel is only as tall as the board (about 460 px
+     below the tabs at 900 px), so the cards are packed for a table to fit
+     whole: three players at 900 px, four at 1080 px. Rail and sheet panels
+     slide over most of the screen and keep the roomier cards. */
+  :global(.game[data-layout="wide"]) .players {
+    gap: 0.35rem;
+  }
+  /* The notes are as low as a line of text; as with the Renown button, the
+     hit area of each reaches beyond, to a touch target's size. */
+  :global(.game[data-layout="wide"]) .players > .omen,
+  :global(.game[data-layout="wide"]) .players > .aside {
+    position: relative;
+    min-height: 32px;
+    margin-top: 0.1rem;
+  }
+  :global(.game[data-layout="wide"]) .players > .omen::after,
+  :global(.game[data-layout="wide"]) .players > .aside::after {
+    content: "";
+    position: absolute;
+    inset: -6px 0;
+  }
+  :global(.game[data-layout="wide"]) .player {
+    /* #163's meta row (manors/strongholds/routes/cards) added height; keep the
+       tighter padding so a table still fits without scrolling. */
+    padding: 0.35rem 0.7rem;
+  }
+  :global(.game[data-layout="wide"]) header :global(.portrait) {
+    width: 38px;
+    height: 38px;
+  }
+  /* The Renown button is as tall as the portrait rather than the 44 px a
+     touch target wants; its hit area reaches past that, so a tablet keeps
+     the target while the card loses the height. */
+  :global(.game[data-layout="wide"]) .renown {
+    position: relative;
+    min-height: 38px;
+  }
+  :global(.game[data-layout="wide"]) .renown::after {
+    content: "";
+    position: absolute;
+    inset: -4px -2px;
+  }
+  :global(.game[data-layout="wide"]) .quip {
+    margin: 0.35rem 0 0.2rem;
+  }
+  :global(.game[data-layout="wide"]) .res {
+    margin-top: 0.3rem;
+    padding: 0.1rem 0;
+  }
+  :global(.game[data-layout="wide"]) .next {
+    margin-top: 0.15rem;
+  }
+  :global(.game[data-layout="wide"]) .meta {
+    margin-top: 0.1rem;
   }
 </style>

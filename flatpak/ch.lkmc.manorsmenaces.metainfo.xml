@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata for software centers. scripts/build-flatpak.sh fills in
+     the version and the date and adds the file to the Flatpak. -->
+<component type="desktop-application">
+  <id>ch.lkmc.manorsmenaces</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Unlicense</project_license>
+  <name>Manors &amp; Menaces</name>
+  <summary>Build a fantasy realm and upset your rivals</summary>
+  <description>
+    <p>
+      Manors &amp; Menaces is a turn-based board game for two to four
+      players. Build roads and manors, plant banners to choose what you
+      will harvest next turn, and send trolls and dragons to the others.
+    </p>
+    <p>
+      Play against the computer, take turns on one screen, or join a
+      private match on a server that you or a friend runs.
+    </p>
+  </description>
+  <developer id="ch.lkmc">
+    <name>L-K-M</name>
+  </developer>
+  <categories>
+    <category>Game</category>
+    <category>BoardGame</category>
+  </categories>
+  <url type="homepage">https://github.com/L-K-M/ManorsAndMenaces</url>
+  <url type="bugtracker">https://github.com/L-K-M/ManorsAndMenaces/issues</url>
+  <launchable type="desktop-id">ch.lkmc.manorsmenaces.desktop</launchable>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

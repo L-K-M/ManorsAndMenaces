@@ -58,6 +58,8 @@ export interface MapDefinition {
   name: string;
   width: number;
   height: number;
+  /** Optional smaller motif fallback for dense new coast templates. */
+  terrainFallback?: "compact";
   coastline: string;
   sites: SiteDefinition[];
   routes: RouteDefinition[];

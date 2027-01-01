@@ -12,16 +12,30 @@ export function rivalName(rival: RivalDefinition): string {
 }
 
 /**
- * The first rival id, in roster order starting at `from` and wrapping, that
- * is not in `taken`; undefined when every rival is taken.
+ * Names compare as the duplicate-name check compares them: trimmed and in
+ * lower case. A stored "grum" must still keep the rival Grum out of the
+ * automatic line-up, or the check would block Begin for a clash nobody typed.
  */
-export function freeRival(taken: Iterable<string | undefined>, from = 0): string | undefined {
+function normalizeName(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+/**
+ * The first rival id, in roster order starting at `from` and wrapping, that
+ * is not in `taken` and whose name is not `avoidName`; undefined when every
+ * rival is taken or avoided. Avoiding a name keeps the automatic line-up from
+ * seating a rival whose name matches the player's own, which the duplicate-
+ * name check would reject. The comparison is trimmed and case-insensitive,
+ * matching how the duplicate-name check compares.
+ */
+export function freeRival(taken: Iterable<string | undefined>, from = 0, avoidName = ""): string | undefined {
   const used = new Set(taken);
+  const avoid = normalizeName(avoidName);
   const n = RIVALS.length;
   const start = ((from % n) + n) % n;
   for (let i = 0; i < n; i++) {
     const r = RIVALS[(start + i) % n];
-    if (r && !used.has(r.id)) return r.id;
+    if (r && !used.has(r.id) && normalizeName(rivalName(r)) !== avoid) return r.id;
   }
   return undefined;
 }
@@ -29,13 +43,14 @@ export function freeRival(taken: Iterable<string | undefined>, from = 0): string
 /**
  * Distinct rivals for the AI seats, taken in roster order from `offset` so
  * that a random offset gives each new game a different line-up. Human seats
- * get undefined.
+ * get undefined. `avoidName` skips rivals whose name matches it (the player's
+ * own name, so the line-up never duplicates it).
  */
-export function assignRivals(kinds: readonly SeatKind[], offset = 0): (string | undefined)[] {
+export function assignRivals(kinds: readonly SeatKind[], offset = 0, avoidName = ""): (string | undefined)[] {
   const taken: string[] = [];
   return kinds.map((kind) => {
     if (kind !== "ai") return undefined;
-    const id = freeRival(taken, offset + taken.length);
+    const id = freeRival(taken, offset + taken.length, avoidName);
     if (id) taken.push(id);
     return id;
   });

@@ -1,6 +1,24 @@
 # Changelog
 
-## Unreleased
+## 0.4.2 - 2026-12-28
+
+- The Flatpak shows a desktop notification when it is your turn or an online
+  match is over while its window is hidden. Its sandbox held them back.
+- The README says how to install each Linux package.
+
+## 0.4.1 - 2026-12-28
+
+0.4.0 was tagged but never published, because a check of its Windows installer
+failed. This release has everything listed there.
+
+- The AppImage starts on distributions with a recent Mesa, such as Fedora 45.
+  An old Wayland library inside it left the window empty there.
+
+## 0.4.0 - 2026-12-27
+
+- The Flatpak can reach a game server, so online matches work in it. It also
+  carries its description and version, so software centers and `flatpak list`
+  show them.
 
 - Giveaway puzzle keys (GIVEAWAY_KEY): a website game can now gate its
   invite prizes on a puzzle answer that never ships with the site. The
@@ -36,6 +54,8 @@
   43/33/24% to 33/35/33% (3 players) and 54/46% to 50/50% (2 players);
   four seats needed nothing.
   Saved games and running matches keep the rules they started with.
+
+## 0.3.0 and earlier
 
 - Competitive turn-based fantasy strategy board game for 2–4 players: roads,
   manors, Banners (no production dice), Royal Writs, Wardens, knights,

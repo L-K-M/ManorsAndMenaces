@@ -85,3 +85,13 @@ export function aiPaceDelayMs(pace: AiPace, animationScale: number): number {
   const beat = VISIBLE_BEAT_MS * animationScale;
   return Math.round(pace === AiPace.Visible ? beat : beat / 2);
 }
+
+/**
+ * Whether a batch of events ends fast-forwarding computer turns: only a
+ * human seat's own turn starting does. A reaction window or another decision
+ * in the middle of a rival's turn emits no turn_started for the reactor, so
+ * it keeps the skipping going until the human is actually up.
+ */
+export function endsFastForward(events: readonly GameEvent[], isHuman: (playerId: PlayerId) => boolean): boolean {
+  return events.some((e) => e.type === "turn_started" && isHuman(e.playerId));
+}

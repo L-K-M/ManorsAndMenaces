@@ -18,7 +18,7 @@ else
 fi
 
 echo "==> Rebuilding and restarting"
-# --pull fetches the current node:22-slim base image. Without it the build
+# --pull fetches the current Node base image. Without it the build
 # keeps reusing the one already on this machine, so Node and Debian
 # security fixes never arrive.
 docker compose build --pull

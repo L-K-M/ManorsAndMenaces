@@ -99,6 +99,69 @@ jobs:
         run: mkdir -p apps/web/dist && echo '<!doctype html>' > apps/web/dist/index.html
       - run: cargo check --manifest-path src-tauri/Cargo.toml --locked
 
+  # The Linux packages a release attaches, built on the release's Ubuntu
+  # version so they run on older distributions too.
+  linux-bundles:
+    name: Linux deb and rpm
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm tauri build --bundles deb,rpm --ci
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-bundles
+          path: |
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/rpm/*.rpm
+          if-no-files-found: error
+          retention-days: 7
+
+  linux-packages:
+    name: Linux rpm check and Flatpak
+    needs: linux-bundles
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-bundles
+          path: bundles
+      - name: Install the .rpm on Fedora and openSUSE
+        run: scripts/test-rpm.sh bundles/rpm/*.rpm
+      - name: Install Flatpak tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder elfutils xvfb xauth xdotool dbus
+          # Ubuntu 24.04 denies the unprivileged user namespaces bubblewrap
+          # (flatpak's sandbox helper) builds in.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Build the Flatpak
+        run: scripts/build-flatpak.sh bundles/deb/*.deb
+      - name: Start the Flatpak
+        run: scripts/test-flatpak.sh dist/*.flatpak ch.lkmc.manorsmenaces
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-flatpak
+          path: dist/*.flatpak
+          if-no-files-found: error
+          retention-days: 7
+
   tauri-notices:
     name: Third-party notices of the Tauri apps
     runs-on: ubuntu-24.04

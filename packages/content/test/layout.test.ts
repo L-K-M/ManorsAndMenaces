@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ResourceType } from "@manors-menaces/rules";
 import {
   GREENVALE_MAP,
+  DRAW_ISLANDS,
   ISLANDS,
   LEGACY_GREENVALE_MAP,
   drawLayout,
@@ -18,6 +19,21 @@ import {
 // Trading Posts stand. The island itself, its Routes and landmarks stay put.
 
 const LAYOUTS = 60;
+const ORIGINAL_DRAW_IDS = [
+  "greenvale-coastal-v2",
+  "ashmere",
+  "brightwater",
+  "dunmarrow",
+  "emberreach",
+  "hollowmere",
+  "kingsbarrow",
+  "mistholm",
+  "ravensholt",
+  "silverfen",
+  "stagmoor",
+  "thornwold",
+  "wyrmsend",
+] as const;
 
 function neighbourPairs(map: MapDefinition): [string, string][] {
   const pairs = new Set<string>();
@@ -202,12 +218,16 @@ describe("a new game's map", () => {
     const id = mapIdForNewGame("seed-1");
     expect(mapIdForNewGame("seed-1")).toBe(id);
     expect(mapById(id)).toBeDefined();
-    expect(ISLANDS.map((i) => i.id)).toContain(parseMapId(id)?.islandId);
+    expect(DRAW_ISLANDS.map((i) => i.id)).toContain(parseMapId(id)?.islandId);
   });
 
-  it("uses every island and many layouts across seeds", () => {
-    const ids = Array.from({ length: 40 * ISLANDS.length }, (_, i) => mapIdForNewGame(`seed-${i}`));
-    expect(new Set(ids.map((id) => parseMapId(id)?.islandId)).size).toBe(ISLANDS.length);
+  it("keeps the original random-draw pool stable", () => {
+    expect(DRAW_ISLANDS.map((i) => i.id)).toEqual(ORIGINAL_DRAW_IDS);
+  });
+
+  it("uses every original draw island and many layouts across seeds", () => {
+    const ids = Array.from({ length: 40 * DRAW_ISLANDS.length }, (_, i) => mapIdForNewGame(`seed-${i}`));
+    expect(new Set(ids.map((id) => parseMapId(id)?.islandId))).toEqual(new Set(DRAW_ISLANDS.map((i) => i.id)));
     expect(new Set(ids).size).toBe(ids.length);
   });
 

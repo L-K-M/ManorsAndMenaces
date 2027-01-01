@@ -22,6 +22,14 @@
   const docked = $derived(layout === "wide");
   const viewer = $derived(session.viewerId);
   const hand = $derived(viewer ? (session.draft.players[viewer]?.hand ?? []) : []);
+  // With one human at the device the hand is always theirs: "Your hand"
+  // reads better than "Alice's hand" and avoids "You's hand" for the
+  // default name. With several humans (hot-seat) the name stays, because
+  // the hand changes at every hand-over.
+  const singleHuman = $derived(
+    session.transport.kind === "online" ||
+    session.seats.filter((s) => s.kind === "human").length === 1,
+  );
   let discardSel: string[] = $state([]);
   // With no viewer (hot-seat AI turn or curtain) no hand is shown at all.
   const hiddenNote = $derived.by(() => {
@@ -152,7 +160,7 @@
   <section class="hand" class:docked aria-label={t("ui.your_hand")}>
     <div class="head">
       <h3>
-        {viewer ? t("ui.players_hand", { name: session.draft.players[viewer]?.displayName ?? "" }) : t("ui.hand")}
+        {viewer ? (singleHuman ? t("ui.your_hand") : t("ui.players_hand", { name: session.draft.players[viewer]?.displayName ?? "" })) : t("ui.hand")}
         {#if viewer}<small>({hand.length}/{session.draft.ruleset.handLimit})</small>{/if}
       </h3>
       {#if session.draft.status === "playing" && (session.draft.ruleset.cardDrawEveryRounds ?? 0) > 0}

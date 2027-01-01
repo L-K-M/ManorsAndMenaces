@@ -65,6 +65,37 @@ async function toBannerPhase(page: Page) {
   await page.getByRole("button", { name: /Assign Banners →/ }).click({ timeout: 20_000 });
 }
 
+test("the match list warns the creator before deleting a lobby", async ({ browser }) => {
+  const alice = await player(browser, "Alice");
+  await alice.getByRole("button", { name: /Create/ }).click();
+  await alice.getByRole("button", { name: "Back to lobby" }).click();
+  await alice.getByRole("button", { name: "Leave match" }).click();
+  await expect(alice.getByText(/deleted for everyone/)).toBeVisible();
+  await alice.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(alice.getByRole("button", { name: "Leave match" })).toBeVisible();
+});
+
+test("filling seats opens the started match only once", async ({ browser }) => {
+  const alice = await player(browser, "Alice");
+  await alice.getByRole("button", { name: /Create/ }).click();
+  await expect(alice.locator(".code")).toBeVisible();
+  let histories = 0;
+  alice.on("request", (req) => {
+    if (req.url().endsWith("/history") && req.method() === "GET") histories++;
+  });
+  await alice.route("**/fill-ai", async (route) => {
+    const response = await route.fetch();
+    // The socket announces the start before the POST response arrives.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.fulfill({ response });
+  });
+  const filled = alice.waitForResponse("**/fill-ai");
+  await alice.getByRole("button", { name: "Fill with computer players" }).click();
+  await filled;
+  await expect(alice.locator(".board")).toBeVisible();
+  expect(histories).toBe(1);
+});
+
 test("two players create, join and complete setup online", async ({ browser }) => {
   const alice = await player(browser, "Alice");
   await alice.getByRole("button", { name: /Create/ }).click();

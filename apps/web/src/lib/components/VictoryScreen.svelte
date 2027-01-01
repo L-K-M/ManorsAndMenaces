@@ -2,6 +2,7 @@
   // End of game (spec §55): a dismissible victory screen with standings, awards,
   // Renown over time, a short recap and statistics. Closing it leaves the final
   // board to inspect; the "Game over" button brings it back.
+  import type { SaveFile } from "@manors-menaces/protocol";
   import { RESOURCE_TYPES, type PlayerId } from "@manors-menaces/rules";
   import { t } from "../i18n.js";
   import { endCauseOf } from "../game/log.js";
@@ -15,7 +16,7 @@
   import { seatRival } from "../game/rivals.js";
   import ToolIcon from "./ToolIcon.svelte";
 
-  let { session, tutorial = false, onexit, onrematch }: { session: GameSession; tutorial?: boolean; onexit: () => void; onrematch: () => void } = $props();
+  let { session, tutorial = false, onexit, onrematch, onreplay }: { session: GameSession; tutorial?: boolean; onexit: () => void; onrematch: () => void; onreplay?: ((save: SaveFile) => void) | undefined } = $props();
 
   // Only a local game has its full command history (online sessions start mid-match).
   const report = $derived(
@@ -375,6 +376,10 @@
 
       <footer>
         <button class="ghost" onclick={close}>{t("ui.view_board")}</button>
+        {#if session.transport.kind === "local"}
+          <!-- Only a local game holds its full history to replay (spec §62). -->
+          <button class="ghost" onclick={() => onreplay?.(session.toSaveFile())}>{t("ui.watch_replay")}</button>
+        {/if}
         <span class="spacer"></span>
         <button onclick={onexit}>{t("ui.main_menu")}</button>
         <button class="primary" onclick={onrematch}>{rematchLabel}</button>

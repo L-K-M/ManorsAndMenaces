@@ -15,6 +15,7 @@ export interface MapValidation {
 const MIN_REGIONS_PER_RESOURCE = 3;
 /** §17.3: a Trading Post should serve a real neighbourhood of Regions. */
 const MIN_TRADE_POST_REGIONS = 3;
+const ROUTE_KINDS = new Set(["road", "bridge", "trail", "pass"]);
 
 export function validateMap(map: MapDefinition, maxPlayers = 4): MapValidation {
   const errors: string[] = [];
@@ -34,6 +35,7 @@ export function validateMap(map: MapDefinition, maxPlayers = 4): MapValidation {
 
   const sitePairs = new Map<string, string>();
   for (const r of map.routes) {
+    if (!ROUTE_KINDS.has(r.kind)) errors.push(`route ${r.id} has unknown kind ${String(r.kind)}`);
     if (!sites.has(r.siteA) || !sites.has(r.siteB)) errors.push(`route ${r.id} has an unknown endpoint`);
     if (r.points) {
       const a = sites.get(r.siteA), b = sites.get(r.siteB);
@@ -50,12 +52,19 @@ export function validateMap(map: MapDefinition, maxPlayers = 4): MapValidation {
     if (twin) errors.push(`route ${r.id} duplicates ${twin}`);
     else sitePairs.set(pair, r.id);
   }
-  const landmarkIds = new Set(map.landmarks.map((l) => l.id));
+  const landmarkIds = new Set<string>();
+  for (const landmark of map.landmarks) {
+    if (landmarkIds.has(landmark.id)) errors.push(`duplicate landmark id ${landmark.id}`);
+    landmarkIds.add(landmark.id);
+  }
   const landmarkSites = new Map<string, string>();
   for (const s of map.sites) {
     if (!Number.isFinite(s.x) || !Number.isFinite(s.y)) errors.push(`site ${s.id} has no coordinates`);
     if (s.adjacentRegionIds.length === 0) errors.push(`site ${s.id} touches no Region`);
+    const adjacentRegions = new Set<string>();
     for (const rid of s.adjacentRegionIds) {
+      if (adjacentRegions.has(rid)) errors.push(`site ${s.id} repeats region ${rid}`);
+      adjacentRegions.add(rid);
       const region = regions.get(rid);
       if (!region) errors.push(`site ${s.id} references unknown region ${rid}`);
       else if (!region.adjacentSiteIds.includes(s.id)) errors.push(`adjacency ${s.id}–${rid} is not symmetric`);
@@ -82,7 +91,10 @@ export function validateMap(map: MapDefinition, maxPlayers = 4): MapValidation {
     // Keep this a warning for the legacy Greenvale map used by existing saves;
     // its Honeydew Pastures has only one Site.
     else if (r.adjacentSiteIds.length === 1) warnings.push(`region ${r.id} touches only one Site, so no Writ can contest it`);
+    const adjacentSites = new Set<string>();
     for (const sid of r.adjacentSiteIds) {
+      if (adjacentSites.has(sid)) errors.push(`region ${r.id} repeats site ${sid}`);
+      adjacentSites.add(sid);
       const site = sites.get(sid);
       if (!site) errors.push(`region ${r.id} references unknown site ${sid}`);
       else if (!site.adjacentRegionIds.includes(r.id)) errors.push(`adjacency ${r.id}–${sid} is not symmetric`);
@@ -103,7 +115,10 @@ export function validateMap(map: MapDefinition, maxPlayers = 4): MapValidation {
   }
   if (map.questParams.kingsHighway[0] === map.questParams.kingsHighway[1]) errors.push("King's Highway endpoints are the same Site");
   const occupied = new Set<string>();
+  const menaceTypes = new Set<string>();
   for (const m of map.menaceStarts) {
+    if (menaceTypes.has(m.menaceType)) errors.push(`more than one start for ${m.menaceType}`);
+    menaceTypes.add(m.menaceType);
     const loc = m.location;
     const key = `${loc.kind}:${loc.kind === "region" ? loc.regionId : loc.kind === "route" ? loc.routeId : loc.siteId}`;
     if (occupied.has(key)) errors.push(`two Menaces start at ${key}`);
