@@ -291,37 +291,38 @@ describe("takeover visibility and edge cases", () => {
     expect(resolved).toBe(true);
   }, 20_000);
 
-  it("a command in flight versus leaving: both orders stay consistent", async () => {
+  it.each(["submit first", "leave first"] as const)("a command in flight versus leaving: %s", async (order) => {
     const alice = await guest("Alice");
     const bob = await guest("Bob");
     const created = await api<CreateMatchResponse>("/api/matches", alice.token, { displayName: "Alice", seatCount: 2, rulesetName: "standard" });
     const matchId = created.data.matchId;
     await api("/api/matches/join", bob.token, { inviteCode: created.data.inviteCode, displayName: "Bob" });
-    const v0 = await view(matchId, alice.token);
-    const s0 = v0.state as GameState;
-    const actorToken = s0.activePlayerId === v0.youAre ? alice.token : bob.token;
-    const actorId = s0.activePlayerId as string;
-    const site = getLegalActions(engineFor(v0.mapId).ctx, s0, actorId).initialManorSites[0] as string;
-    const cmd = command(s0, actorId, { type: "place_initial_manor", siteId: site });
-    // Submit first, then the actor leaves.
-    const ok = await api<SubmitCommandsResponse>(`/api/matches/${matchId}/commands`, actorToken, { matchId, expectedRevision: s0.revision, commands: [cmd] });
-    expect(ok.data.accepted).toBe(true);
-    expect((await api(`/api/matches/${matchId}/leave`, actorToken, {})).status).toBe(200);
-    // View as the player who stayed.
-    const otherToken = actorToken === alice.token ? bob.token : alice.token;
-    const v1 = await view(matchId, otherToken);
-    expect(v1.revision).toBe(s0.revision + 1);
-    // Leaving first, then submitting: 403, and the command is not applied.
-    const bob2 = await guest("Bob2");
-    const created2 = await api<CreateMatchResponse>("/api/matches", alice.token, { displayName: "Alice", seatCount: 2, rulesetName: "standard" });
-    const m2 = created2.data.matchId;
-    await api("/api/matches/join", bob2.token, { inviteCode: created2.data.inviteCode, displayName: "Bob2" });
-    await api(`/api/matches/${m2}/leave`, bob2.token, {});
-    const v2 = await view(m2, alice.token);
-    const s2 = v2.state as GameState;
-    const cmd2 = command(s2, "P2", { type: "place_initial_manor", siteId: getLegalActions(engineFor(v2.mapId).ctx, s2, "P2").initialManorSites[0] as string });
-    expect((await api(`/api/matches/${m2}/commands`, bob2.token, { matchId: m2, expectedRevision: s2.revision, commands: [cmd2] })).status).toBe(403);
-    expect((await view(m2, alice.token)).revision).toBe(s2.revision);
+    const initial = await view(matchId, alice.token);
+    const state = initial.state as GameState;
+    const actor = state.activePlayerId;
+    const [leaver, remaining] = actor === initial.youAre ? [alice, bob] : [bob, alice];
+    const site = getLegalActions(engineFor(initial.mapId).ctx, state, actor).initialManorSites[0] as string;
+    const cmd = command(state, actor, { type: "place_initial_manor", siteId: site });
+    const submit = () => api<SubmitCommandsResponse>(`/api/matches/${matchId}/commands`, leaver.token, {
+      matchId,
+      expectedRevision: state.revision,
+      commands: [cmd],
+    });
+
+    if (order === "submit first") {
+      const { data } = await submit();
+      expect(data.accepted).toBe(true);
+      expect(data.revision).toBe(state.revision + 1);
+    }
+    expect((await api(`/api/matches/${matchId}/leave`, leaver.token, {})).status).toBe(200);
+    if (order === "leave first") expect((await submit()).status).toBe(403);
+
+    // The AI can already have placed its own Manor or Route. Check the
+    // human command by ID even after the replacement has taken its turn.
+    const afterHuman = state.revision + (order === "submit first" ? 1 : 0);
+    await expect.poll(async () => (await view(matchId, remaining.token)).revision, { timeout: 5000 }).toBeGreaterThan(afterHuman);
+    const committed = app.store.commandRows(matchId).filter((row) => row.command.commandId === cmd.commandId);
+    expect(committed).toEqual(order === "submit first" ? [{ revision: state.revision + 1, command: cmd }] : []);
   });
 
   it("a second tab of the leaver gets no further updates and 403 on submit", async () => {
