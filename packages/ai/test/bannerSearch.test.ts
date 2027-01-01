@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { createRng, getLegalBannerRegions, getPlayerBanners, seedRng, standardRuleset, type GameRng, type GameState, type RegionId } from "@manors-menaces/rules";
+import { describe, expect, it, vi } from "vitest";
+import * as rules from "@manors-menaces/rules";
+import { createRulesEngine, createRng, getLegalBannerRegions, getPlayerBanners, seedRng, standardRuleset, type GameRng, type GameState, type RegionId } from "@manors-menaces/rules";
 import { optimizeBanners } from "../src/index.js";
 import { setupGame, testContent } from "../../rules/test/helpers.js";
-import { createRulesEngine } from "@manors-menaces/rules";
 
 const engine = createRulesEngine(testContent());
 const ctx = engine.ctx;
@@ -14,6 +14,22 @@ const p1 = g.p1;
 const optsFor = (level: "easy" | "normal" | "hard", rng: GameRng) => ({ level, rng });
 
 describe("banner search", () => {
+  it.each(["easy", "normal", "hard"] as const)("scores each adjacent harvest once per search on %s", (level) => {
+    const pairs = getPlayerBanners(state, p1).flatMap((b) => {
+      const holding = state.holdings[b.holdingId]!;
+      return ctx.board.site(holding.siteId).adjacentRegionIds.map((r) => [b.id, r]);
+    });
+    expect(pairs.length).toBeGreaterThan(0);
+    const harvest = vi.spyOn(rules, "computeBannerHarvest");
+    try {
+      optimizeBanners(ctx, state, p1, optsFor(level, createRng(seedRng("b3"))));
+      expect(harvest.mock.calls.map(([, , b, r]) => [b.id, r])).toEqual(expect.arrayContaining(pairs));
+      expect(harvest).toHaveBeenCalledTimes(pairs.length);
+    } finally {
+      harvest.mockRestore();
+    }
+  });
+
   it("normal and hard find the same assignment on a small board", () => {
     const normal = optimizeBanners(ctx, state, p1, optsFor("normal", createRng(seedRng("b1"))));
     const hard = optimizeBanners(ctx, state, p1, optsFor("hard", createRng(seedRng("b1"))));
