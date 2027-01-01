@@ -138,10 +138,11 @@ test("keyboard play: game actions use Tab/Enter only (setup form uses mouse)", a
   const foundAssign = await tabUntil(page, (d) => d.includes("Assign Banners"), 300);
   expect(foundAssign, "reached Assign Banners by Tab").toBe(true);
   await press(page, "Enter", "activate-assign-banners");
-  await page.waitForTimeout(300);
-
-  const foundEnd = await tabUntil(page, (d) => /End Turn|Confirm & End Turn/.test(d), 100);
-  expect(foundEnd, "reached End Turn by Tab").toBe(true);
+  // The phase guard deliberately delays activation. Keyboard focus returns
+  // to the safe Back button, one reverse tab away from ending the turn.
+  await expect(page.getByRole("button", { name: /Back to actions/ })).toBeFocused();
+  await press(page, "Shift+Tab", "reach-end-turn");
+  await expect(page.getByRole("button", { name: /End Turn/ })).toBeFocused();
   await press(page, "Enter", "end-turn");
   await page.waitForTimeout(300);
   await clearDialog(page);

@@ -27,6 +27,9 @@ async function start(page: Page, { humans = 1, seed = "e2e-plays", pause = true 
   await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
   if (humans === 2) await setPlayerType(page, 2, "human");
   await openSeat(page, 2);
+  // The match seed fixes the deal. The randomly selected rival also
+  // influences whether the computer plays or keeps the dealt card.
+  if (humans === 1) await page.getByLabel("Player 2 rival").selectOption("grum");
   await page.getByLabel("Name of player 2").fill("Bertram");
   await page.getByText("Advanced").click();
   await page.getByLabel(/Seed/).fill(seed);

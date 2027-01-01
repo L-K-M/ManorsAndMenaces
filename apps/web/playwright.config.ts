@@ -19,13 +19,10 @@ export default defineConfig({
     },
     {
       // Online server for e2e/online.spec.ts: in-memory DB, fast AI.
-      command: "tsx ../server/src/main.ts",
+      command: "tsx ../server/test/playwright-server.ts",
       url: "http://localhost:8788/api/health",
       env: {
         PORT: "8788",
-        DB_PATH: ":memory:",
-        AI_DELAY_MS: "50",
-        WEB_DIST: "/nonexistent",
         // Turn emails land in files the tests read (e2e/outbox.ts).
         MAIL_OUTBOX_DIR: OUTBOX,
         MAIL_FROM: "Manors & Menaces <turns@example.test>",
