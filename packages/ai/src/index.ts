@@ -437,7 +437,12 @@ function bestAssignment(
     if (score + upperBound(i) <= best.score) return;
     const b = order[i] as (typeof order)[number];
     const options = getLegalBannerRegions(ctx, state, b.id, draft)
-      .map((r) => ({ r, v: scoreVisit(b.scores.get(r)!) }))
+      .map((r) => {
+        // The selector filters the same adjacent Regions used above.
+        const value = b.scores.get(r);
+        if (value === undefined) throw new Error(`Missing score for Banner ${b.id} in Region ${r}`);
+        return { r, v: scoreVisit(value) };
+      })
       .sort((x, y) => y.v - x.v);
     for (const { r, v } of options) {
       draft[b.id] = r;
