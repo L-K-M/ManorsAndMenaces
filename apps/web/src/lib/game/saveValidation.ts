@@ -29,11 +29,12 @@ export function checkSave(save: SaveFile): SaveCheck {
     if (!mapById(save.mapId)) return { ok: false, reason: "ui.save_unknown_map" };
     const turnOrder = save.state.turnOrder ?? [];
     const seatIds = (save.seats ?? []).map((s) => s.playerId);
-    const oneToOne = save.seats.length === turnOrder.length && turnOrder.every((id) => seatIds.includes(id)) && new Set(seatIds).size === seatIds.length;
+    const seated = new Set(seatIds);
+    const oneToOne = seated.size > 0 && seated.size === seatIds.length && seated.size === turnOrder.length && new Set(turnOrder).size === seated.size && turnOrder.every((id) => seated.has(id));
     if (!oneToOne) return { ok: false, reason: "ui.save_bad_seats" };
     if (turnOrder.some((id) => !save.state.players[id])) return { ok: false, reason: "ui.save_corrupt" };
     const actor = currentActor(save.state);
-    if (save.state.status !== "finished" && (!actor || !save.state.players[actor])) return { ok: false, reason: "ui.save_corrupt" };
+    if (save.state.status !== "finished" && (!actor || !seated.has(actor) || !save.state.players[actor])) return { ok: false, reason: "ui.save_corrupt" };
     if (actor) getLegalActions(engineFor(save.mapId).ctx, save.state, actor);
     // fromSave derives the opening Chronicle from this; a malformed pending
     // decision would throw there.

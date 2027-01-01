@@ -112,7 +112,9 @@
     if (!lobbyMatch) return;
     const matchId = lobbyMatch.matchId;
     const view = await guard(() => client.fillWithAi(matchId));
-    if (!view) return;
+    // The socket may already have started opening this match while the
+    // POST was in flight, or the player may have left the waiting room.
+    if (!view || lobbyMatch?.matchId !== matchId || lobbyMatch.state) return;
     unsubscribeLobby?.();
     if (view.state) {
       lobbyMatch = null;
@@ -284,6 +286,7 @@
     if (!opened) return;
     if (!opened.match.state) {
       // Still in the lobby: wait for players, then open.
+      leavingLobby = false;
       lobbyMatch = opened.match;
       unsubscribeLobby?.();
       unsubscribeLobby = client.subscribe(
@@ -488,7 +491,8 @@
           </button>
           {#if m.status !== "finished"}
             {#if leavingMatch === m.matchId}
-              <button class="danger small" disabled={busy} onclick={() => void leave(m.matchId)}>{t("ui.leave_really")}</button>
+              <button class="ghost small" disabled={busy} onclick={() => (leavingMatch = null)}>{t("action.cancel")}</button>
+              <button class="danger small" aria-describedby="leave-hint" disabled={busy} onclick={() => void leave(m.matchId)}>{t("ui.leave_really")}</button>
             {:else}
               <button class="ghost small" onclick={() => (leavingMatch = m.matchId)} aria-label={t("ui.leave_match")} title={t("ui.leave_match")}>
                 <ToolIcon name="close" size={18} />
@@ -496,7 +500,9 @@
             {/if}
           {/if}
         </li>
-        {#if leavingMatch === m.matchId && m.status === "playing"}<li class="hint">{t("ui.leave_playing_hint")}</li>{/if}
+        {#if leavingMatch === m.matchId && m.status !== "finished"}
+          <li class="hint" id="leave-hint" role="status">{t(m.status === "playing" ? "ui.leave_playing_hint" : "ui.leave_lobby_confirm")}</li>
+        {/if}
       {/each}
     </ul>
     {#key guestKey}<FriendInvites {client} {guard} {busy} />{/key}

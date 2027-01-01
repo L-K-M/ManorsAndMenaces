@@ -80,7 +80,7 @@ test("watch a finished match from the victory screen: scrub, play, leave back", 
   await expect(replay.locator(".round")).toHaveText(`Round ${last} of ${last}`);
 
   // Leaving returns to the game, whose victory screen is up again.
-  await replay.getByRole("button", { name: "Leave replay" }).click();
+  await replay.getByRole("button", { name: "Leave replay" }).press("Space");
   await expect(replay).toBeHidden();
   await expect(victory).toBeVisible();
   expect(errors).toEqual([]);
@@ -101,6 +101,9 @@ test("watch a finished save from the Load list", async ({ page }) => {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction("saves", "readwrite");
       tx.objectStore("saves").put({ id: "save:local-e2e-replay-list:r1:abc", label: "Ysolde · Wat · Maud · Round 22", savedAt: new Date(0).toISOString(), data: save });
+      const broken = structuredClone(save);
+      (broken.initialState as { pending: unknown }).pending = { kind: "charge", playerId: "P1", chargeIds: null };
+      tx.objectStore("saves").put({ id: "save:broken", label: "Broken", savedAt: new Date(0).toISOString(), data: broken });
       tx.oncomplete = () => resolve();
       tx.onabort = tx.onerror = () => reject(tx.error);
     });
@@ -110,7 +113,7 @@ test("watch a finished save from the Load list", async ({ page }) => {
 
   await page.getByRole("button", { name: "Load game" }).click();
   const dialog = page.getByRole("dialog", { name: "Load game" });
-  await expect(dialog.getByRole("button", { name: "Watch replay" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Watch replay" })).toHaveCount(1);
   await dialog.getByRole("button", { name: "Watch replay" }).click();
 
   const replay = page.locator(".replay");

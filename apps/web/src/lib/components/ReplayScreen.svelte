@@ -40,6 +40,7 @@
     if ((e.target as HTMLElement | null)?.closest("input, select, textarea, [contenteditable]")) return;
     switch (e.key) {
       case " ":
+        if ((e.target as HTMLElement | null)?.closest("button")) return;
         e.preventDefault();
         replay.toggle();
         break;

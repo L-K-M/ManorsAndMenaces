@@ -86,7 +86,7 @@ test("single human against a computer: viewer pinned first, You tag, turn number
   const rivalPos = turnOrder.indexOf("P2") + 1;
   await expect(cards(page).first().locator(".turn-pos")).toHaveText(String(viewerPos));
   await expect(cards(page).nth(1).locator(".turn-pos")).toHaveText(String(rivalPos));
-  await expect(cards(page).first().locator(".turn-pos")).toHaveAttribute("aria-label", `Turn ${viewerPos}`);
+  await expect(cards(page).first().locator(".turn-pos")).toHaveAttribute("aria-label", `Turn order, position ${viewerPos}`);
 
   // The Renown bar is a visual duplicate of the Renown button: hidden from
   // assistive technology so the value is not announced twice.

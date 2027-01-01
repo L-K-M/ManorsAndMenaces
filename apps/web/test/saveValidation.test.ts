@@ -74,6 +74,15 @@ describe("checkSave", () => {
     expect(checkSave({ ...validSave(), seats: seats.slice(0, 1) })).toEqual({ ok: false, reason: "ui.save_bad_seats" });
   });
 
+  it("rejects a repeated turn and an actor without a seat", () => {
+    const save = validSave();
+    const state = { ...save.state, turnOrder: ["P1", "P1"] };
+    expect(checkSave({ ...save, state })).toEqual({ ok: false, reason: "ui.save_bad_seats" });
+    const ghost = { ...save.state.players.P1!, id: "P9" };
+    const unseated = { ...save.state, activePlayerId: ghost.id, players: { ...save.state.players, P9: ghost } };
+    expect(checkSave({ ...save, state: unseated }).ok).toBe(false);
+  });
+
   it("refuses a save whose state is missing a player or a live actor", () => {
     const missing = validSave();
     delete (missing.state.players as Record<string, unknown>).P2;

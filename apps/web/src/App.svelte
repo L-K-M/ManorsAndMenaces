@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { configureAudio, initializeAudio } from "./lib/audio/sfx.js";
-  import { mapById } from "@manors-menaces/content";
   import { isSaveFile, type SaveFile } from "@manors-menaces/protocol";
   import { mvpRuleset } from "@manors-menaces/rules";
   import { ensureLazyTexts, t } from "./lib/i18n.js";
@@ -295,11 +294,8 @@
   }
   /** Watch a finished local match again (read-only replay, spec §62). */
   function openReplay(save: SaveFile) {
-    // A save on an unknown map cannot be replayed; say so instead of throwing.
-    if (!mapById(save.mapId)) {
-      loadError = t("ui.save_unreadable");
-      return;
-    }
+    const reason = saveCheckReason(save);
+    if (reason || save.state.status !== "finished") return showLoadError(t(reason ?? "ui.save_unreadable"));
     replaySave = save;
     showLoad = false;
     loadError = null;
@@ -351,7 +347,13 @@
   {#if replayScreen.status === "ready" && replayScreen.value}
     {@const ReplayView = replayScreen.value}
     {#key replaySave}
-      <ReplayView save={replaySave} onexit={exitReplay} />
+      <svelte:boundary>
+        <ReplayView save={replaySave} onexit={exitReplay} />
+        {#snippet failed()}
+          <p role="alert">{t("ui.save_unreadable")}</p>
+          <button onclick={exitReplay}>{t("replay.leave")}</button>
+        {/snippet}
+      </svelte:boundary>
     {/key}
   {:else}
     <div class="title-screen">
@@ -465,7 +467,7 @@
           {:else}
             <div class="icons">
               <!-- Replays are for finished local matches. -->
-              {#if s.meta?.status === "finished"}
+              {#if !s.check && s.meta?.status === "finished"}
                 <button class="ghost icon" aria-label={t("ui.watch_replay")} title={t("ui.watch_replay")} onclick={() => void watchReplay(s.id)}>
                   <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 L19 12 L8 19 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
                 </button>
