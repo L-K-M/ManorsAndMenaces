@@ -69,8 +69,11 @@ test("the match list warns the creator before deleting a lobby", async ({ browse
   const alice = await player(browser, "Alice");
   await alice.getByRole("button", { name: /Create/ }).click();
   await alice.getByRole("button", { name: "Back to lobby" }).click();
+  await alice.setViewportSize({ width: 320, height: 750 });
   await alice.getByRole("button", { name: "Leave match" }).click();
   await expect(alice.getByText(/deleted for everyone/)).toBeVisible();
+  const match = alice.locator(".matchrow .match");
+  expect(await match.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await alice.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(alice.getByRole("button", { name: "Leave match" })).toBeVisible();
 });
