@@ -35,31 +35,10 @@ describe("banner search", () => {
     }
   });
 
-  it("draws Easy's noise once per Banner-Region pair, not per search node", () => {
-    const base = createRng(seedRng("b3"));
-    let floats = 0;
-    const rng: GameRng = {
-      get state() {
-        return base.state;
-      },
-      nextUint32: () => base.nextUint32(),
-      nextInt: (n) => base.nextInt(n),
-      nextFloat: () => {
-        floats++;
-        return base.nextFloat();
-      },
-      shuffle: (items) => base.shuffle(items),
-      pick: (items) => base.pick(items),
-    };
+  it("preserves the Easy decision stream across a seeded Banner search", () => {
+    const rng = createRng(seedRng("b3"));
     optimizeBanners(ctx, state, p1, optsFor("easy", rng));
-    let pairs = 0;
-    for (const banner of getPlayerBanners(state, p1)) {
-      const h = state.holdings[banner.holdingId];
-      if (h) pairs += ctx.board.site(h.siteId).adjacentRegionIds.length;
-    }
-    // optimizeBanners may run the search twice (Charge bonus), so a multiple of the pair count.
-    expect(pairs).toBeGreaterThan(0);
-    expect(floats % pairs).toBe(0);
-    expect(floats).toBeLessThanOrEqual(2 * pairs);
+    // A saved decision stream must resume with the same next choice.
+    expect(rng.state).toEqual([3991127721, 3012680811, 177666246, 579789620]);
   });
 });

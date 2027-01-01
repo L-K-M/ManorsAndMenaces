@@ -388,10 +388,6 @@ function bestAssignment(
 ): Record<BannerId, RegionId | null> {
   const need = resourceNeeds(ctx, state, playerId);
   const banners = getPlayerBanners(state, playerId);
-  const regionsOf = (id: BannerId): RegionId[] => {
-    const h = state.holdings[state.banners[id]?.holdingId ?? ""];
-    return h ? ctx.board.site(h.siteId).adjacentRegionIds : [];
-  };
   const valueOf = (bannerId: BannerId, regionId: RegionId | null): number => {
     if (!regionId) return 0;
     const b = state.banners[bannerId];
@@ -404,14 +400,6 @@ function bestAssignment(
     if (opts.level === "easy") v += opts.rng.nextFloat() * 0.6;
     return v;
   };
-  // Every (Banner, Region) is valued once, not at every search node. Easy's
-  // noise is drawn once per pair too, which also keeps the upper bound sound.
-  const table = new Map<BannerId, ReadonlyMap<RegionId | null, number>>();
-  for (const b of banners) {
-    const row = new Map<RegionId | null, number>([[null, 0]]);
-    for (const r of regionsOf(b.id)) row.set(r, valueOf(b.id, r));
-    table.set(b.id, row);
-  }
 
   // Start from the current positions, then release everyone and rebuild.
   const draft: Record<BannerId, RegionId | null> = {};
@@ -419,25 +407,32 @@ function bestAssignment(
   let best: { score: number; assign: Record<BannerId, RegionId | null> } = { score: -1, assign: { ...draft } };
   let budget = opts.level === "hard" ? 60000 : 12000;
 
-  const order = [...banners].sort((a, b) => regionsOf(a.id).length - regionsOf(b.id).length);
-  // suffixMax[i]: the best the banners order[i..] can still add, so the
-  // pruning bound at depth i is O(1).
-  const suffixMax: number[] = Array.from({ length: order.length + 1 }, () => 0);
-  for (let i = order.length - 1; i >= 0; i--) {
-    const b = order[i] as (typeof order)[number];
-    suffixMax[i] = (suffixMax[i + 1] as number) + Math.max(0, ...(table.get(b.id)?.values() ?? [0]));
+  const order = [...banners].sort((a, b) => optionCount(a.id) - optionCount(b.id));
+  function optionCount(id: BannerId): number {
+    const h = state.holdings[state.banners[id]?.holdingId ?? ""];
+    return h ? ctx.board.site(h.siteId).adjacentRegionIds.length : 0;
   }
+  const upperBound = (i: number): number => {
+    let ub = 0;
+    for (let j = i; j < order.length; j++) {
+      const b = order[j];
+      if (!b) continue;
+      const h = state.holdings[b.holdingId];
+      if (!h) continue;
+      ub += Math.max(0, ...ctx.board.site(h.siteId).adjacentRegionIds.map((r) => valueOf(b.id, r)));
+    }
+    return ub;
+  };
   const dfs = (i: number, score: number): void => {
     if (--budget < 0) return;
     if (i === order.length) {
       if (score > best.score) best = { score, assign: { ...draft } };
       return;
     }
-    if (score + (suffixMax[i] as number) <= best.score) return;
+    if (score + upperBound(i) <= best.score) return;
     const b = order[i] as (typeof order)[number];
-    const row = table.get(b.id);
     const options = getLegalBannerRegions(ctx, state, b.id, draft)
-      .map((r) => ({ r, v: row?.get(r) ?? 0 }))
+      .map((r) => ({ r, v: valueOf(b.id, r) }))
       .sort((x, y) => y.v - x.v);
     for (const { r, v } of options) {
       draft[b.id] = r;

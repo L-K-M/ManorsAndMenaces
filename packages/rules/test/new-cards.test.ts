@@ -785,9 +785,14 @@ describe("Druid's Blessing and the Young Dragon (§19.4, §23.3)", () => {
     const diverted = edit(blessed, (copy) => {
       const dragon = copy.menaces.menace_young_dragon;
       if (!dragon) throw new Error("Missing Young Dragon");
-      dragon.location = { kind: "region", regionId: "R1" };
+      const regionId = copy.banners[bannerId]?.regionId;
+      if (!regionId) throw new Error("Missing blessed Banner region");
+      dragon.location = { kind: "region", regionId };
     });
-    const { state: after, events } = endTurn(endTurn(diverted).state);
+    const first = endTurn(diverted);
+    const { state: after, events } = endTurn(first.state);
+    expect(ofType(first.events, "hoard_changed")).toHaveLength(0);
+    expect(ofType(first.events, "effect_expired")).not.toContainEqual({ type: "effect_expired", effect: "druids_blessing", playerId: p1 });
     expect(player(after, p1).resources.grain).toBe(grain);
     expect(after.menaces.menace_young_dragon?.state.hoard).toEqual({ grain: 1 });
     expect(ofType(events, "hoard_changed")).toEqual([{ type: "hoard_changed", menaceId: "menace_young_dragon", resource: "grain", delta: 1 }]);
