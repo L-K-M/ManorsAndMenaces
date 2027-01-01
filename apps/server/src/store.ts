@@ -75,6 +75,9 @@ export class Store {
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA foreign_keys = ON;
+      -- Wait for a competing writer instead of failing it with SQLITE_BUSY
+      -- (several server processes or a slow disk can hold the write lock).
+      PRAGMA busy_timeout = 5000;
       CREATE TABLE IF NOT EXISTS users (
         id TEXT PRIMARY KEY,
         display_name TEXT NOT NULL,
@@ -118,6 +121,9 @@ export class Store {
         UNIQUE (match_id, command_id)
       );
       CREATE INDEX IF NOT EXISTS match_events_by_match ON match_events(match_id, revision);
+      -- match_players(user_id) backs the lobby list and the membership lookup
+      -- on every command submit and socket subscribe.
+      CREATE INDEX IF NOT EXISTS match_players_by_user ON match_players(user_id);
       CREATE TABLE IF NOT EXISTS server_settings (
         name TEXT PRIMARY KEY,
         value TEXT NOT NULL
@@ -166,7 +172,23 @@ export class Store {
         admitted_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS guest_invites_by_invite ON guest_invites(invite_id);
+      -- Notices already handed to a delivery channel, per match, seat, kind
+      -- and revision: so a server start does not send them all again.
+      CREATE TABLE IF NOT EXISTS sent_notices (
+        match_id TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+        player_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        tries INTEGER NOT NULL DEFAULT 0,
+        sent_at TEXT,
+        PRIMARY KEY (match_id, player_id, kind, revision)
+      );
     `);
+    // Schema version for future migrations; 1 is the schema above. Never
+    // lowered, so a newer server's version survives an older one opening
+    // the file.
+    const version = this.db.prepare("PRAGMA user_version").get() as { user_version: number };
+    if (version.user_version < 1) this.db.exec("PRAGMA user_version = 1");
   }
 
   now(): string {
@@ -346,13 +368,38 @@ export class Store {
     return this.db.prepare("SELECT i.* FROM guest_invites g JOIN invites i ON i.id = g.invite_id WHERE g.user_id = ?").get(userId) as InviteRow | undefined;
   }
 
-  /** The names of the guest sessions an invite admitted, in the order they came in. */
   inviteGuestNames(inviteId: string): string[] {
     return (
       this.db.prepare("SELECT u.display_name FROM guest_invites g JOIN users u ON u.id = g.user_id WHERE g.invite_id = ? ORDER BY g.admitted_at, g.rowid").all(inviteId) as {
         display_name: string;
       }[]
     ).map((r) => r.display_name);
+  }
+
+  // ------------------------------------------------------------------ sent notices
+
+  /** The record for one (match, seat, kind, revision) notice, if any. */
+  sentNotice(matchId: string, playerId: string, kind: string, revision: number): { tries: number; sent_at: string | null } | undefined {
+    return this.db
+      .prepare("SELECT tries, sent_at FROM sent_notices WHERE match_id = ? AND player_id = ? AND kind = ? AND revision = ?")
+      .get(matchId, playerId, kind, revision) as { tries: number; sent_at: string | null } | undefined;
+  }
+
+  /** Counts one hand-over attempt (inserts the row on the first try). */
+  countNoticeTry(matchId: string, playerId: string, kind: string, revision: number): void {
+    this.db
+      .prepare(
+        `INSERT INTO sent_notices (match_id, player_id, kind, revision, tries) VALUES (?, ?, ?, ?, 1)
+         ON CONFLICT(match_id, player_id, kind, revision) DO UPDATE SET tries = tries + 1`,
+      )
+      .run(matchId, playerId, kind, revision);
+  }
+
+  /** Marks the notice handed over, so a restart does not send it again. */
+  markNoticeSent(matchId: string, playerId: string, kind: string, revision: number): void {
+    this.db
+      .prepare("UPDATE sent_notices SET sent_at = ? WHERE match_id = ? AND player_id = ? AND kind = ? AND revision = ?")
+      .run(this.now(), matchId, playerId, kind, revision);
   }
 
   // ------------------------------------------------------------------ matches
@@ -469,6 +516,26 @@ export class Store {
 
   claimSeat(matchId: string, seat: number, userId: string, displayName: string): void {
     this.db.prepare("UPDATE match_players SET user_id = ?, display_name = ? WHERE match_id = ? AND seat = ?").run(userId, displayName, matchId, seat);
+  }
+
+  /** Frees a lobby seat: it is open again. */
+  releaseSeat(matchId: string, seat: number): void {
+    this.db.prepare("UPDATE match_players SET user_id = NULL, display_name = 'Open seat' WHERE match_id = ? AND seat = ?").run(matchId, seat);
+  }
+
+  /**
+   * Turns a seat into a computer player, keeping its display name unless
+   * `displayName` is given: how a player who left mid-match is taken over.
+   */
+  convertSeatToAi(matchId: string, seat: number, level: AiLevel, displayName?: string): void {
+    this.db
+      .prepare("UPDATE match_players SET user_id = NULL, kind = 'ai', ai_level = ?, display_name = COALESCE(?, display_name) WHERE match_id = ? AND seat = ?")
+      .run(level, displayName ?? null, matchId, seat);
+  }
+
+  /** Deletes a match and, by cascade, its seats and command history. */
+  deleteMatch(matchId: string): void {
+    this.db.prepare("DELETE FROM matches WHERE id = ?").run(matchId);
   }
 
   seats(matchId: string): SeatRow[] {

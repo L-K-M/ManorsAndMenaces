@@ -153,6 +153,25 @@ export function whyUnavailable(action: PlayerAction, a: ActionAvailability, mark
   return t(hasKey(specific) ? specific : `why.${a.reason}`, { count: marketGive });
 }
 
+/**
+ * Why a Main-phase tool is unavailable, as a blocked dialog notice: the same
+ * reason line the tool shows, plus the way there when a trade would afford
+ * it. A tap or Enter on an unavailable tool opens this (the tool stays
+ * aria-disabled and performs nothing).
+ */
+export function unavailableToolNotice(session: GameSession, action: PlayerAction, a: ActionAvailability): BlockedNotice {
+  return {
+    title: t(ACTION_LABEL[action]),
+    text: whyUnavailable(action, a, session.draft.ruleset.market.give),
+    ...(a.fixByTrade ? { fix: action } : {}),
+  };
+}
+
+/** Why Undo is unavailable, as a blocked dialog notice. */
+export function undoBlockedNotice(reason: "busy" | "empty"): BlockedNotice {
+  return { title: t("blocked.title.undo"), text: t(reason === "busy" ? "undo.busy" : "undo.empty") };
+}
+
 /** Open the Market set up for the trades that make `action` affordable. */
 export function tradeToAfford(action: PlayerAction): void {
   resetTool();

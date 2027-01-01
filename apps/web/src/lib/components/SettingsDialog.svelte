@@ -2,10 +2,16 @@
   import { t } from "../i18n.js";
   import { play } from "../audio/sfx.js";
   import { saveSettings, settings } from "../stores/settings.svelte.js";
-  import LicenseNotices from "./LicenseNotices.svelte";
+  import { lazyPart } from "../lazy.svelte.js";
   import Modal from "./Modal.svelte";
 
   let { onclose }: { onclose: () => void } = $props();
+
+  // The licences list loads with its own chunk, only when Settings is opened.
+  const licenseNotices = lazyPart(() => import("./LicenseNotices.svelte").then((m) => m.default));
+  $effect(() => {
+    if (licenseNotices.status === "idle") void licenseNotices.load().catch(() => {});
+  });
 
   $effect(() => {
     // Persist and apply whenever a setting changes.
@@ -55,7 +61,15 @@
       </ul>
       <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noreferrer">CC0 1.0</a>
     </details>
-    <LicenseNotices />
+    {#if licenseNotices.status === "ready" && licenseNotices.value}
+      {@const Notices = licenseNotices.value}
+      <Notices />
+    {:else if licenseNotices.status === "error"}
+      <p class="error" role="alert">{t("ui.part_failed")}</p>
+      <button type="button" onclick={() => location.reload()}>{t("ui.reload_page")}</button>
+    {:else}
+      <p role="status">{t("ui.license_loading")}</p>
+    {/if}
     <label><input type="checkbox" bind:checked={settings.privacyCurtain} /> {t("ui.privacy_curtain_between_hot_seat")}</label>
     <div class="with-hint">
       <label><input type="checkbox" bind:checked={settings.pauseOnCardPlay} aria-describedby="pause-on-card-play-hint" /> {t("ui.pause_on_card_play")}</label>

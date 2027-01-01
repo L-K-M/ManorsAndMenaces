@@ -6,6 +6,7 @@ import { SAVE_SCHEMA_VERSION, type SaveFile } from "@manors-menaces/protocol";
 import { BALANCE, RULESET_VERSION, createRng, createRulesEngine, crownsVoiceRules, getLegalActions, mvpRuleset, seedRng, standardRuleset, type RulesetConfig } from "@manors-menaces/rules";
 import { TUTORIAL_SEED } from "../src/lib/game/saves.js";
 import { pick, selectBanner } from "./pick";
+import { openSeat, setPlayerType } from "./seats";
 import { topBarRowOffsets } from "./topbar";
 
 // Critical flows (spec §66.5): create game, initial placement, first turn,
@@ -25,11 +26,13 @@ async function startHotseat(page: Page, rules: "standard" | "mvp" = "standard") 
 async function beginHotseat(page: Page, rules: "standard" | "mvp" = "standard") {
   await page.getByRole("button", { name: "New game" }).click();
   await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
-  await page.getByLabel("Player 2 type").selectOption("human");
+  await setPlayerType(page, 2, "human");
   if (rules === "mvp") await page.getByRole("radio", { name: /Core/ }).check();
   await page.getByText("Advanced").click();
   await page.getByLabel(/Seed/).fill("e2e-seed");
   await page.getByRole("button", { name: "Begin" }).click();
+  // The match view loads as its own chunk now (#165): wait for its action bar.
+  await page.locator(".actions .status").first().waitFor();
 }
 
 /**
@@ -144,7 +147,7 @@ test("setup, first turn, build, harvest, warden, save and reload, victory", asyn
   // The Chronicle is rebuilt from the saved history. Debug commands are not
   // recorded, so the replay stops at the first debug-funded build and says so.
   await page.getByRole("tab", { name: "Chronicle" }).click();
-  await expect(page.locator(".log li").filter({ hasText: "Alice assigned" }).first()).toBeVisible();
+  await expect(page.locator(".log li").filter({ hasText: "Alice planted" }).first()).toBeVisible();
   await expect(page.locator(".log li").last()).toHaveText(/could not be restored/);
 
   // Win via debug Renown.
@@ -428,13 +431,17 @@ test("tutorial starts and coaches the first placement", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Tutorial" }).click();
   await expect(page.getByRole("complementary", { name: "Tutorial" })).toBeVisible();
-  await expect(page.getByText(/Place your first Manor/)).toBeVisible();
+  // The match RNG gives the AI seat the first setup placement, so the coach
+  // waits instead of ordering taps that would do nothing…
+  await expect(page.getByText(/Not your turn yet/)).toBeVisible();
+  // …and shows the task once the human's placement turn comes.
+  await expect(page.getByText(/Place your first Manor/)).toBeVisible({ timeout: 30_000 });
 });
 
 test("an all-computer game can begin, with a note that you will watch", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "New game" }).click();
-  await page.getByLabel("Player 1 type").selectOption("ai");
+  await setPlayerType(page, 1, "ai");
   await expect(page.getByText("Every seat is a computer")).toBeVisible();
   await expect(page.getByRole("button", { name: "Begin" })).toBeEnabled();
   await page.getByRole("button", { name: "Begin" }).click();
@@ -454,9 +461,10 @@ test("New Game starts with the name you last played under", async ({ page }) => 
   await page.getByRole("button", { name: "New game" }).click();
   await expect(yourName).toHaveValue("Lukas");
   // Handing the seat to a computer and taking it back keeps your name.
-  await page.getByLabel("Player 1 type").selectOption("ai");
+  await setPlayerType(page, 1, "ai");
+  await openSeat(page, 1);
   await expect(yourName).not.toHaveValue("Lukas");
-  await page.getByLabel("Player 1 type").selectOption("human");
+  await setPlayerType(page, 1, "human");
   await expect(yourName).toHaveValue("Lukas");
 });
 
@@ -513,7 +521,7 @@ test("New Game plays to the Renown you pick, shows it in the game and remembers 
     await expect(page.getByRole("radio", { name: /Standard.*25 Renown/ })).toBeChecked();
     await expect(page.getByRole("radio", { name: /Core.*25 Renown/ })).toBeVisible();
   }
-  await page.getByLabel("Player 2 type").selectOption("human");
+  await setPlayerType(page, 2, "human");
   await page.getByText("Advanced").click();
   await page.getByLabel(/Seed/).fill("e2e-seed");
   await page.getByRole("button", { name: "Begin" }).click();
@@ -587,7 +595,7 @@ test("board is keyboard operable @mobile", async ({ page }) => {
 
 // Save safety: a save restores exactly what was on screen, and one game's
 // autosave never replaces another's.
-const ownedRoutes = (page: Page) => page.locator('.route[aria-label*="owned by"]');
+const ownedRoutes = (page: Page) => page.locator('.route[data-owned]');
 
 async function exitToTitle(page: Page) {
   await page.getByRole("button", { name: "Main menu" }).click();

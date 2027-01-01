@@ -30,12 +30,13 @@
     seal: "M17.5 9.5 A5.5 5.5 0 1 1 6.5 9.5 A5.5 5.5 0 1 1 17.5 9.5 Z M9 14 L7.5 21 L12 18.5 L16.5 21 L15 14 M12 7 V12 M9.5 9.5 H14.5",
     "arrow-up": "M12 19.5 V5 M6 11 L12 5 L18 11",
     "arrow-down": "M12 4.5 V19 M6 13 L12 19 L18 13",
+    "fast-forward": "M4 5 L12 12 L4 19 Z M12 5 L20 12 L12 19 Z",
   } as const;
 
   export type ToolIconName = keyof typeof PATHS;
 
   /** Icons drawn as solid shapes rather than outlines. */
-  const FILLED: ReadonlySet<ToolIconName> = new Set(["crown", "sparkle"]);
+  const FILLED: ReadonlySet<ToolIconName> = new Set(["crown", "sparkle", "fast-forward"]);
 </script>
 
 <script lang="ts">

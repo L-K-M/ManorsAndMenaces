@@ -33,16 +33,19 @@ import {
   type RulesContext,
   type SiteId,
   type GameCommand,
+  type GameEvent,
 } from "@manors-menaces/rules";
 import { mainPhaseCandidates } from "./candidates.js";
 import { chargeBannerBonus, pickCharge, wantsRecommission } from "./charges.js";
-import { CARD_GOAL_HAND, cardWorth, evaluate, foresightWorth, resourceNeeds } from "./evaluate.js";
+import { CARD_GOAL_HAND, cardWorth, evaluate, foresightWorth, resourceNeeds, WEIGHTS, type AiWeights } from "./evaluate.js";
 import { counterChance, counteredOutcome } from "./hidden.js";
 import { regionOccupancy, siteValue } from "./expansion.js";
+import { personalityWeights } from "./personalities.js";
 
-export { evaluate, resourceNeeds, WEIGHTS } from "./evaluate.js";
+export { evaluate, resourceNeeds, WEIGHTS, type AiWeights } from "./evaluate.js";
 export { planExpansion, type ExpansionPlan } from "./expansion.js";
 export { mainPhaseCandidates, spareResource } from "./candidates.js";
+export { personalityWeights, RIVAL_PLAYSTYLES, type WeightOverrides } from "./personalities.js";
 
 export type AiLevel = "easy" | "normal" | "hard";
 
@@ -51,6 +54,28 @@ export interface AiOptions {
   rng: GameRng;
   /** Safety cap on main-phase actions per turn. */
   maxActionsPerTurn?: number;
+  /**
+   * Named rival (content `RIVALS` id) whose play style overrides some
+   * evaluator weights, so rivals at the same level do not all play alike.
+   * Unknown or absent ids mean the default weights.
+   */
+  rivalId?: string | undefined;
+  /** Optional sink for work counters, so tests and benchmarks can count decisions' work instead of wall-clock time. */
+  stats?: AiWorkStats | undefined;
+}
+
+/** Work counters for one decision: how much of the search actually ran. */
+export interface AiWorkStats {
+  /** Main-phase candidates that would get the one-step deepening without a beam. */
+  deepenable: number;
+  /** Candidates actually deepened (at most `HARD_DEEPEN_BEAM` at Hard). */
+  deepened: number;
+}
+
+/** The evaluator weights for these options: the defaults plus the rival's overrides. */
+function resolveWeights(opts: AiOptions): AiWeights {
+  const overrides = personalityWeights(opts.rivalId);
+  return overrides ? { ...WEIGHTS, ...overrides } : WEIGHTS;
 }
 
 let seq = 0;
@@ -101,13 +126,13 @@ export function chooseAction(engine: RulesEngine, state: GameState, playerId: Pl
       return chargeId ? { type: "choose_charge", chargeId } : null;
     }
     case "main":
-      return chooseMainAction(engine, state, playerId, opts);
+      return chooseMainAction(engine, state, playerId, opts, resolveWeights(opts));
   }
 }
 
 // ------------------------------------------------------------------ main phase
 
-function chooseMainAction(engine: RulesEngine, fullState: GameState, playerId: PlayerId, opts: AiOptions): CommandIntent {
+function chooseMainAction(engine: RulesEngine, fullState: GameState, playerId: PlayerId, opts: AiOptions, weights: AiWeights): CommandIntent {
   const ctx = engine.ctx;
   // Plan only on what this player may know (§105): rivals' hands, the draw
   // pile and the RNG state are hidden, so no choice can depend on them.
@@ -122,20 +147,12 @@ function chooseMainAction(engine: RulesEngine, fullState: GameState, playerId: P
   // its turn (it falls back to ending the phase).
   if (opts.level !== "easy" && wantsRecommission(ctx, fullState, playerId)) return { type: "recommission_charge" };
 
-  const baseline = evaluate(ctx, state, playerId);
+  const baseline = evaluate(ctx, state, playerId, weights);
   const candidates = mainPhaseCandidates(ctx, state, playerId, { menaces: opts.level !== "easy" || opts.rng.nextInt(3) === 0, cards: true });
-  const scored: { intent: CommandIntent; score: number }[] = [];
-  for (const intent of candidates) {
-    const results = outcomes(engine, state, playerId, intent);
-    if (results.length === 0) continue;
-    // Trades (and cards that act like one) and card purchases rarely pay off
-    // alone; look one step further.
-    const tradeLike = intent.type === "trade" || (intent.type === "play_card" && TRADING_EFFECTS.has(intent.target.effect));
-    const lookAhead = opts.level !== "easy" && (tradeLike || (opts.level === "hard" && intent.type !== "claim_quest"));
-    const judge = (result: GameState): number => {
-      const score = evaluate(ctx, result, playerId);
-      return lookAhead ? Math.max(score, bestFollowUp(engine, result, playerId)) : score;
-    };
+  const plainJudge = (result: GameState): number => evaluate(ctx, result, playerId, weights);
+  const deepJudge = (result: GameState): number => Math.max(plainJudge(result), bestFollowUp(engine, result, playerId, weights));
+  /** Score one candidate's outcomes under `judge`, blending in the countered outcome of a Spell. */
+  const scoreOf = (intent: CommandIntent, results: GameState[], judge: (result: GameState) => number): number => {
     // Every outcome is equally likely (see `outcomes`).
     let score = results.reduce((sum, result) => sum + judge(result), 0) / results.length;
     // The order of the draw pile is hidden from the evaluator, so what the
@@ -146,8 +163,31 @@ function chooseMainAction(engine: RulesEngine, fullState: GameState, playerId: P
     const counterProb = intent.type === "play_card" ? counterChance(ctx, state, playerId, intent.cardId) : 0;
     const countered = counterProb > 0 && intent.type === "play_card" ? counteredOutcome(engine, state, playerId, intent) : null;
     if (countered) score = (1 - counterProb) * score + counterProb * judge(countered);
-    scored.push({ intent, score });
+    return score;
+  };
+  const scored: { intent: CommandIntent; score: number }[] = [];
+  const deferred: { intent: CommandIntent; results: GameState[]; plain: number }[] = [];
+  for (const intent of candidates) {
+    const results = outcomes(engine, state, playerId, intent);
+    if (results.length === 0) continue;
+    const plain = scoreOf(intent, results, plainJudge);
+    // Trades (and cards that act like one) and card purchases rarely pay off
+    // alone; look one step further.
+    const tradeLike = intent.type === "trade" || (intent.type === "play_card" && TRADING_EFFECTS.has(intent.target.effect));
+    const lookAhead = opts.level !== "easy" && (tradeLike || (opts.level === "hard" && intent.type !== "claim_quest"));
+    if (!lookAhead) scored.push({ intent, score: plain });
+    else if (opts.level === "hard") deferred.push({ intent, results, plain });
+    else scored.push({ intent, score: scoreOf(intent, results, deepJudge) });
   }
+  // Hard deepens only the most promising few (a beam by one-ply score), not
+  // every candidate: deepening all of them was where its 100-800ms decisions went.
+  deferred.sort((a, b) => b.plain - a.plain);
+  deferred.forEach((d, i) => {
+    const deepen = i < HARD_DEEPEN_BEAM;
+    if (deepen && opts.stats) opts.stats.deepened++;
+    scored.push({ intent: d.intent, score: deepen ? scoreOf(d.intent, d.results, deepJudge) : d.plain });
+  });
+  if (opts.stats) opts.stats.deepenable += deferred.length;
   scored.sort((a, b) => b.score - a.score);
   const threshold = baseline + (opts.level === "easy" ? 0.5 : 0.05);
   const viable = scored.filter((s) => s.score > threshold);
@@ -161,6 +201,15 @@ function chooseMainAction(engine: RulesEngine, fullState: GameState, playerId: P
 
 /** Cards that bring in resources, like a trade: judged by what they let the player build next. */
 const TRADING_EFFECTS: ReadonlySet<CardEffectId> = new Set(["transmutation_magic", "robin_of_the_glade", "treasure_hunter"]);
+
+/**
+ * How many of Hard's candidates get the extra one-step deepening, ranked by
+ * their one-ply score. Deepening all candidates cost up to hundreds of
+ * milliseconds; a beam of 20 keeps the decisions well under that at the
+ * same strength (measured with `pnpm simulate --seats hard,normal --rotate`:
+ * 2p max 858ms -> 128ms, win rates within noise).
+ */
+export const HARD_DEEPEN_BEAM = 20;
 
 /** Most substitute draws per Holding when replaying Dragon's Landing (see `outcomes`). */
 const LANDING_TRIES_PER_TARGET = 8;
@@ -194,7 +243,7 @@ function outcomes(engine: RulesEngine, state: GameState, playerId: PlayerId, int
   return [...struck.values()];
 }
 
-function bestFollowUp(engine: RulesEngine, state: GameState, playerId: PlayerId): number {
+function bestFollowUp(engine: RulesEngine, state: GameState, playerId: PlayerId, weights: AiWeights): number {
   let best = -Infinity;
   // Follow-ups never play cards, and finding the playable ones is the costliest
   // part of getLegalActions (Transmutation Magic alone has 110 targets to
@@ -206,7 +255,7 @@ function bestFollowUp(engine: RulesEngine, state: GameState, playerId: PlayerId)
   );
   for (const intent of candidates) {
     const r = engine.applyCommand(state, asCommand(state, playerId, intent));
-    if (r.accepted && r.newState) best = Math.max(best, evaluate(engine.ctx, r.newState, playerId));
+    if (r.accepted && r.newState) best = Math.max(best, evaluate(engine.ctx, r.newState, playerId, weights));
   }
   return best;
 }
@@ -429,42 +478,54 @@ export function fallbackIntents(ctx: RulesContext, state: GameState, playerId: P
   ];
 }
 
-/** Plays AI turns until it is a human's turn or the game ends (for tests/simulation). */
+/**
+ * Plays AI turns until it is a human's turn or the game ends (for tests/simulation).
+ * `clock` (passed in from the app, spec §30) times each decision; without it
+ * `decisionMs` stays empty. `events` holds each applied command's events, so a
+ * caller never needs to apply a command twice.
+ */
 export function runAiUntilHuman(
   engine: RulesEngine,
   state: GameState,
   isAi: (id: PlayerId) => boolean,
   optsFor: (id: PlayerId) => AiOptions,
   maxSteps = 5000,
-): { state: GameState; commands: GameCommand[] } {
+  clock?: () => number,
+): { state: GameState; commands: GameCommand[]; events: GameEvent[][]; decisionMs: number[] } {
   let s = state;
   const commands: GameCommand[] = [];
+  const events: GameEvent[][] = [];
+  const decisionMs: number[] = [];
   for (let i = 0; i < maxSteps; i++) {
     const actor = s.pending?.kind === "reaction" ? s.pending.eligiblePlayerIds[0] : s.pending ? s.pending.playerId : s.activePlayerId;
     if (!actor || s.status === "finished" || !isAi(actor)) break;
+    const started = clock?.();
     const intent = chooseAction(engine, s, actor, optsFor(actor));
     if (!intent) break;
+    if (started !== undefined) decisionMs.push((clock?.() ?? started) - started);
     const command = asCommand(s, actor, intent);
     const r = engine.applyCommand(s, command);
     if (!r.accepted || !r.newState) {
       // Fall back to progressing rather than looping on an illegal choice.
-      let fallback: { command: GameCommand; state: GameState } | null = null;
+      let fallback: { command: GameCommand; state: GameState; events: GameEvent[] } | null = null;
       for (const f of fallbackIntents(engine.ctx, s, actor)) {
         const fc = asCommand(s, actor, f);
         const fr = engine.applyCommand(s, fc);
         if (!fr.accepted || !fr.newState) continue;
-        fallback = { command: fc, state: fr.newState };
+        fallback = { command: fc, state: fr.newState, events: fr.events };
         break;
       }
       if (!fallback) throw new Error(`AI stuck: ${intent.type} → ${r.error?.code}; no fallback accepted`);
       s = fallback.state;
       commands.push(fallback.command);
+      events.push(fallback.events);
       continue;
     }
     s = r.newState;
     commands.push(command);
+    events.push(r.events);
   }
-  return { state: s, commands };
+  return { state: s, commands, events, decisionMs };
 }
 
 export { getLegalInitialManorSites, getLegalInitialRoutes };

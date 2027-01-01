@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openSeat, setPlayerType } from "./seats";
 
 // Storybook look: self-hosted fonts, SVG icons, the illustrated title
 // screen and the parchment form controls.
@@ -116,6 +117,8 @@ test("new-game controls stay in distinct player groups at large text @mobile", a
     await page.getByRole("radio", { name: "4", exact: true }).check({ force: true });
     for (let n = 1; n <= 4; n++) {
       const group = page.getByRole("group", { name: `Player ${n}`, exact: true });
+      // On a phone the computer seats are folded; open each to see its controls.
+      await openSeat(page, n);
       await expect(group).toBeVisible();
       await expect(group.getByLabel(`Name of player ${n}`)).toBeVisible();
       await expect(group.getByLabel(`Player ${n} type`)).toBeVisible();
@@ -132,7 +135,7 @@ test("new-game controls stay in distinct player groups at large text @mobile", a
         });
       })).toBe(true);
     }
-    await page.getByLabel("Player 2 type").selectOption("human");
+    await setPlayerType(page, 2, "human");
     await expect(page.getByRole("group", { name: "Player 2", exact: true }).getByRole("combobox")).toHaveCount(1);
     await expect(page.getByRole("group", { name: "Player 3", exact: true }).getByLabel("Player 3 rival")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -229,13 +232,17 @@ test("storybook portraits load for every rival and keep vector high-contrast alt
   await openTitle(page);
   await page.getByRole("button", { name: "New game", exact: true }).click();
   await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
+  // On a phone the computer seat is folded; open it to reach the rival picker.
+  await openSeat(page, 2);
   const portraits = {
     lord_mumble: "emperor-mumble", grum: "grum", madame_quill: "madame-quill",
     sir_brash: "dame-brash", tally_nib: "tally-nib", lady_fennick: "lady-fennick",
   };
   for (const [id, file] of Object.entries(portraits)) {
     await page.getByLabel("Player 2 rival", { exact: true }).selectOption(id);
-    const image = page.locator(".portrait image");
+    // The seat's legend portrait: on a phone the folded toggle carries a
+    // second portrait, so an unscoped ".portrait image" is ambiguous there.
+    const image = page.getByRole("group", { name: "Player 2", exact: true }).locator("legend .portrait image");
     await expect(image).toHaveAttribute("href", `/art/rivals/${file}.png`);
     const response = await page.request.get(`/art/rivals/${file}.png`);
     expect(response.ok()).toBe(true);
@@ -245,4 +252,87 @@ test("storybook portraits load for every rival and keep vector high-contrast alt
   await page.getByRole("button", { name: "New game", exact: true }).click();
   await expect(page.locator(".portrait").first()).toBeVisible();
   await expect(page.locator(".portrait image")).toHaveCount(0);
+});
+
+test("duplicate player names block Begin with a visible reason", async ({ page }) => {
+  await openTitle(page);
+  await page.getByRole("button", { name: "New game", exact: true }).click();
+  await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
+
+  const begin = page.getByRole("button", { name: "Begin", exact: true });
+  const name1 = page.getByLabel("Name of player 1");
+  const name2 = page.getByLabel("Name of player 2");
+
+  // Distinct names: Begin is enabled.
+  await name1.fill("Alice");
+  await name2.fill("Bertram");
+  await expect(begin).toBeEnabled();
+
+  // Same name (case-insensitive, trimmed): Begin is disabled, both inputs
+  // are marked invalid, and the reason is visible.
+  await name2.fill("  alice  ");
+  await expect(begin).toBeDisabled();
+  await expect(name1).toHaveAttribute("aria-invalid", "true");
+  await expect(name2).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByText("Every player needs a different name.")).toBeVisible();
+
+  // Fixing the duplicate re-enables Begin and clears the invalid marks.
+  await name2.fill("Cordelia");
+  await expect(begin).toBeEnabled();
+  await expect(name1).not.toHaveAttribute("aria-invalid", "true");
+  await expect(name2).not.toHaveAttribute("aria-invalid", "true");
+});
+
+test("an empty name and a typed default name are duplicates, as shown", async ({ page }) => {
+  await openTitle(page);
+  await page.getByRole("button", { name: "New game", exact: true }).click();
+  await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
+
+  const begin = page.getByRole("button", { name: "Begin", exact: true });
+  const name1 = page.getByLabel("Name of player 1");
+  const name2 = page.getByLabel("Name of player 2");
+
+  // An empty first name displays as "Player 1" at game start (start():
+  // displayName = name.trim() || `Player ${i+1}`). A typed "Player 1" on the
+  // second seat is therefore a duplicate — the old check skipped empty names
+  // and let this through.
+  await name1.fill("");
+  await name2.fill("Player 1");
+  await expect(begin).toBeDisabled();
+  await expect(name1).toHaveAttribute("aria-invalid", "true");
+  await expect(name2).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByText("Every player needs a different name.")).toBeVisible();
+
+  // Case-insensitive too: "player 1" matches the empty seat's "Player 1".
+  await name2.fill("player 1");
+  await expect(begin).toBeDisabled();
+
+  // A genuinely different name re-enables Begin.
+  await name2.fill("Bertram");
+  await expect(begin).toBeEnabled();
+});
+
+test("Begin names both visible notes in aria-describedby", async ({ page }) => {
+  await openTitle(page);
+  await page.getByRole("button", { name: "New game", exact: true }).click();
+  await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
+
+  const begin = page.getByRole("button", { name: "Begin", exact: true });
+  const name1 = page.getByLabel("Name of player 1");
+  const name2 = page.getByLabel("Name of player 2");
+
+  // Make both seats computers (no humans) AND create a duplicate name.
+  await page.getByLabel("Player 1 type").selectOption("ai");
+  await page.getByLabel("Player 2 type").selectOption("ai");
+  await name1.fill("Same");
+  await name2.fill("Same");
+
+  // Both notes are visible: the duplicate-name error and the no-humans note.
+  await expect(page.locator("#duplicate-names-note")).toBeVisible();
+  await expect(page.locator("#no-humans-note")).toBeVisible();
+
+  // aria-describedby must name BOTH, not just the first.
+  const describedby = await begin.getAttribute("aria-describedby");
+  expect(describedby).toContain("duplicate-names-note");
+  expect(describedby).toContain("no-humans-note");
 });

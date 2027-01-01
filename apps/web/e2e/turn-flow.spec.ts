@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { pick, selectBanner } from "./pick";
+import { setPlayerType } from "./seats";
 
 // Turn flow: phase buttons that survive repeated clicks, the Market staying
 // open between trades, the Banner phase fast path, the idle Banner warning
@@ -15,10 +16,12 @@ async function startHotseat(page: Page, seed = "e2e-seed", bannerWarning = false
   await page.reload();
   await page.getByRole("button", { name: "New game" }).click();
   await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
-  await page.getByLabel("Player 2 type").selectOption("human");
+  await setPlayerType(page, 2, "human");
   await page.getByText("Advanced").click();
   await page.getByLabel(/Seed/).fill(seed);
   await page.getByRole("button", { name: "Begin" }).click();
+  // The match view loads as its own chunk now (#165): wait for its action bar.
+  await page.locator(".actions .status").first().waitFor();
 }
 
 async function passCurtain(page: Page) {
@@ -184,6 +187,37 @@ test("disabled actions say why, and Trade to afford sets up the Market", async (
   await expect(market).toBeHidden();
   // The Warden is affordable and armed: Menaces are highlighted for picking.
   await expect(page.locator(".menace.hl").first()).toBeVisible();
+});
+
+test("tapping a disabled tool offers the way there in a dialog @mobile", async ({ page }) => {
+  await startHotseat(page);
+  await completeSetup(page);
+  await debugGrant(page);
+
+  // Buy cards until one of their inputs runs out, as the test above does.
+  const buy = page.getByRole("button", { name: /^Buy Card/ });
+  for (let i = 0; i < 12 && (await buy.isEnabled()); i++) await buy.click();
+  await expect(buy).toBeDisabled();
+
+  // The unavailable tool itself explains why and offers the Market, where a
+  // small screen hides the reason line under the tool.
+  const warden = page.getByRole("button", { name: /^Hire a Warden/ });
+  await expect(warden).toHaveAttribute("aria-disabled", "true");
+  const pursesBefore = await page.locator("[data-res-target] .n").allTextContents();
+  await warden.click({ force: true });
+
+  const dialog = page.getByRole("dialog", { name: "Hire a Warden", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(/Need \d/);
+  await dialog.getByRole("button", { name: "Trade at the Market to afford Hire a Warden" }).click();
+
+  // The way there opens the Market set up for the Warden, and the tap cost
+  // nothing on its own.
+  const market = page.getByRole("dialog", { name: "Market" });
+  await expect(market).toContainText("To afford Hire a Warden");
+  await expect(page.getByRole("dialog", { name: "Hire a Warden", exact: true })).toHaveCount(0);
+  expect(await page.locator("[data-res-target] .n").allTextContents()).toEqual(pursesBefore);
+  await market.getByRole("button", { name: "Close", exact: true }).click();
 });
 
 test("only the suggested Market route marks a resource as suggested", async ({ page }) => {

@@ -134,9 +134,9 @@ describe("feedItemsFor: second-wave cards", () => {
     ];
 
     expect(feedItemsFor(events, state, map, "P2")).toEqual([
-      { actorId: null, text: `A dragon burned down Alice's Manor at ${place}`, at: { x: site.x, y: site.y }, gains: null, againstViewer: false, self: false },
+      { actorId: null, text: `A dragon burned down Alice's Manor at ${place} with its Banner`, at: { x: site.x, y: site.y }, gains: null, againstViewer: false, self: false },
     ]);
-    expect(feedItemsFor(events, state, map, "P1")).toMatchObject([{ text: `A dragon burned down your Manor at ${place}`, againstViewer: true }]);
+    expect(feedItemsFor(events, state, map, "P1")).toMatchObject([{ text: `A dragon burned down your Manor at ${place} with its Banner`, againstViewer: true }]);
   });
 
   it("points a policy that turned the dragon away at the landing site, for its holder too", () => {
@@ -167,11 +167,26 @@ describe("feedItemsFor: second-wave cards", () => {
     const taken: GameEvent = { type: "resource_transferred", fromPlayerId: "P1", toPlayerId: "P2", resource: "grain", amount: 1, reason: "card_effect" };
 
     expect(feedItemsFor([swap, taken], state, map, "P1")).toMatchObject([
-      { text: "Bertram swapped hands with you: you now hold 2 card(s)", againstViewer: true },
+      { text: "Bertram swapped hands with you: you now hold 2 cards", againstViewer: true },
       { text: "Bertram took 1 Grain from you", againstViewer: true },
     ]);
     expect(feedItemsFor([swap, taken], state, map, "P3").map((i) => i.text)).toEqual(["Bertram swapped hands with Alice"]);
     expect(feedItemsFor([taken], state, map, "P2")).toEqual([]);
+  });
+
+  it("uses the singular for one card or one sick Banner, and the ruleset's receive amount for trades", () => {
+    const swap: GameEvent = { type: "hands_swapped", playerId: "P2", opponentId: "P1", handSize: 3, opponentHandSize: 1 };
+    expect(feedItemsFor([swap], state, map, "P1")).toMatchObject([{ text: "Bertram swapped hands with you: you now hold a card" }]);
+
+    const banner = (id: string, ownerId: string) => ({ id, ownerId, holdingId: "h", regionId: r1.id, settled: true });
+    const sickened: GameState = { ...state, banners: { b1: banner("b1", "P3") } };
+    const plague: GameEvent = { type: "effect_started", effect: "plague", siteId: site.id, bannerIds: ["b1"], playerId: "P2" };
+    expect(feedItemsFor([plague], sickened, map, "P1")).toMatchObject([{ text: `Bertram spread the Plague around ${place}: a Banner fell sick` }]);
+
+    const trade: GameEvent = { type: "market_traded", playerId: "P2", give: "timber", giveAmount: 3, receive: "iron", tradePostSiteId: null };
+    expect(feedItemsFor([trade], state, map, "P1").map((i) => i.text)).toEqual(["Bertram traded 3 Timber for 1 Iron"]);
+    const rich: GameState = { ...state, ruleset: { ...state.ruleset, market: { ...state.ruleset.market, receive: 2 } } };
+    expect(feedItemsFor([trade], rich, map, "P1").map((i) => i.text)).toEqual(["Bertram traded 3 Timber for 2 Iron"]);
   });
 
   it("tells every player of each Favour the Crown's Voice moves, from their side", () => {
@@ -250,14 +265,14 @@ describe("feedItemsFor: third-wave cards", () => {
     expect(feedItemsFor([raid], state, map, "P1")).toEqual([
       {
         actorId: "P2",
-        text: `Bertram's raiders burned down your Manor at ${place}. Only you may rebuild there until your next turn ends`,
+        text: `Bertram's raiders burned down your Manor at ${place} with its Banner. Only you may rebuild there until your next turn ends`,
         at,
         gains: null,
         againstViewer: true,
         self: false,
       },
     ]);
-    expect(feedItemsFor([raid], state, map, "P3")).toMatchObject([{ text: `Bertram's raiders burned down Alice's Manor at ${place}`, againstViewer: false }]);
+    expect(feedItemsFor([raid], state, map, "P3")).toMatchObject([{ text: `Bertram's raiders burned down Alice's Manor at ${place} with its Banner`, againstViewer: false }]);
     expect(feedItemsFor([raid], state, map, "P2")).toEqual([]);
   });
 
@@ -269,12 +284,12 @@ describe("feedItemsFor: third-wave cards", () => {
     ];
 
     expect(feedItemsFor(events, state, map, "P1").map((i) => [i.text, i.at, i.againstViewer])).toEqual([
-      [`Bertram's Siege Fireball left your Manor at ${place} in ruins. Nobody may build there again`, at, true],
-      [`Bertram's siege engines knocked your Stronghold at ${place} back to a Manor. You may raise it again`, at, true],
+      [`Bertram's Siege Fireball left your Manor at ${place} in ruins, and your Banner burned with it. Nobody may build there again`, at, true],
+      [`Bertram's siege engines knocked your Stronghold at ${place} back to a Manor and removed one of your Banners. You may raise it again`, at, true],
     ]);
     expect(feedItemsFor(events, state, map, "P3").map((i) => i.text)).toEqual([
-      `Bertram's Siege Fireball left Alice's Manor at ${place} in ruins`,
-      `Bertram's siege engines knocked Alice's Stronghold at ${place} back to a Manor`,
+      `Bertram's Siege Fireball left Alice's Manor at ${place} in ruins, and its Banner burned with it`,
+      `Bertram's siege engines knocked Alice's Stronghold at ${place} back to a Manor and removed one of its Banners`,
     ]);
   });
 
@@ -317,13 +332,18 @@ describe("awayDigest", () => {
   it("lists many actions even if the viewer watched them", () => {
     const batches = Array.from({ length: DIGEST_MIN_ITEMS }, (_, i) => batch(i + 1, "P2", ["P1"]));
 
-    expect(awayDigest(batches, map, "P1", 0)).toHaveLength(DIGEST_MIN_ITEMS);
+    // They watched them all: the recap of a busy round, not a catch-up.
+    const recap = awayDigest(batches, map, "P1", 0);
+    expect(recap?.missed).toBe(false);
+    expect(recap?.items).toHaveLength(DIGEST_MIN_ITEMS);
   });
 
   it("lists anything the viewer missed behind the curtain, but not their own actions", () => {
     const batches = [batch(1, "P1", ["P1"]), batch(2, "P2", [])];
 
-    expect(awayDigest(batches, map, "P1", 0)?.map((i) => i.actorId)).toEqual(["P2"]);
+    const digest = awayDigest(batches, map, "P1", 0);
+    expect(digest?.missed).toBe(true);
+    expect(digest?.items.map((i) => i.actorId)).toEqual(["P2"]);
   });
 
   it("starts after what the viewer has already caught up on", () => {

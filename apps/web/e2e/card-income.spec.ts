@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { pick } from "./pick";
+import { setPlayerType } from "./seats";
 
 async function start(page: Page, income = true) {
   await page.goto("/");
@@ -10,12 +11,15 @@ async function start(page: Page, income = true) {
   await page.reload();
   await page.getByRole("button", { name: "New game", exact: true }).click();
   await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
-  await page.getByLabel("Player 2 type").selectOption("human");
+  await setPlayerType(page, 2, "human");
   if (!income) {
     await page.getByText("Advanced", { exact: true }).click();
     await page.getByRole("checkbox", { name: "Starting cards and regular draws" }).uncheck();
   }
   await page.getByRole("button", { name: "Begin", exact: true }).click();
+  // The match view loads as its own chunk now (#165): wait for its action bar
+  // before polling the status.
+  await page.locator(".actions .status").first().waitFor();
   for (let step = 0; step < 20 && !(await page.getByRole("button", { name: /Assign Banners →/ }).count()); step++) {
     const status = await page.locator(".actions .status").evaluateAll((els) => els[0]?.textContent ?? "");
     if (/place a Manor/.test(status)) await pick(page.locator(".site.hl").first());

@@ -96,14 +96,17 @@ export interface SaveEntry {
   savedAt: string;
   label: string;
   meta: SaveMeta | null;
+  /** Why the save cannot be opened (an i18n key), or null when it can. */
+  check: string | null;
 }
 
 /**
  * Describe stored saves for the Load list. Stored data is untrusted (older
  * builds, other tabs, manual edits): an unreadable row is kept and marked
- * rather than hiding every other save.
+ * rather than hiding every other save. `check` (from saveValidation.ts) adds
+ * why a well-formed save still cannot be opened.
  */
-export function describeSaves(rows: readonly SaveSummary[]): SaveEntry[] {
+export function describeSaves(rows: readonly SaveSummary[], check?: (save: SaveFile) => string | null): SaveEntry[] {
   return rows.map(({ id, savedAt, label, data }) => {
     let meta: SaveMeta | null = null;
     try {
@@ -111,7 +114,15 @@ export function describeSaves(rows: readonly SaveSummary[]): SaveEntry[] {
     } catch {
       // Well-formed at the top level but not inside: reported as unreadable.
     }
-    return { id, savedAt, label, meta };
+    let reason: string | null = null;
+    if (isSaveFile(data) && check) {
+      try {
+        reason = check(data);
+      } catch {
+        reason = "ui.save_corrupt";
+      }
+    }
+    return { id, savedAt, label, meta, check: reason };
   });
 }
 

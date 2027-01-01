@@ -231,10 +231,10 @@ export class EmailNotices {
     return given.length === expected.length && timingSafeEqual(given, expected);
   }
 
-  /** Emails a notice to the guest, if they confirmed an address. Never throws. */
-  notify(userId: string, notice: MatchNotice): void {
+  /** Queues the turn email; true when a confirmed address took it. Never throws. */
+  notify(userId: string, notice: MatchNotice): boolean {
     const row = this.store.emailAddress(userId);
-    if (!row?.confirmed_at) return;
+    if (!row?.confirmed_at) return false;
     const unsubscribe = `${this.config.publicUrl}/api/email/unsubscribe?u=${encodeURIComponent(userId)}&t=${this.unsubscribeToken(userId)}`;
     const mail: Mail = {
       from: this.config.from,
@@ -251,6 +251,7 @@ export class EmailNotices {
     };
     // Nothing here may reject unhandled: main.ts exits on that.
     this.config.transport(mail).catch((e: unknown) => console.error(`turn email failed: ${message(e)}`));
+    return true;
   }
 
   /** Forgets confirmation counts older than a day. */

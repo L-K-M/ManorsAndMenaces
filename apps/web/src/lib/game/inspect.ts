@@ -107,6 +107,7 @@ export function describePick(
         lines: [
           t(`menace.${m.type}.rules`),
           `“${t(`menace.${m.type}.flavor`)}”`,
+          ...(m.state.guardedBy ? [t("inspect.menace_guarded", { name: playerName(m.state.guardedBy) })] : []),
           ...(hoard.length ? [t("inspect.hoard", { list: hoard.map(([r, n]) => `${n} ${t(`resource.${r}`)}`).join(", ") })] : []),
         ],
       };

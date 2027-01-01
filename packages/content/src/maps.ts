@@ -14,6 +14,8 @@ import { SILVERFEN_MAP } from "./maps/silverfen.js";
 import { STAGMOOR_MAP } from "./maps/stagmoor.js";
 import { THORNWOLD_MAP } from "./maps/thornwold.js";
 import { WYRMSEND_MAP } from "./maps/wyrmsend.js";
+import { CRESCENT_LAGOON_MAP } from "./maps/crescent-lagoon.js";
+import { NARROWS_MAP } from "./maps/narrows.js";
 import { LEGACY_GREENVALE_MAP } from "./maps/greenvale-legacy.js";
 import type { MapDefinition } from "./types.js";
 
@@ -21,8 +23,8 @@ import type { MapDefinition } from "./types.js";
 // on a layout drawn for it (layout.ts) by `<island id>@<layout number>`, which
 // saves, the server and the AI worker carry like any other map id.
 
-/** The islands new games are drawn from (§11). */
-export const ISLANDS: readonly MapDefinition[] = [
+/** The original random-draw pool (§11); its order is part of seed compatibility. */
+export const DRAW_ISLANDS: readonly MapDefinition[] = [
   GREENVALE_MAP,
   ASHMERE_MAP,
   BRIGHTWATER_MAP,
@@ -37,6 +39,9 @@ export const ISLANDS: readonly MapDefinition[] = [
   THORNWOLD_MAP,
   WYRMSEND_MAP,
 ];
+
+/** Every published island, including explicit-choice-only coast templates. */
+export const ISLANDS: readonly MapDefinition[] = [...DRAW_ISLANDS, CRESCENT_LAGOON_MAP, NARROWS_MAP];
 
 /** Every published map a save or match may name, whether or not new games still use it. */
 export const MAPS: Record<string, MapDefinition> = Object.fromEntries([...ISLANDS, LEGACY_GREENVALE_MAP].map((m) => [m.id, m]));
@@ -80,13 +85,13 @@ export function mapById(mapId: string): MapDefinition | undefined {
 }
 
 /**
- * The map for a new game: an island (a random one unless `islandId` names
- * one) and a layout of it, both drawn from the game's seed, so the same seed
- * gives the same map.
+ * The map for a new game: an island (a random one from the original draw pool
+ * unless `islandId` names any published island) and a layout of it, both drawn
+ * from the game's seed, so the same seed gives the same map.
  */
 export function mapIdForNewGame(seed: string, islandId?: string): string {
   const rng = createRng(seedRng(`${seed}:map`));
-  const drawnIsland = rng.pick(ISLANDS);
+  const drawnIsland = rng.pick(DRAW_ISLANDS);
   const island = islandId === undefined ? drawnIsland : ISLANDS.find((i) => i.id === islandId);
   if (!island) throw new Error(`${islandId} is not an island new games can use`);
   return `${island.id}@${rng.nextUint32()}`;

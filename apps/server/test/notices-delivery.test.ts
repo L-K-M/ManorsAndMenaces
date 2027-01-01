@@ -165,6 +165,31 @@ describe("turn notices", () => {
     expect(decrypt(last.body, browser.ecdh, browser.auth)).toMatchObject({ matchId, kind: "your_turn", title: "Your turn" });
   });
 
+  it("a push that fails is not counted as handed over; the next trigger retries, a success stops it", async () => {
+    const { matchId, byPlayer } = await match();
+    const [, second] = Object.keys(byPlayer).sort() as [string, string];
+    const user = byPlayer[second]!;
+    await api(`/api/push/subscribe`, user.token, { endpoint: "https://fcm.googleapis.com/fcm/send/fail", keys: browserKeys().keys });
+    pushStatus = 500; // the push service errors: sendPush reports "failed"
+    await playUntilTurnOf(matchId, byPlayer, second);
+    await waitFor(() => pushes.length > 0);
+    await new Promise((r) => setTimeout(r, 20)); // let the result settle
+    const afterFail = pushes.length;
+    // Not marked sent: a later trigger (here: resumeAll, as after a restart) retries.
+    app.service.resumeAll();
+    await waitFor(() => pushes.length > afterFail);
+    // Now the push succeeds; once the result is durably remembered, the
+    // notice is not re-sent.
+    pushStatus = 201;
+    app.service.resumeAll();
+    const rev = (await api<MatchView>(`/api/matches/${matchId}`, user.token)).data.revision;
+    await waitFor(() => app.store.sentNotice(matchId, second, "your_turn", rev)?.sent_at !== null);
+    const afterOk = pushes.length;
+    app.service.resumeAll();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(pushes.length).toBe(afterOk);
+  });
+
   it("forget a browser the push service says has unsubscribed", async () => {
     const { matchId, byPlayer } = await match();
     const [, second] = Object.keys(byPlayer).sort() as [string, string];

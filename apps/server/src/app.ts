@@ -28,6 +28,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import {
+  emailableNotice,
   isSubmitCommandsRequest,
   type ApiErrorBody,
   type ClientMessage,
@@ -35,6 +36,7 @@ import {
   type GiveawayResponse,
   type InviteAcceptResponse,
   type InviteSettings,
+  type MatchNotice,
   type ServerMessage,
   type SocketMode,
 } from "@manors-menaces/protocol";
@@ -78,6 +80,8 @@ export interface AppOptions {
    * invites.ts). Invites are made with the `invites` command.
    */
   inviteOnly?: boolean;
+  /** Replaces the notice transport (tests); resolves true when a channel took the notice. */
+  notify?: (userId: string, notice: MatchNotice) => boolean | Promise<boolean>;
   /**
    * POST /api/giveaway mints a prize invite for a website's winners
    * (GIVEAWAY_INVITE and GIVEAWAY_ORIGIN; giveaway.ts). Only on an invite-only
@@ -570,6 +574,8 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
       if (parts[1] === "matches" && parts[2]) {
         const matchId = parts[2];
         if (parts.length === 3 && req.method === "GET") return send(res, 200, service.view(matchId, user));
+        if (parts[3] === "leave" && req.method === "POST") return send(res, 200, service.leaveMatch(user, matchId));
+        if (parts[3] === "fill-ai" && req.method === "POST") return send(res, 200, service.fillWithAi(user, matchId));
         if (parts[3] === "commands" && req.method === "POST") {
           const body = await readJson(req);
           if (!isSubmitCommandsRequest(body) || body.matchId !== matchId) throw new HttpError(400, "malformed command batch");
@@ -595,6 +601,8 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
   interface Subscriber {
     userId: string;
     mode: SocketMode;
+    /** The client echoes this sequence number in its pong. */
+    pingId: number;
     /** When the last ping went out; background connections are pinged on their own schedule. */
     lastPingAt: number;
     matches: Set<string>;
@@ -615,6 +623,67 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
       console.error(e);
     }
   };
+  // Notices sent over a socket that no pong has confirmed yet, per user. A
+  // half-open socket (a phone that lost its network) accepts the send but
+  // never answers a ping, so the notice would be lost with the socket: it is
+  // handed over by push/email when the socket closes instead (the heartbeat
+  // closes a socket that misses its ping).
+  const unconfirmed = new Map<string, Map<string, { notice: MatchNotice; recipients: Map<Subscriber, number>; resolve: (ok: boolean) => void }>>();
+  /** Web Push to the user's browsers and, for the kinds email covers, the turn email. */
+  const deliverByPushAndEmail = (userId: string, notice: MatchNotice): boolean | Promise<boolean> => {
+    // Nothing here may reject unhandled: main.ts exits on that.
+    const pushes = store.pushSubscriptions(userId).map((sub) =>
+      sendPush(sub, notice, vapid, opts.push?.fetch)
+        .then((result) => {
+          if (result === "gone" && !closing) store.removePushSubscription(sub.endpoint);
+          return result === "sent";
+        })
+        .catch((e: unknown) => {
+          console.error(`push to ${new URL(sub.endpoint).host} failed`, e);
+          return false;
+        }),
+    );
+    // Turn emails were agreed as turn emails: Quest claims stay on the app and push.
+    const emailOk = email && emailableNotice(notice.kind) ? email.notify(userId, notice) : false;
+    if (pushes.length === 0) return emailOk;
+    return Promise.all(pushes).then((results) => results.some(Boolean) || emailOk);
+  };
+  // A pong confirms only frames sent to this socket before that ping. A
+  // reconnect (even within the same millisecond) never inherits old receipts.
+  const settleUnconfirmed = (sub: Subscriber, event: "pong" | "goodbye" | "lost"): void => {
+    if (closing) return;
+    const { userId } = sub;
+    const pending = unconfirmed.get(userId);
+    if (!pending) return;
+    let stillDue: Set<string> | undefined;
+    for (const [key, entry] of pending) {
+      const sentAfter = entry.recipients.get(sub);
+      if (sentAfter === undefined || (event === "pong" && sub.pingId <= sentAfter)) continue;
+      if (event !== "lost") {
+        pending.delete(key);
+        entry.resolve(true);
+        continue;
+      }
+      entry.recipients.delete(sub);
+      if (entry.recipients.size) continue;
+      pending.delete(key);
+      // A turn can become stale. A Quest claim is an event, absent from the
+      // reconnect snapshot. Match over supersedes earlier Quest claims.
+      const due = () => {
+        if (entry.notice.kind === "quest_claimed") return store.match(entry.notice.matchId)?.status === "playing" && service.memberPlayerId(entry.notice.matchId, userId) !== null;
+        stillDue ??= new Set(service.pendingNotices(userId).map((n) => `${n.matchId}:${n.kind}:${n.revision}`));
+        return stillDue.has(key);
+      };
+      try {
+        if (due()) void Promise.resolve(deliverByPushAndEmail(userId, entry.notice)).then(entry.resolve, () => entry.resolve(false));
+        else entry.resolve(false);
+      } catch (error) {
+        console.error(error);
+        entry.resolve(false);
+      }
+    }
+    if (!pending.size) unconfirmed.delete(userId);
+  };
   // Heartbeat: a half-open connection (say, a phone that lost its network)
   // never fires "close", so it would look online and hold one of the user's
   // socket slots. Drop every socket that did not answer the previous ping by
@@ -631,7 +700,7 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
       if (sub.mode === "background" && now - sub.lastPingAt < backgroundHeartbeatMs) continue;
       sub.alive = false;
       sub.lastPingAt = now;
-      ws.ping();
+      ws.ping(String(++sub.pingId));
       // In the same wake-up: the phone's WebSocket library answers pings unseen.
       if (sub.mode === "background") ws.send(keepalive);
     }
@@ -666,7 +735,7 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
     }
     const mode: SocketMode = url.searchParams.get("mode") === "background" ? "background" : "app";
     wss.handleUpgrade(req, socket, head, (ws) => {
-      const sub: Subscriber = { userId: user.id, mode, lastPingAt: Date.now(), matches: new Set(), messages: new TokenBucket(WS_MESSAGES_PER_SECOND, WS_MESSAGE_BURST), alive: true };
+      const sub: Subscriber = { userId: user.id, mode, pingId: 0, lastPingAt: Date.now(), matches: new Set(), messages: new TokenBucket(WS_MESSAGES_PER_SECOND, WS_MESSAGE_BURST), alive: true };
       subs.set(ws, sub);
       if (mode === "app") presenceChanged(user.id);
       const hello: ServerMessage = { type: "hello", userId: user.id };
@@ -680,7 +749,11 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
           console.error(e); // main.ts exits on uncaught exceptions
         }
       }
-      ws.on("pong", () => (sub.alive = true));
+      ws.on("pong", (data) => {
+        if (sub.alive || data.toString() !== String(sub.pingId)) return;
+        sub.alive = true;
+        settleUnconfirmed(sub, "pong");
+      });
       // ws closes the socket itself on protocol errors (1009 for an oversized
       // frame); without a listener the error would also be an uncaught exception.
       ws.on("error", () => {});
@@ -722,9 +795,12 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
         } else if (msg.type === "unsubscribe") sub.matches.delete(msg.matchId);
         else if (msg.type === "ping") ws.send(JSON.stringify({ type: "hello", userId: sub.userId } satisfies ServerMessage));
       });
-      ws.on("close", () => {
+      ws.on("close", (code) => {
         subs.delete(ws);
         if (mode === "app") presenceChanged(user.id);
+        // 1006 means no close frame arrived (a dead line or a terminate);
+        // anything else is the client saying goodbye while alive.
+        settleUnconfirmed(sub, code === 1006 ? "lost" : "goodbye");
       });
     });
   });
@@ -752,25 +828,49 @@ export function createApp(opts: AppOptions = {}): { server: Server; service: Mat
     }
   };
   service.onMatchUpdate(broadcast);
+  // A lobby deleted under its members (its creator left) tells them, so an
+  // open waiting room closes instead of waiting forever.
+  service.onMatchDeleted((matchId) => {
+    const msg = JSON.stringify({ type: "match_deleted", matchId } satisfies ServerMessage);
+    for (const [ws, sub] of subs) {
+      if (sub.matches.delete(matchId)) ws.send(msg);
+    }
+  });
   // A notice goes to every socket of the user while the app is open anywhere
-  // (the client decides how to show it), else to their browsers by Web Push.
-  service.notify = (userId, notice) => {
-    const sockets = [...subs].filter(([, sub]) => sub.userId === userId).map(([ws]) => ws);
-    if (sockets.length > 0) {
-      const msg = JSON.stringify({ type: "notice", notice } satisfies ServerMessage);
-      for (const ws of sockets) ws.send(msg);
-      return;
-    }
-    for (const sub of store.pushSubscriptions(userId)) {
-      // Nothing here may reject unhandled: main.ts exits on that.
-      sendPush(sub, notice, vapid, opts.push?.fetch)
-        .then((result) => {
-          if (result === "gone" && !closing) store.removePushSubscription(sub.endpoint);
-        })
-        .catch((e: unknown) => console.error(`push to ${new URL(sub.endpoint).host} failed`, e));
-    }
-    email?.notify(userId, notice);
-  };
+  // (the client decides how to show it), else to their browsers by Web Push and,
+  // for the kinds email covers, by turn email. Resolves true when at least one
+  // channel took it, so the service remembers that durably (a restart does
+  // not re-send handed-over notices). A push counts only once sendPush has
+  // reported "sent": marking before the result would lose a notice whose push
+  // failed (the opposite crash window from the service's send-then-remember).
+  // A send over a socket is only provisional: a half-open socket (a phone that
+  // lost its network) accepts it but never answers a ping, so it counts only
+  // once a later ping is answered or the socket closes cleanly (a goodbye);
+  // a dead line (close code 1006) hands the notice to push/email instead.
+  // Someone really looking at the game answers pings or says goodbye, so they
+  // get no second notice.
+  service.notify =
+    opts.notify ??
+    ((userId, notice) => {
+      const sockets = [...subs].filter(([ws, sub]) => sub.userId === userId && ws.readyState === ws.OPEN);
+      if (sockets.length > 0) {
+        const msg = JSON.stringify({ type: "notice", notice } satisfies ServerMessage);
+        const recipients = new Map<Subscriber, number>();
+        for (const [ws, sub] of sockets) {
+          ws.send(msg);
+          recipients.set(sub, sub.pingId);
+        }
+        return new Promise<boolean>((resolve) => {
+          const key = `${notice.matchId}:${notice.kind}:${notice.revision}`;
+          let pending = unconfirmed.get(userId);
+          if (!pending) unconfirmed.set(userId, (pending = new Map()));
+          const old = pending.get(key);
+          if (old) old.resolve(false); // a re-try replaces the earlier attempt
+          pending.set(key, { notice, recipients, resolve });
+        });
+      }
+      return deliverByPushAndEmail(userId, notice);
+    });
   // AI turns run on in-memory timers: restart the ones a restart dropped.
   service.resumeAll();
 

@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { CARDS } from "@manors-menaces/content";
 import { BALANCE } from "@manors-menaces/rules";
 import { hasCardPainting } from "../src/lib/cardPaintings";
+import { setPlayerType } from "./seats";
 
 const PAINTED = CARDS.filter((c) => hasCardPainting(c.effectId));
 const THIRD_WAVE = ["disgrace", "siege_engines", "raiders", "stolen_glory", "siege_fireball", "sabotage"];
@@ -15,8 +16,8 @@ async function dealPaintedCards(page: Page, ids = CARDS.map((c) => c.id), highCo
   await page.reload();
   await page.getByRole("button", { name: "New game", exact: true }).click();
   await page.getByRole("radio", { name: "3", exact: true }).check({ force: true });
-  await page.getByLabel("Player 2 type").selectOption("human");
-  await page.getByLabel("Player 3 type").selectOption("human");
+  await setPlayerType(page, 2, "human");
+  await setPlayerType(page, 3, "human");
   await page.getByRole("button", { name: "Begin", exact: true }).click();
   await page.getByRole("button", { name: "Debug", exact: true }).click();
   const debug = page.getByRole("dialog", { name: "Debug tools" });

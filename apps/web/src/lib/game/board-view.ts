@@ -102,6 +102,108 @@ export function strokeWidth(px: number, k: number, min: number): number {
   return Math.max(min, px / k);
 }
 
+/** A 2D point in board units. */
+export interface Pt {
+  x: number;
+  y: number;
+}
+
+/**
+ * Where a Route owner emblem sits when the midpoint is occupied (Menace or
+ * fog). Walks along the path from `mid` toward endpoint `b`, but never so far
+ * that the disc (radius `emblemR`) overshoots `b`. Returns null when the Route
+ * is too short to fit the emblem — the caller omits it and relies on the line
+ * pattern.
+ *
+ * `segments` is the polyline path from routeGeometry. `mid` must lie on one of
+ * these segments. The walk follows the segments, so the result is always on
+ * the path even when the Route curves.
+ */
+export function emblemOffset(
+  segments: Array<{ a: Pt; b: Pt }>,
+  mid: Pt,
+  b: Pt,
+  emblemR: number,
+): Pt | null {
+  // Find the segment containing mid and the parameter t within it.
+  let segIdx = -1;
+  let segT = 0;
+  for (let i = 0; i < segments.length; i++) {
+    const s = segments[i]!;
+    const d = distToSegment(mid, s.a, s.b);
+    if (d < 0.01) {
+      const dx = s.b.x - s.a.x;
+      const dy = s.b.y - s.a.y;
+      const lenSq = dx * dx + dy * dy;
+      segT = lenSq === 0 ? 0 : Math.max(0, Math.min(1, ((mid.x - s.a.x) * dx + (mid.y - s.a.y) * dy) / lenSq));
+      segIdx = i;
+      break;
+    }
+  }
+  if (segIdx < 0) return null; // mid is not on the path — should not happen.
+
+  // Total remaining path length from mid to the end (through b).
+  const currentSeg = segments[segIdx]!;
+  const curDx = currentSeg.b.x - currentSeg.a.x;
+  const curDy = currentSeg.b.y - currentSeg.a.y;
+  const curLen = Math.hypot(curDx, curDy);
+  let remaining = curLen * (1 - segT);
+  for (let i = segIdx + 1; i < segments.length; i++) {
+    const s = segments[i]!;
+    remaining += Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y);
+  }
+
+  // The emblem centre must stay at least emblemR from the path end (endpoint
+  // b) so the disc does not overshoot. If there is no room, omit the emblem.
+  const maxWalk = remaining - emblemR;
+  if (maxWalk <= 0) return null;
+  const walk = Math.min(emblemR + 10, maxWalk);
+
+  // Walk the requested distance along the segments from mid toward b.
+  let left = walk;
+  // First, finish the current segment.
+  const curRemaining = curLen * (1 - segT);
+  if (left <= curRemaining) {
+    const t = segT + left / (curLen || 1);
+    return { x: currentSeg.a.x + curDx * t, y: currentSeg.a.y + curDy * t };
+  }
+  left -= curRemaining;
+  for (let i = segIdx + 1; i < segments.length; i++) {
+    const s = segments[i]!;
+    const dx = s.b.x - s.a.x;
+    const dy = s.b.y - s.a.y;
+    const len = Math.hypot(dx, dy);
+    if (left <= len) {
+      const t = left / (len || 1);
+      return { x: s.a.x + dx * t, y: s.a.y + dy * t };
+    }
+    left -= len;
+  }
+  // Walked past the end — should not happen because walk <= remaining - emblemR.
+  return { x: b.x, y: b.y };
+}
+
+/** Distance from point `p` to the line segment `a`–`b`. */
+export function distToSegment(p: Pt, a: Pt, b: Pt): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return Math.hypot(p.x - a.x, p.y - a.y);
+  let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+/** Distance from point `p` to a polyline path through `points`. */
+export function distToPath(p: Pt, points: Pt[]): number {
+  let min = Infinity;
+  for (let i = 0; i < points.length - 1; i++) {
+    const d = distToSegment(p, points[i]!, points[i + 1]!);
+    if (d < min) min = d;
+  }
+  return min;
+}
+
 function greedyWrap(words: string[], limit: number): string[] {
   const lines: string[] = [];
   for (const word of words) {

@@ -785,9 +785,14 @@ describe("Druid's Blessing and the Young Dragon (§19.4, §23.3)", () => {
     const diverted = edit(blessed, (copy) => {
       const dragon = copy.menaces.menace_young_dragon;
       if (!dragon) throw new Error("Missing Young Dragon");
-      dragon.location = { kind: "region", regionId: "R1" };
+      const regionId = copy.banners[bannerId]?.regionId;
+      if (!regionId) throw new Error("Missing blessed Banner region");
+      dragon.location = { kind: "region", regionId };
     });
-    const { state: after, events } = endTurn(endTurn(diverted).state);
+    const first = endTurn(diverted);
+    const { state: after, events } = endTurn(first.state);
+    expect(ofType(first.events, "hoard_changed")).toHaveLength(0);
+    expect(ofType(first.events, "effect_expired")).not.toContainEqual({ type: "effect_expired", effect: "druids_blessing", playerId: p1 });
     expect(player(after, p1).resources.grain).toBe(grain);
     expect(after.menaces.menace_young_dragon?.state.hoard).toEqual({ grain: 1 });
     expect(ofType(events, "hoard_changed")).toEqual([{ type: "hoard_changed", menaceId: "menace_young_dragon", resource: "grain", delta: 1 }]);
@@ -1356,6 +1361,36 @@ describe("Sabotage (§19.27)", () => {
     expect(offered(s, g.p1, card)).toEqual([]);
     refuse(s, g.p1, card, sabotage(g.p2), "INVALID_CARD_TARGET");
     refuse(s, g.p1, card, sabotage(g.p1), "INVALID_CARD_TARGET");
+  });
+});
+
+describe("reaction window hand-off (§109)", () => {
+  it("asks each opponent after the caster in turn order until one answers (3 players)", () => {
+    let s = seatedGame([0, 0, 0]);
+    const [caster, second, third] = s.turnOrder as [PlayerId, PlayerId, PlayerId];
+    s = withResources(s, caster, { grain: 2 });
+    s = dealt(s, second, "counterspell").s;
+    s = dealt(s, third, "counterspell").s;
+    const { s: withSpell, card: spell } = dealt(s, caster, "arcane_exchange");
+    s = act(withSpell, caster, { type: "play_card", cardId: spell, target: { effect: "arcane_exchange", give: "grain", receive: "essence" } }).state;
+    expect(s.pending?.kind).toBe("reaction");
+    if (s.pending?.kind === "reaction") expect(s.pending.eligiblePlayerIds).toEqual([second, third]);
+    // While the window is open the caster cannot act, and only the asked player sees it.
+    reject(s, caster, { type: "end_main_phase" }, "PENDING_DECISION");
+    expect(getLegalActions(ctx, s, caster).mode).toBe("none");
+    expect(getLegalActions(ctx, s, second).mode).toBe("reaction");
+    expect(getLegalActions(ctx, s, third).mode).toBe("none");
+    // The first opponent passes, so the second is asked now.
+    s = act(s, second, { type: "pass_reaction" }).state;
+    expect(getLegalActions(ctx, s, third).mode).toBe("reaction");
+    expect(getLegalActions(ctx, s, second).mode).toBe("none");
+    // The second counters: the Spell is cancelled and the caster's turn resumes.
+    const counter = lastCard(s, third);
+    s = act(s, third, { type: "react", cardId: counter }).state;
+    expect(s.pending).toBeUndefined();
+    expect(s.discardPile).toEqual(expect.arrayContaining([spell, counter]));
+    expect(player(s, caster).resources.essence).toBe(0); // the exchange never resolved
+    expect(getLegalActions(ctx, s, caster).mode).toBe("main");
   });
 });
 

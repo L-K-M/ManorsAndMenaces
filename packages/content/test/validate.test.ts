@@ -126,4 +126,41 @@ describe("validateMap", () => {
     });
     expect(validateMap(scarce).warnings).toContainEqual(expect.stringMatching(/only 2 iron Regions/));
   });
+
+  it("rejects duplicate landmark definitions", () => {
+    const m = mutate((map) => map.landmarks.push({ ...map.landmarks[0]! }));
+    expect(errorsOf(m)).toContainEqual(expect.stringMatching(/duplicate landmark id/));
+  });
+
+  it("rejects more than one start for the same Menace type", () => {
+    const m = mutate((map) => {
+      const occupied = new Set(
+        map.menaceStarts.flatMap((start) => (start.location.kind === "region" ? [start.location.regionId] : [])),
+      );
+      const region = map.regions.find((candidate) => !occupied.has(candidate.id))!;
+      map.menaceStarts.push({ menaceType: "toll_troll", location: { kind: "region", regionId: region.id } });
+    });
+    expect(errorsOf(m)).toContainEqual(expect.stringMatching(/more than one start for toll_troll/));
+  });
+
+  it("rejects duplicate adjacency references on both sides", () => {
+    const siteDuplicate = mutate((map) => {
+      const s = map.sites.find((candidate) => candidate.adjacentRegionIds.length > 0)!;
+      s.adjacentRegionIds.push(s.adjacentRegionIds[0]!);
+    });
+    expect(errorsOf(siteDuplicate)).toContainEqual(expect.stringMatching(/site .* repeats region/));
+
+    const regionDuplicate = mutate((map) => {
+      const r = map.regions.find((candidate) => candidate.adjacentSiteIds.length > 0)!;
+      r.adjacentSiteIds.push(r.adjacentSiteIds[0]!);
+    });
+    expect(errorsOf(regionDuplicate)).toContainEqual(expect.stringMatching(/region .* repeats site/));
+  });
+
+  it("rejects an unknown Route kind", () => {
+    const m = mutate((map) => {
+      map.routes[0]!.kind = "magic" as never;
+    });
+    expect(errorsOf(m)).toContainEqual(expect.stringMatching(/route .* unknown kind magic/));
+  });
 });

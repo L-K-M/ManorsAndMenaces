@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CommandIntent, GameState, PlayerId } from "@manors-menaces/rules";
-import { AiPace, aiPaceDelayMs, aiStepPace, resolveAiStep, type AiStep } from "../src/lib/game/aiStep.js";
-import { act, cmd, engine, mvpRuleset, newGame, setupGame, standardRuleset as rulesetAtGoal, cardTestRuleset as standardRuleset } from "../../../packages/rules/test/helpers.js";
+import { AiPace, aiPaceDelayMs, aiStepPace, endsFastForward, resolveAiStep, type AiStep } from "../src/lib/game/aiStep.js";
+import { act, cmd, engine, give, mvpRuleset, newGame, setupGame, standardRuleset as rulesetAtGoal, cardTestRuleset as standardRuleset } from "../../../packages/rules/test/helpers.js";
 
 const resolve = (s: GameState, actor: PlayerId, intent: CommandIntent | null) => resolveAiStep(engine, s, actor, intent, (i) => cmd(s, actor, i));
 
@@ -107,5 +107,41 @@ describe("AI pacing", () => {
     expect(aiPaceDelayMs(AiPace.Visible, 0)).toBe(120);
     expect(aiPaceDelayMs(AiPace.Handover, 0)).toBe(0);
     for (const scale of [0, 0.45, 1]) expect(aiPaceDelayMs(AiPace.Quiet, scale)).toBe(0);
+  });
+});
+
+describe("endsFastForward", () => {
+  const g = setupGame(standardRuleset(2));
+  const human = (id: PlayerId) => id === g.p1;
+
+  it("ends when a human seat's own turn starts", () => {
+    expect(endsFastForward([{ type: "turn_started", playerId: g.p1, turnNumber: 2, round: 1 }], human)).toBe(true);
+  });
+
+  it("keeps going when a computer seat's turn starts", () => {
+    expect(endsFastForward([{ type: "turn_started", playerId: g.p2, turnNumber: 2, round: 1 }], human)).toBe(false);
+    expect(endsFastForward([], human)).toBe(false);
+  });
+
+  // Regression (review): the flag used to clear as soon as any human had to
+  // act, so a reaction window in the middle of a rival's turn ended the
+  // skipping before the human's own turn. Only a turn_started for a human
+  // seat ends it now.
+  it("keeps going through a reaction window opened in the middle of a rival's turn", () => {
+    let s = g.state;
+    for (const [pid, card] of [[g.p1, "wizard_interference"], [g.p2, "counterspell"]] as const) s = give(s, pid, card);
+    const wiz = s.players[g.p1]?.hand[0] as string;
+    // p2 is the human here; p1 is the rival whose turn it is.
+    const isHumanP2 = (id: PlayerId) => id === g.p2;
+    const { state, events } = act(s, g.p1, {
+      type: "play_card",
+      cardId: wiz,
+      target: { effect: "wizard_interference", bannerId: g.bannerOf(g.p2, "s3"), regionId: "R7" },
+    });
+    expect(state.pending?.kind).toBe("reaction");
+    // The batch that opens the window carries no turn_started at all, let
+    // alone one for the human who must answer.
+    expect(events.some((e) => e.type === "turn_started")).toBe(false);
+    expect(endsFastForward(events, isHumanP2)).toBe(false);
   });
 });
