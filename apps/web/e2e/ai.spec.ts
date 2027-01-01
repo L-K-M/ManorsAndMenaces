@@ -143,7 +143,13 @@ test("Skip to my turn is a toggle that stays while the computer acts", async ({ 
   // Player 1 stays human, player 2 is the computer (the defaults).
   await page.getByRole("button", { name: "New game" }).click();
   await page.getByRole("radio", { name: "2", exact: true }).check({ force: true });
+  await page.getByLabel("Name of player 2").fill("Maximilian Westbrook");
   await page.getByRole("button", { name: "Begin" }).click();
+
+  // The narrowest wide layout must fit the counters and Skip together
+  // even with the largest text setting and a full-length rival name.
+  await page.setViewportSize({ width: 901, height: 660 });
+  await page.evaluate(() => document.documentElement.style.setProperty("--text-scale", "1.5"));
 
   // Drive the human's setup picks until the computer's turn comes up.
   const skip = page.getByRole("button", { name: /Skip to my turn/ });
@@ -169,6 +175,9 @@ test("Skip to my turn is a toggle that stays while the computer acts", async ({ 
 
   await expect(skip).toBeVisible({ timeout: 15_000 });
   await expect(skip).toHaveAttribute("aria-pressed", "false");
+
+  await expect(page.getByRole("group", { name: "Your resources" })).toBeInViewport({ ratio: 1 });
+  await expect(skip).toBeInViewport({ ratio: 1 });
 
   // Pressing it turns fast-forward on; the button stays (a toggle, so
   // keyboard focus is not dropped) and reports the pressed state.

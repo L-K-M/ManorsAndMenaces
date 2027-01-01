@@ -33,10 +33,14 @@ function onScreen(el: Element): boolean {
  * card, their feed toast). Null when nothing is visible.
  */
 export function landingPoint(playerId: PlayerId, resource: ResourceType): Point | null {
-  const counters = document.querySelectorAll(`[data-res-target="${CSS.escape(`${playerId}:${resource}`)}"]`);
+  // The Players panel can repeat the viewer's counters before the dock in
+  // document order. Fly to the persistent counters whichever tab is open.
+  const target = `[data-res-target="${CSS.escape(`${playerId}:${resource}`)}"]`;
+  const mine = document.querySelector(`[data-viewer-resources] ${target}`);
+  const counters = document.querySelectorAll(target);
   const players = document.querySelectorAll(`[data-player-target="${CSS.escape(playerId)}"]`);
-  for (const el of [...counters, ...players]) {
-    if (!onScreen(el)) continue;
+  for (const el of [mine, ...counters, ...players]) {
+    if (!el || !onScreen(el)) continue;
     const r = el.getBoundingClientRect();
     // A counter: its icon, at the left. Anything else: its middle.
     const x = el.hasAttribute("data-res-target") ? r.left + Math.min(r.width, r.height) / 2 : r.left + r.width / 2;

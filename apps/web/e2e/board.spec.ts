@@ -127,6 +127,42 @@ test.describe("targets", () => {
   });
 });
 
+test("wide resources leave southern Sites clear at fit and after resetting the camera", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 657 });
+  await startHotseat(page, {}, "The Greenvale");
+  const board = page.locator("svg.board");
+  const purse = page.getByLabel("Your resources", { exact: true });
+  const sites = board.locator(".site.hl");
+  await expect(sites.first()).toBeVisible();
+  const expectClear = async () => {
+    await expect(purse).toBeInViewport({ ratio: 1 });
+    const map = (await board.boundingBox())!;
+    const counters = (await purse.boundingBox())!;
+    expect(counters.y).toBeGreaterThanOrEqual(map.y + map.height - 1);
+    // Keep the full camera area, including at the bottom of the island.
+    const wrap = (await page.locator(".board-wrap").boundingBox())!;
+    expect(Math.abs(map.height - wrap.height)).toBeLessThanOrEqual(1);
+  };
+  await expectClear();
+  const fitted = (await board.getAttribute("data-camera"))!;
+  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await expect(board).not.toHaveAttribute("data-camera", fitted);
+  await page.getByRole("button", { name: "Reset view", exact: true }).click();
+  await expect(board).toHaveAttribute("data-camera", fitted);
+  await expectClear();
+  // Use a stable index in the full list. After placement the chosen Site
+  // loses its highlight, and a neighbouring Site must not get the Manor.
+  const all = board.locator(".site");
+  const south = await all.evaluateAll((els) =>
+    els.map((el, index) => ({ index, y: el.matches(".hl") ? el.querySelector("circle.hit")!.getBoundingClientRect().bottom : -1 }))
+      .sort((a, b) => b.y - a.y)[0]!.index,
+  );
+  const target = all.nth(south);
+  await clickSite(page, target);
+  await expect(target).toHaveAttribute("data-owned", "");
+  await expect(page.locator(".actions .status")).toContainText("place a free Route");
+});
+
 test.describe("open Sites", () => {
   test("a ring marks each empty Site that can still take a Manor, and tapping a Site says why", async ({ page }) => {
     await startHotseat(page);

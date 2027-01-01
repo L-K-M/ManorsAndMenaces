@@ -97,7 +97,7 @@ test("an AI turn shows in the feed and your harvest flies to your counters", asy
   const card = page.locator('.player[data-player-target="P1"]');
   for (const r of ["grain", "timber", "stone", "iron", "essence"]) {
     const shown = await card.locator(`[data-res-target="P1:${r}"]`).textContent();
-    await expect(page.locator(`.purse [data-res-target="P1:${r}"]`)).toHaveText(shown ?? "");
+    await expect(page.getByRole("group", { name: "Your resources" }).locator(`[data-res-target="P1:${r}"]`)).toHaveText(shown ?? "");
   }
   expect(errors).toEqual([]);
 });
@@ -157,7 +157,6 @@ test("the Players panel shows each rival's next harvest", async ({ page }) => {
 test("your resources are on screen without opening the Players panel @mobile", async ({ page }) => {
   await start(page, { humans: 1, speed: "off" });
   await completeSetup(page);
-  // The top bar, the board or (#14's rail and sheet) the head of the dock.
-  const outsidePanel = page.locator('.topbar [data-res-target="P1:grain"], .board-wrap [data-res-target="P1:grain"], .dock-head [data-res-target="P1:grain"]');
-  await expect(outsidePanel.filter({ visible: true })).toHaveCount(1);
+  const outsidePanel = page.getByRole("group", { name: "Your resources" }).locator('[data-res-target="P1:grain"]');
+  await expect(outsidePanel).toBeInViewport({ ratio: 1 });
 });
