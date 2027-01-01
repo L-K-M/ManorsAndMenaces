@@ -772,6 +772,29 @@ describe("The Plague (§19.17)", () => {
   });
 });
 
+describe("Druid's Blessing and the Young Dragon (§19.4, §23.3)", () => {
+  it("adds one Grain to the Hoard when the Dragon diverts a blessed Banner", () => {
+    const { state, p1, bannerOf } = setupGame(MENACE_RULESET);
+    const bannerId = bannerOf(p1, "s1");
+    const { s, card } = dealt(state, p1, "druids_blessing");
+    const blessed = play(s, p1, card, { effect: "druids_blessing", bannerId }).state;
+    const grain = player(blessed, p1).resources.grain;
+    const clear = endTurn(endTurn(blessed).state);
+    expect(player(clear.state, p1).resources.grain).toBe(grain + 2);
+
+    const diverted = edit(blessed, (copy) => {
+      const dragon = copy.menaces.menace_young_dragon;
+      if (!dragon) throw new Error("Missing Young Dragon");
+      dragon.location = { kind: "region", regionId: "R1" };
+    });
+    const { state: after, events } = endTurn(endTurn(diverted).state);
+    expect(player(after, p1).resources.grain).toBe(grain);
+    expect(after.menaces.menace_young_dragon?.state.hoard).toEqual({ grain: 1 });
+    expect(ofType(events, "hoard_changed")).toEqual([{ type: "hoard_changed", menaceId: "menace_young_dragon", resource: "grain", delta: 1 }]);
+    expect(ofType(events, "effect_expired")).toContainEqual({ type: "effect_expired", effect: "druids_blessing", playerId: p1 });
+  });
+});
+
 // ---------------------------------------------------------------- Royal Insurance Policy
 
 describe("Royal Insurance Policy (§19.19)", () => {
